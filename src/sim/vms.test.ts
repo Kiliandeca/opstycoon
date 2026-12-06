@@ -1,0 +1,179 @@
+import { describe, expect, it } from 'vitest';
+import { emptyScenario } from './scenarios/starter';
+import { Simulation } from './simulation';
+import { runAndCollect, starterSim } from './testing';
+import { isRunning } from './vms';
+
+const origin = { x: 0, y: 0 };
+
+describe('VMs (D033 to D039)', () => {
+  it('lays out the starter on a realistic mix of VMs, both Postgres sharing db-1 (D039)', () => {
+    const state = starterSim().getState();
+    const host = (id: string) => state.vms.get(state.nodes.get(id)?.vmId ?? '')?.name;
+    expect(host('lb')).toBe('lb-1');
+    expect(host('app-3')).toBe('app-3');
+    expect(host('redis')).toBe('app-3');
+    expect(host('pg-1')).toBe('db-1');
+    expect(host('pg-2')).toBe('db-1');
+    expect(state.nodes.get('website')?.vmId).toBeNull();
+  });
+
+  it('places a component on the picked VM or a new one, and requires a pick (D035)', () => {
+    const sim = new Simulation({ seed: 1, scenario: emptyScenario });
+    expect(sim.dispatch({ type: 'addNode', componentType: 'redis', position: origin }).ok).toBe(false);
+    expect(sim.dispatch({ type: 'addNode', componentType: 'redis', position: origin, host: 'new' }).ok).toBe(
+      true,
+    );
+    const [vm] = sim.getState().vms.values();
+    if (!vm) throw new Error('no vm');
+    sim.dispatch({ type: 'addNode', componentType: 'postgres', position: origin, host: vm.id });
+    expect(sim.getState().vms.size).toBe(1);
+    expect([...sim.getState().nodes.values()].every((n) => n.vmId === vm.id)).toBe(true);
+    expect(
+      sim.dispatch({ type: 'addNode', componentType: 'postgres', position: origin, host: 'nope' }).ok,
+    ).toBe(false);
+    // A website needs no host (D039).
+    expect(sim.dispatch({ type: 'addNode', componentType: 'website', position: origin }).ok).toBe(true);
+  });
+
+  it('takes down everything on a killed VM, and brings it back on repair (shared fate, D038)', () => {
+    const sim = starterSim();
+    sim.dispatch({ type: 'setVmUp', vmId: 'vm-app-3', up: false });
+    const state = sim.getState();
+    const node = (id: string) => {
+      const n = state.nodes.get(id);
+      if (!n) throw new Error(id);
+      return n;
+    };
+    expect(isRunning(state, node('app-3'))).toBe(false);
+    expect(isRunning(state, node('redis'))).toBe(false);
+    expect(isRunning(state, node('app-1'))).toBe(true);
+    // The process itself didn't crash: repairing the VM is enough.
+    expect(node('redis').up).toBe(true);
+    // Redis is only a cache for the starter app (D051): reads skip it while it's down.
+    const outcomes = runAndCollect(sim, 5);
+    expect(outcomes.some((o) => o.nodeId === 'redis')).toBe(false);
+
+    sim.dispatch({ type: 'setVmUp', vmId: 'vm-app-3', up: true });
+    expect(isRunning(state, node('redis'))).toBe(true);
+  });
+
+  it('keeps a component killed on its own down when its VM is repaired', () => {
+    const sim = starterSim();
+    sim.dispatch({ type: 'setNodeUp', nodeId: 'redis', up: false });
+    sim.dispatch({ type: 'setVmUp', vmId: 'vm-app-3', up: false });
+    sim.dispatch({ type: 'setVmUp', vmId: 'vm-app-3', up: true });
+    const state = sim.getState();
+    expect(isRunning(state, state.nodes.get('app-3') ?? never())).toBe(true);
+    expect(isRunning(state, state.nodes.get('redis') ?? never())).toBe(false);
+  });
+
+  it('loses the whole Postgres cluster when db-1 dies: no replica to promote', () => {
+    const sim = starterSim();
+    sim.dispatch({ type: 'setVmUp', vmId: 'vm-db', up: false });
+    expect(sim.dispatch({ type: 'promote', nodeId: 'pg-2' }).ok).toBe(false);
+    const outcomes = runAndCollect(sim, 5);
+    expect(outcomes.filter((o) => o.result === 'served' && o.kind === 'write')).toHaveLength(0);
+  });
+
+  it('lets a load balancer route around apps on a dead VM after its health checks', () => {
+    const sim = starterSim();
+    sim.dispatch({ type: 'setVmUp', vmId: 'vm-app-1', up: false });
+    runAndCollect(sim, 5);
+    const lb = sim.getState().nodes.get('lb');
+    if (lb?.type !== 'loadBalancer') throw new Error('lb');
+    expect(lb.backends['app-1']?.healthy).toBe(false);
+    expect(lb.backends['app-2']?.healthy).toBe(true);
+  });
+
+  it('moves a component to another VM instantly (D037)', () => {
+    const sim = starterSim();
+    expect(sim.dispatch({ type: 'setHost', nodeId: 'pg-2', vmId: 'vm-app-2' }).ok).toBe(true);
+    sim.dispatch({ type: 'setVmUp', vmId: 'vm-db', up: false });
+    // pg-2 survived on its new VM: it can take over.
+    expect(sim.dispatch({ type: 'promote', nodeId: 'pg-2' }).ok).toBe(true);
+    expect(sim.dispatch({ type: 'setHost', nodeId: 'website', vmId: 'vm-app-2' }).ok).toBe(false);
+    expect(sim.dispatch({ type: 'setHost', nodeId: 'pg-2', vmId: 'nope' }).ok).toBe(false);
+  });
+
+  it('brings a former primary back as a replica when its VM returns after a promotion', () => {
+    const sim = starterSim();
+    sim.dispatch({ type: 'setHost', nodeId: 'pg-2', vmId: 'vm-app-2' });
+    sim.dispatch({ type: 'setVmUp', vmId: 'vm-db', up: false });
+    sim.dispatch({ type: 'promote', nodeId: 'pg-2' });
+    sim.dispatch({ type: 'setVmUp', vmId: 'vm-db', up: true });
+    const pg1 = sim.getState().nodes.get('pg-1');
+    expect(pg1?.type === 'postgres' && pg1.role).toBe('replica');
+  });
+
+  it('deletes a VM only when it is empty (D038)', () => {
+    const sim = starterSim();
+    const result = sim.dispatch({ type: 'removeVm', vmId: 'vm-db' });
+    expect(result).toMatchObject({ ok: false, error: expect.stringContaining('2 components') as unknown });
+    sim.dispatch({ type: 'createVm' });
+    const empty = [...sim.getState().vms.values()].find((vm) => vm.name === 'vm-6');
+    if (!empty) throw new Error('no new vm');
+    expect(sim.dispatch({ type: 'removeVm', vmId: empty.id }).ok).toBe(true);
+    // Deleting a component leaves its VM.
+    sim.dispatch({ type: 'removeNode', nodeId: 'lb' });
+    expect(sim.getState().vms.has('vm-lb')).toBe(true);
+  });
+
+  it('renames a VM with hostname rules and unique names (D038)', () => {
+    const sim = starterSim();
+    expect(sim.dispatch({ type: 'renameVm', vmId: 'vm-db', name: 'Postgres-Box' }).ok).toBe(true);
+    expect(sim.getState().vms.get('vm-db')?.name).toBe('postgres-box');
+    expect(sim.dispatch({ type: 'renameVm', vmId: 'vm-db', name: 'lb-1' }).ok).toBe(false);
+    expect(sim.dispatch({ type: 'renameVm', vmId: 'vm-db', name: '-bad' }).ok).toBe(false);
+    expect(sim.dispatch({ type: 'renameVm', vmId: 'vm-db', name: 'a b' }).ok).toBe(false);
+  });
+
+  it('puts new VMs in free slots, never on top of another box', () => {
+    const sim = starterSim();
+    sim.dispatch({ type: 'createVm' });
+    sim.dispatch({ type: 'createVm' });
+    const positions = [...sim.getState().vms.values()].map((vm) => `${vm.position.x},${vm.position.y}`);
+    expect(new Set(positions).size).toBe(positions.length);
+  });
+
+  describe('Auto host (D050)', () => {
+    const addRedis = (sim: Simulation) => {
+      expect(
+        sim.dispatch({ type: 'addNode', componentType: 'redis', position: origin, host: 'auto' }).ok,
+      ).toBe(true);
+      return [...sim.getState().nodes.values()].at(-1) ?? never();
+    };
+
+    it('places on a random running VM, spreading over all of them', () => {
+      const sim = starterSim();
+      sim.dispatch({ type: 'setVmUp', vmId: 'vm-db', up: false });
+      const vmCount = sim.getState().vms.size;
+      const used = new Set<string>();
+      for (let i = 0; i < 40; i++) used.add(addRedis(sim).vmId ?? never());
+      expect(sim.getState().vms.size).toBe(vmCount);
+      expect(used.has('vm-db')).toBe(false);
+      expect(used.size).toBe(vmCount - 1);
+    });
+
+    it('creates a new VM when none is running', () => {
+      const sim = starterSim();
+      for (const vmId of sim.getState().vms.keys()) sim.dispatch({ type: 'setVmUp', vmId, up: false });
+      const before = sim.getState().vms.size;
+      const node = addRedis(sim);
+      expect(sim.getState().vms.size).toBe(before + 1);
+      expect(sim.getState().vms.get(node.vmId ?? never())?.up).toBe(true);
+    });
+
+    it('is deterministic for a given seed', () => {
+      const picks = () => {
+        const sim = starterSim();
+        return Array.from({ length: 10 }, () => addRedis(sim).vmId);
+      };
+      expect(picks()).toEqual(picks());
+    });
+  });
+});
+
+function never(): never {
+  throw new Error('missing');
+}

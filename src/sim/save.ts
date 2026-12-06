@@ -1,0 +1,331 @@
+import { markTopologyChanged } from './changes';
+import { COMPONENT_TYPES } from './components/registry';
+import { SIM_CONFIG } from './config';
+import { MIDDLE_START_BYTES, NEUTRAL_TRAITS, newWebsiteDatabase } from './databases';
+import { initialResolvers } from './systems/dns';
+import { VM_GRID } from './vms';
+import type { Edge, GlobalMetrics, Group, Outcome, Packet, SimNode, SimState, Vm } from './types';
+
+/**
+ * Save files (D028): the whole world, so resuming continues exactly where it stopped, including
+ * packets in flight and the RNG. Plain JSON, versioned so older saves can be
+ * migrated when the format changes. Pure: storage, clipboard and files are the UI's business.
+ */
+
+export const SAVE_FORMAT = 'ops-tycoon-save';
+/**
+ * Version 4 (D033): VMs, and each node's `vmId`. Version 3 (D031): manual failover, so no failover timers; Postgres clusters by name, set by
+ * linking. Version 2 (briefly) stored replication links as edges. Older versions are migrated.
+ */
+export const SAVE_VERSION = 4;
+
+export interface SaveFile {
+  readonly format: typeof SAVE_FORMAT;
+  readonly version: typeof SAVE_VERSION;
+  readonly world: SavedWorld;
+}
+
+/** Everything in SimState except derived data (the adjacency index) and UI change counters (revisions, node `rev`). */
+export interface SavedWorld {
+  readonly time: number;
+  readonly tick: number;
+  readonly rng: number;
+  readonly nodes: readonly SimNode[];
+  readonly edges: readonly Edge[];
+  readonly vms: readonly Vm[];
+  /** Groups of the logical view, with whether each is expanded (D063, D075). */
+  readonly groups: readonly Group[];
+  readonly packets: readonly Packet[];
+  readonly outcomes: readonly Outcome[];
+  readonly metrics: GlobalMetrics;
+  readonly metricsWindow: SimState['metricsWindow'];
+  readonly ids: SimState['ids'];
+}
+
+export type ParseResult =
+  | { readonly ok: true; readonly save: SaveFile }
+  | { readonly ok: false; readonly error: string };
+
+/** Snapshot of the world, detached from the live state. */
+export function createSave(state: SimState): SaveFile {
+  const world: SavedWorld = {
+    time: state.time,
+    tick: state.tick,
+    rng: state.rng.value,
+    // `rev` is a UI redraw counter, not game state: saved as 0 so equal worlds give equal saves.
+    nodes: [...state.nodes.values()].map((node) => ({ ...node, rev: 0 })),
+    edges: [...state.edges.values()],
+    vms: [...state.vms.values()].map((vm) => ({ ...vm, rev: 0 })),
+    groups: [...state.groups.values()].map((group) => ({ ...group, rev: 0 })),
+    packets: state.packets,
+    outcomes: state.outcomes,
+    metrics: state.metrics,
+    metricsWindow: state.metricsWindow,
+    ids: state.ids,
+  };
+  return clone({ format: SAVE_FORMAT, version: SAVE_VERSION, world });
+}
+
+export function serializeSave(state: SimState): string {
+  return JSON.stringify(createSave(state));
+}
+
+/** Parse and check a save. Never throws: a broken or foreign file gives a readable error. */
+export function parseSave(text: string): ParseResult {
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    return invalid('This is not a save: it is not valid JSON.');
+  }
+  if (!isRecord(value) || value.format !== SAVE_FORMAT) return invalid('This is not an Ops Tycoon save.');
+  if (value.version !== 1 && value.version !== 2 && value.version !== 3 && value.version !== SAVE_VERSION) {
+    return invalid(`Unsupported save version ${String(value.version)} (expected ${SAVE_VERSION} or older).`);
+  }
+  const problem = checkWorld(value.world);
+  if (problem) return invalid(`This save is damaged: ${problem}.`);
+  if (value.version === SAVE_VERSION && !Array.isArray((value.world as Record<string, unknown>).vms)) {
+    return invalid('This save is damaged: bad vms.');
+  }
+  let world = value.world as Record<string, unknown>;
+  if (value.version === 1 || value.version === 2) world = migrateToV3(world);
+  if (value.version !== SAVE_VERSION) world = migrateToV4(world);
+  world = fillWebsiteDns(world);
+  world = fillLbLayer(world);
+  world = fillAppNeeds(world);
+  world = fillDatabases(world);
+  world = fillGroups(world);
+  return {
+    ok: true,
+    save: { format: SAVE_FORMAT, version: SAVE_VERSION, world: world as unknown as SavedWorld },
+  };
+}
+
+/**
+ * Saves from before D051 have no app needs and no MySQL (same format version): their websites
+ * keep working as before, with a Postgres app that uses Redis as a cache.
+ */
+function fillAppNeeds(world: Record<string, unknown>): Record<string, unknown> {
+  const nodes = (world.nodes as Record<string, unknown>[]).map((node) =>
+    node.type === 'website' && !isRecord(node.app)
+      ? { ...node, app: { sql: 'postgres', redis: 'cache' } }
+      : node,
+  );
+  const ids = world.ids as Record<string, unknown>;
+  const perType = { ...(ids.perType as Record<string, unknown>) };
+  for (const type of COMPONENT_TYPES) if (!isNumber(perType[type])) perType[type] = 0;
+  return { ...world, nodes, ids: { ...ids, perType } };
+}
+
+/**
+ * Saves from before D052 have no app traits and no databases (same format version): their websites
+ * get average traits (×1, D058) and a database not created yet, so it's created on the cluster their
+ * app servers reach next; SQL nodes start empty.
+ */
+function fillDatabases(world: Record<string, unknown>): Record<string, unknown> {
+  const nodes = (world.nodes as Record<string, unknown>[]).map((node) => {
+    if (node.type === 'website') {
+      return {
+        ...node,
+        traits: isRecord(node.traits) ? node.traits : { ...NEUTRAL_TRAITS },
+        database: isRecord(node.database)
+          ? node.database
+          : newWebsiteDatabase(String(node.label), MIDDLE_START_BYTES),
+      };
+    }
+    if ((node.type === 'postgres' || node.type === 'mysql') && !Array.isArray(node.databases)) {
+      return { ...node, databases: [] };
+    }
+    return node;
+  });
+  return { ...world, nodes };
+}
+
+/**
+ * Saves from before D063 have no groups (same format version). Members that no longer exist are
+ * dropped, and a group left with fewer than two members dissolves, as in the game (D070).
+ */
+function fillGroups(world: Record<string, unknown>): Record<string, unknown> {
+  const nodeIds = new Set((world.nodes as Record<string, unknown>[]).map((node) => String(node.id)));
+  const groups = (Array.isArray(world.groups) ? (world.groups as Record<string, unknown>[]) : [])
+    .map((group) => ({
+      ...group,
+      members: (group.members as unknown[]).map(String).filter((id) => nodeIds.has(id)),
+    }))
+    .filter((group) => group.members.length >= 2);
+  const ids = world.ids as Record<string, unknown>;
+  return {
+    ...world,
+    groups,
+    ids: { ...ids, nextGroup: isNumber(ids.nextGroup) ? ids.nextGroup : groups.length },
+  };
+}
+
+/** Saves from before D047 have only layer 7 load balancers (same format version). */
+function fillLbLayer(world: Record<string, unknown>): Record<string, unknown> {
+  const nodes = (world.nodes as Record<string, unknown>[]).map((node) =>
+    node.type === 'loadBalancer' && node.layer !== 4 && node.layer !== 7 ? { ...node, layer: 7 } : node,
+  );
+  return { ...world, nodes };
+}
+
+/**
+ * Saves from before DNS caching (D041) have no TTL or resolver caches: give their websites the
+ * default TTL and fresh caches (same format version). Drops D040's short-lived `roundRobinCursor`.
+ */
+function fillWebsiteDns(world: Record<string, unknown>): Record<string, unknown> {
+  const nodes = (world.nodes as Record<string, unknown>[]).map((node) => {
+    if (node.type !== 'website') return node;
+    if (Array.isArray(node.resolvers)) {
+      // Saves from the first DNS version had round-robin cursors (dropped) and no outage yet.
+      const website = { ...node };
+      delete website.resolverCursor;
+      return {
+        ...website,
+        resolvers: (node.resolvers as Record<string, unknown>[]).map(({ targets, expiresIn }) => ({
+          targets,
+          expiresIn,
+        })),
+        dnsOutageRemaining: typeof node.dnsOutageRemaining === 'number' ? node.dnsOutageRemaining : 0,
+      };
+    }
+    const rest = { ...node };
+    delete rest.roundRobinCursor;
+    const ttlSeconds = SIM_CONFIG.dns.defaultTtlSeconds;
+    return {
+      ...rest,
+      ttlSeconds,
+      resolvers: initialResolvers(ttlSeconds),
+      dnsOutageRemaining: 0,
+    };
+  });
+  return { ...world, nodes };
+}
+
+/**
+ * Version 3 to 4 (D033): each component but a website gets a VM of its own, so the world behaves
+ * exactly as before until VMs are shared. Boxes are laid out on the infrastructure view's grid.
+ */
+function migrateToV4(world: Record<string, unknown>): Record<string, unknown> {
+  const vms: Vm[] = [];
+  const nodes = (world.nodes as Record<string, unknown>[]).map((node) => {
+    if (node.type === 'website') return { ...node, vmId: null };
+    const id = `vm-${vms.length + 1}`;
+    const slot = vms.length;
+    const position = {
+      x: (slot % VM_GRID.columns) * VM_GRID.width,
+      y: Math.floor(slot / VM_GRID.columns) * VM_GRID.height,
+    };
+    vms.push({ id, name: id, position, up: true, rev: 0 });
+    return { ...node, vmId: id };
+  });
+  const ids = { ...(world.ids as Record<string, unknown>), nextVm: vms.length };
+  return { ...world, nodes, vms, ids };
+}
+
+/**
+ * Versions 1 and 2 to 3. Cluster names already describe membership in both. Version 1 had
+ * automatic failover timers; version 2 had replication links stored as edges (`kind`).
+ */
+function migrateToV3(world: Record<string, unknown>): Record<string, unknown> {
+  const edges = (world.edges as { kind?: string; id: string; source: string; target: string }[])
+    .filter((edge) => edge.kind === undefined || edge.kind === 'wire')
+    .map(({ id, source, target }) => ({ id, source, target }));
+  const rest = { ...world };
+  delete rest.primaryMissingSeconds;
+  return { ...rest, edges };
+}
+
+/** Replace the live world with the save's, in place (the Simulation and its RNG keep their identity). */
+export function restoreSave(state: SimState, save: SaveFile): void {
+  const world = clone(save.world);
+  state.time = world.time;
+  state.tick = world.tick;
+  state.rng.value = world.rng;
+  state.nodes = new Map(world.nodes.map((node) => [node.id, node]));
+  state.edges = new Map(world.edges.map((edge) => [edge.id, edge]));
+  state.vms = new Map(world.vms.map((vm) => [vm.id, vm]));
+  state.groups = new Map(world.groups.map((group) => [group.id, group]));
+  state.outgoing = new Map();
+  for (const edge of world.edges) {
+    state.outgoing.set(edge.source, [...(state.outgoing.get(edge.source) ?? []), edge.target]);
+  }
+  state.packets = [...world.packets];
+  state.outcomes = [...world.outcomes];
+  state.metrics = world.metrics;
+  state.metricsWindow = world.metricsWindow;
+  state.edgeRates = new Map();
+  state.edgeCounters = new Map();
+  state.ids = world.ids;
+  // Every node must re-render: bump each node's rev past anything the UI has seen.
+  for (const node of state.nodes.values()) node.rev = state.revision + 1;
+  for (const vm of state.vms.values()) vm.rev = state.revision + 1;
+  for (const group of state.groups.values()) group.rev = state.revision + 1;
+  state.worldGeneration++;
+  markTopologyChanged(state);
+}
+
+const invalid = (error: string): ParseResult => ({ ok: false, error });
+const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+const isNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
+
+/** Structural check, deep enough that a hand-edited or truncated file can't crash the engine. */
+function checkWorld(world: unknown): string | null {
+  if (!isRecord(world)) return 'no world';
+  for (const key of ['time', 'tick', 'rng'] as const) if (!isNumber(world[key])) return `bad ${key}`;
+  for (const key of ['nodes', 'edges', 'packets', 'outcomes'] as const) {
+    if (!Array.isArray(world[key])) return `bad ${key}`;
+  }
+  for (const key of ['metrics', 'metricsWindow', 'ids'] as const) {
+    if (!isRecord(world[key])) return `bad ${key}`;
+  }
+  const vmIds = new Set<string>();
+  if (world.vms !== undefined) {
+    if (!Array.isArray(world.vms)) return 'bad vms';
+    for (const vm of world.vms as unknown[]) {
+      if (!isRecord(vm) || typeof vm.id !== 'string' || typeof vm.name !== 'string') return 'a VM has no id';
+      if (!isRecord(vm.position) || !isNumber(vm.position.x) || !isNumber(vm.position.y)) {
+        return `VM ${vm.id} has no position`;
+      }
+      vmIds.add(vm.id);
+    }
+  }
+  const ids = new Set<string>();
+  for (const node of world.nodes as unknown[]) {
+    if (!isRecord(node) || typeof node.id !== 'string') return 'a node has no id';
+    if (!(COMPONENT_TYPES as readonly unknown[]).includes(node.type))
+      return `unknown component "${String(node.type)}"`;
+    if (!isRecord(node.position) || !isNumber(node.position.x) || !isNumber(node.position.y)) {
+      return `node ${node.id} has no position`;
+    }
+    if (!isRecord(node.metrics) || !isRecord(node.counters)) return `node ${node.id} has no metrics`;
+    if (world.vms !== undefined && node.type !== 'website' && !vmIds.has(String(node.vmId))) {
+      return `node ${node.id} runs on an unknown VM`;
+    }
+    ids.add(node.id);
+  }
+  for (const edge of world.edges as unknown[]) {
+    if (!isRecord(edge) || typeof edge.id !== 'string') return 'a wire has no id';
+    if (!ids.has(String(edge.source)) || !ids.has(String(edge.target)))
+      return `wire ${edge.id} joins unknown nodes`;
+  }
+  if (world.groups !== undefined) {
+    if (!Array.isArray(world.groups)) return 'bad groups';
+    for (const group of world.groups as unknown[]) {
+      if (!isRecord(group) || typeof group.id !== 'string' || typeof group.name !== 'string') {
+        return 'a group has no id';
+      }
+      if (!Array.isArray(group.members) || typeof group.expanded !== 'boolean') {
+        return `group ${group.id} is damaged`;
+      }
+    }
+  }
+  for (const packet of world.packets as unknown[]) {
+    if (!isRecord(packet) || !ids.has(String(packet.from)) || !ids.has(String(packet.to))) {
+      return 'a packet is between unknown nodes';
+    }
+  }
+  return null;
+}

@@ -1,0 +1,676 @@
+# Ideas (not approved)
+
+Proposals waiting for the owner's decision. **Nothing here is approved.** Do not implement it, and do not treat it as design, until it's accepted (see `CLAUDE.md` → "The human decides the experience").
+
+Statuses: **Proposed** · **Accepted (D###)**, moved to a design doc · **Rejected** (with reason) · **Parked** (maybe later)
+
+Most of these came from the first LLM draft of the docs (2026-12-06). We'll go through them one topic at a time.
+
+---
+
+## Vision and tone
+
+### I-001: Design pillars
+
+Status: Proposed
+
+1. _Authentic, not academic._ If a senior engineer would say "that's not how it works", it's a bug.
+2. _The diagram is the game._ The main view is a live architecture diagram.
+3. _Incremental mastery._ Each new component solves a problem you've already felt (you buy a cache _after_ the DB melted).
+4. _Incidents are the content._ Each incident maps to a real failure mode with a real fix.
+5. _Automate yourself out of a job._ The late game moves from firefighting to automation.
+6. _Observability is earned._ You start nearly blind and unlock monitoring, logs and tracing.
+
+### I-002: Target audience
+
+Status: Proposed
+Primary: DevOps, SRE and backend engineers. Secondary: juniors and students, who learn real concepts by playing.
+
+### I-003: Non-goals
+
+Status: Proposed
+Not a certification trainer. Not a packet-level protocol simulator. No multiplayer in v1. Vendor-neutral names (Postgres, Redis, "Managed LB") rather than branded cloud products.
+
+### I-004: Tone
+
+Status: Proposed
+Light humor from ops culture ("it's always DNS", Friday deploys, the intern's `DROP TABLE`). The mechanics stay serious.
+
+### I-005: Packets show timing (owner idea)
+
+Status: Proposed, owner's idea, to be validated with the prototypes
+Moving packets make timing visible. For example, during a failover you see packets still going to the dead node, failing, until the health check or election switches traffic over. Sampled, not one packet per request (D008).
+
+---
+
+## Gameplay and economy
+
+### I-010: Resources
+
+Status: Parked until after the sandbox MVP (D007)
+Money (from successful requests), reputation (from meeting SLOs, lost on outages and data loss), maybe tech points (from resolved incidents) to buy tech tree unlocks.
+Owner's notes (2026-12-06): good ideas, but too soon. Planned order after the MVP: money and how it's generated, then tech points (used to **implement automations**), then reputation, and so on. Each one is decided separately.
+
+### I-011: Failure condition
+
+Status: Proposed. Open question.
+A hard game over (bankrupt, or reputation at zero) or an endless soft fail with recovery?
+
+### I-012: Request types with dependencies
+
+Status: Proposed
+`static` (CDN or web server), `read` (app + DB, can be absorbed by a cache), `write` (app + DB primary), `search` (app + search engine), `async job` (app → queue → workers). New request types appear with progression and force new components.
+
+### I-013: Customers with a request mix
+
+Status: Proposed
+Each customer has a mix (for example 70% reads, 20% writes, 10% search) and an SLO tier.
+
+### I-014: Traffic shape
+
+Status: Proposed
+A daily curve (evening peak), growth tied to reputation, and spike events (front page, Black Friday).
+
+### I-015: SLOs, error budget, SLA
+
+Status: Proposed
+Customers have SLOs (for example 99.5% availability, p95 under 300 ms) evaluated over rolling windows. The error budget is a visible resource. Late game adds SLA contracts with penalty credits.
+
+### I-016: Game speed controls
+
+Status: Accepted (D012): pause, 1×, 2×, 4×
+Pause, 1x, 2x, 4x, maybe 16x for idle phases.
+
+### I-017: Realistic config knobs
+
+Status: Proposed
+Examples: LB algorithm and health-check thresholds; Redis `maxmemory`, eviction policy, persistence and Sentinel quorum; Postgres pool size and sync or async replication; ES shards and replicas; DNS TTL.
+
+### I-018: Manual operations
+
+Status: Proposed
+Restart a node, fail over manually, drain a node, roll back a deploy.
+
+### I-019: Automation as late game
+
+Status: Proposed
+Autoscaling, auto-failover, runbooks that react to alerts, scheduled backups, IaC templates. Idle-game satisfaction.
+
+### I-020: Deploys as a mechanic
+
+Status: Proposed. Open question.
+Shipping features increases revenue but risks incidents (memory leaks, bad deploys). It would unlock canary and rollback strategies.
+
+---
+
+## Progression
+
+### I-030: Eras
+
+Status: Proposed
+
+1. **Garage:** a domain plus one VPS running app and DB.
+2. **Startup:** split app and DB, add an LB and several servers, health checks.
+3. **Scale-up:** cache, CDN, read replicas, queues, search, monitoring.
+4. **Enterprise:** HA everywhere (Sentinel, Postgres failover, ES clusters, Kafka), multi-AZ, logs and tracing, SLAs.
+5. **Hyperscale:** multi-region, Kubernetes-like orchestration, chaos engineering, full automation.
+
+### I-031: Problem before solution
+
+Status: Proposed
+A component unlocks only after the player has felt the problem it solves.
+
+### I-032: Observability as progression
+
+Status: Proposed
+| Level | What the player sees |
+|---|---|
+| None | Only money and reputation going down |
+| Basic metrics | CPU, memory and RPS per node, node health colors |
+| Dashboards | Time series graphs, latency percentiles, error rates |
+| Alerting | Pages before reputation drops |
+| Logs | Root-cause lines ("OOMKilled", "too many connections") |
+| Tracing | Per-hop latency breakdown |
+
+### I-033: Scenario or challenge levels
+
+Status: Proposed
+"Survive Black Friday on $500/month" style challenges, alongside the main mode.
+
+---
+
+## Incidents
+
+### I-040: Incident structure
+
+Status: Proposed
+Each incident has a trigger (random, load-based or config-based), symptoms (visible only with the right observability), a root cause, and one or more fixes.
+
+### I-041: Incident catalog
+
+Status: Proposed
+| Incident | Trigger | Lesson |
+|---|---|---|
+| Node hardware failure | random | SPOF, health checks |
+| AZ outage | random | Multi-AZ, quorum placement |
+| Front-page spike | event | Autoscaling, cache, CDN |
+| Disk full (logs) | time and load | Log rotation |
+| Memory leak after deploy | deploy | Rollback, canary |
+| TLS certificate expired | time | Automated renewal |
+| DNS misconfig / TTL | config | "It's always DNS" |
+| Cache stampede | flush or expiry under load | Request coalescing, jittered TTL |
+| Connection pool exhaustion | load | Pool sizing, pgbouncer |
+| Network partition | random | Quorum, split-brain |
+| Noisy neighbor | random | Dedicated instances |
+| DDoS | event | WAF, rate limiting |
+| Domain expired | time | "Someone forgot to renew" |
+
+### I-115: Vendor licensing events: relicensing "rug pulls" and price hikes (owner idea, 2026-12-06)
+
+Status: Proposed. The owner wants this; how it plays is still to decide.
+**Owner's idea:** business events, not technical failures. Two examples: "the component provider has made an open-source rug pull" and "the provider has quadrupled its license price, so switch to an open-source fork".
+
+Real precedents that make it authentic (general knowledge, dates to verify before writing flavor text; Redis is sourced in [research/redis.md](research/redis.md)):
+
+| Year | Vendor move                                                                              | Community answer                             |
+| ---- | ---------------------------------------------------------------------------------------- | -------------------------------------------- |
+| 2018 | MongoDB moves to SSPL                                                                    | (none widely adopted; distros drop it)       |
+| 2021 | Elastic moves Elasticsearch/Kibana to SSPL + Elastic License                             | **OpenSearch** (AWS)                         |
+| 2023 | HashiCorp moves Terraform/Vault to BSL                                                   | **OpenTofu**, **OpenBao** (Linux Foundation) |
+| 2024 | Redis 7.4 moves to RSAL/SSPL                                                             | **Valkey** (Linux Foundation)                |
+| 2024 | Broadcom/VMware: subscription-only bundles, large price increases _(unverified figures)_ | Migrations to Proxmox, OpenStack, etc.       |
+
+Twist worth keeping: some vendors later go back (Elastic added AGPL in 2024, Redis 8 added AGPL in 2025), so the "right" call isn't always obvious.
+
+Open questions for the owner (one at a time):
+
+1. **Depends on the economy** (D007): price hikes need money, and the cost of a migration needs something to pay with (money, time, tech points). Before that, should it exist as flavor only?
+2. **What the player chooses between:** pay the new price, stay on the last open version (frozen: no fixes, maybe security incidents later), or migrate to the fork (one-time cost, maybe a short risk window).
+3. **How a migration plays:** an instant swap, a rolling replacement node by node (like a real Redis → Valkey upgrade, which is wire-compatible), or a project that takes game time.
+4. **Real names or generic "provider" wording** in the event text, given the trademark discussion (hobby project, plain names OK). Real forks (Valkey, OpenSearch, OpenTofu) would fit "realism is a feature".
+5. **Frequency and trigger:** random, scripted at a stage of progression, or tied to how much the player depends on one vendor.
+
+---
+
+## Components (detailed behaviors)
+
+### I-050: Component spec template
+
+Status: Proposed
+Each component defines its role, ports, stats, config knobs, cluster behavior and failure modes.
+
+### I-051: DNS
+
+Status: Proposed
+TTL; multiple A records; failover records. Changing a target takes up to TTL to propagate. Failures: misconfig, expiry, provider outage.
+
+### I-052: Load balancer
+
+Status: Proposed
+Algorithms (round-robin, least-conn, weighted), health checks (a dead backend is detected after `interval × unhealthy_threshold`), draining, TLS termination. The LB itself is a SPOF unless HA.
+
+### I-053: App server / VPS
+
+Status: Proposed
+Sizes S to XL with vCPU, RAM and $/h. Latency rises with utilization. Failures: hardware, OOM, memory leak, disk full, noisy neighbor.
+
+### I-054: PostgreSQL
+
+Status: Proposed
+One primary plus read replicas. Async replicas lag, so reads can be stale. Sync replication adds latency, and blocks writes if the sync replica is down. Automatic failover (Patroni-like) loses unreplicated writes. Failures: too many connections, slow query, disk full.
+
+### I-055: Redis, progressive modes
+
+Status: Proposed
+Standalone → primary plus replicas → Sentinel (SDOWN/ODOWN quorum, then a majority elects a failover leader) → Redis Cluster (16384 slots, per-shard failover). Hit ratio depends on memory versus working set and on eviction policy. Failures: stampede, memory full with `noeviction`, failover data loss, split-brain when sentinels are misplaced.
+
+### I-056: Elasticsearch
+
+Status: Proposed
+Master-eligible and data roles, majority master election (two master-eligible nodes is a trap), green/yellow/red health, shard relocation after node loss, disk watermark makes indices read-only, legacy `minimum_master_nodes` split-brain event. It could also be the backend of an unlockable log stack.
+
+### I-057: Other components
+
+Status: Proposed
+CDN (hit ratio, purge stampede), WAF/rate limiter, workers + queue (RabbitMQ-like), Kafka (partitions, ISR, `acks`, `min.insync.replicas`, KRaft quorum, consumer lag), object storage, a Kubernetes-like orchestrator.
+
+### I-058: Shared consensus models
+
+Status: Proposed
+| Component | Model |
+|---|---|
+| etcd, Kafka KRaft, ES 7+ | Raft-like majority, terms, election timeout |
+| Redis Sentinel | Quorum for ODOWN, then a majority for the failover leader |
+| Redis Cluster | Majority of primaries authorizes promotion |
+| Postgres + Patroni-like | Leader lock in a DCS with a TTL |
+
+---
+
+### I-110: App servers belong to a website (owner topic, 2026-12-06)
+
+Status: **Accepted (D021)**: option C, with the load balancer routing by Host.
+Today every app server is the same generic box that serves any website's traffic. In reality each server runs a given application. Options:
+
+- **A. Deploy a website on the server.** Each app server runs one website's app, chosen in its card (a new server defaults to the website whose traffic first reaches it, or asks). A request for another website fails at that server (like a 404 for an unknown host). A shared load balancer routes by Host header: it sends a request only to backends running that website (like nginx `server_name` or ALB host rules / one target group per site).
+- **B. Derived from wiring, nothing to set.** A server belongs to whichever websites' traffic can reach it. Simple, but servers aren't really different.
+- **C. One app type per website in the palette.** Placing a website adds a matching "app" tile (e.g. "metroleaf.app server"). Clear, but the palette grows with every website.
+
+LLM recommendation: A. It matches real deployments, makes misrouting a real failure mode, and keeps shared load balancers meaningful.
+
+### I-111: Several Postgres clusters (owner topic, 2026-12-06)
+
+Status: **Accepted (D022)**: option A, cluster name on each node.
+Today all Postgres nodes form one global cluster: one primary in the whole world, one failover timer. Each cluster should be independent (its own primary, replicas and failover). How is membership defined? Options:
+
+- **A. Cluster name on each node** (like Patroni's `scope`). Set in the Postgres card; nodes with the same name form a cluster. A new node joins the cluster of the app it's wired from, or starts a new one. No extra wires.
+- **B. Replication wires.** Wire a replica to its primary (streaming replication, `primary_conninfo`). A cluster is a primary plus the replicas wired to it. Very visual, but on failover the wires must re-point automatically to the new primary, which is odd for wires the player drew.
+- **C. Cluster box on the diagram.** A group frame that contains its members (drag a Postgres into the box to join). The most readable, more UI work.
+
+Also to settle: an app server wired to members of two clusters (today it would pick any primary). Probably refuse it, or treat each cluster as a different database.
+LLM recommendation: A for the model (realistic, simple), possibly shown as C later.
+
+### I-112: How Postgres is deployed, and how each setup could play (owner topic, 2026-12-06)
+
+Status: Proposed. Reference catalog, to pick from over time. Nothing here is decided.
+The owner asked for every common way Postgres is run, so the model chosen now doesn't block any of them later. The real-world facts behind it are in [research/postgres.md](research/postgres.md).
+
+**Three separate concerns.** Real setups mix and match three independent layers. Keeping them separate in the model is what keeps every setup below possible:
+
+1. **Replication topology:** who streams WAL from whom (primary → standbys, cascades, delays, logical subscriptions).
+2. **Failover and leader election:** who decides which node is primary (nobody/manual, Patroni + etcd/Consul, repmgr, pg_auto_failover monitor, a cloud provider).
+3. **Client access:** how apps find the primary and the replicas, and how connections are limited (direct, DNS/VIP, HAProxy rw/ro ports, PgBouncer pooling, Pgpool-II, cloud writer/reader endpoints).
+
+**Catalog.** For each setup: how it really works, and a gameplay angle.
+
+| #   | Setup                                 | How it works                                                                                                                                                             | Gameplay angle                                                                                                                                                                                                                                |
+| --- | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | **Standalone**                        | One server, no replica.                                                                                                                                                  | Starting point. Node dies, all writes and reads fail until repaired. Data loss if the disk dies and there's no backup (see 13).                                                                                                               |
+| 2   | **Hot standby for HA only**           | Streaming replica that apps don't query (`hot_standby` on, but no traffic sent). Promoted on failure.                                                                    | The replica costs money and serves nothing until the day it saves you. Teaches "redundancy isn't capacity".                                                                                                                                   |
+| 3   | **Read replicas**                     | Apps send reads to standbys, writes to the primary (read/write split in the app, a proxy, or separate endpoints). Async: replicas lag.                                   | Scale reads. **Replication lag** becomes visible: stale reads, a "read your own write" bug incident, lag growing under write load.                                                                                                            |
+| 4   | **Manual failover**                   | Replica exists, but a human runs `pg_ctl promote` and repoints the app.                                                                                                  | Early game: the player clicks "Promote" during an incident. Downtime = their reaction time.                                                                                                                                                   |
+| 5   | **Automatic failover (Patroni-like)** | Each node runs an agent; a leader lock with a TTL lives in a DCS (etcd, Consul, ZooKeeper). Lock expires → a replica takes it and promotes; others follow it.            | Unlock or build it: needs an **etcd cluster** (3 nodes, quorum). Lose etcd quorum → no failover (Patroni demotes to avoid split-brain). Ties to I-058/I-066. Today's 5 s election timeout is a simplified version.                            |
+| 6   | **Synchronous replication**           | `synchronous_commit` + `synchronous_standby_names`; a commit waits for a sync standby. Quorum form: `ANY 1 (a, b)`.                                                      | Trade-off knob per cluster: no data loss on failover, but **higher write latency**, and **writes block** if the only sync standby is down (unless quorum with spares).                                                                        |
+| 7   | **Cascading replication**             | A replica streams from another replica (`primary_conninfo` → a standby).                                                                                                 | Offload the primary's WAL senders, cross-region chains. Lag adds up along the chain.                                                                                                                                                          |
+| 8   | **Delayed replica**                   | `recovery_min_apply_delay = 1h`.                                                                                                                                         | Insurance against human error: an incident "someone ran DROP TABLE" is recoverable from it. Useless for failover.                                                                                                                             |
+| 9   | **Connection pooling (PgBouncer)**    | Pooler in front of Postgres; transaction pooling multiplexes many client connections on few server ones.                                                                 | `max_connections` (default 100) becomes a real limit: adding app servers eventually triggers "too many connections". PgBouncer fixes it; it's also a SPOF unless doubled. Pool saturation = queueing latency.                                 |
+| 10  | **HA endpoint / proxy**               | HAProxy checks Patroni's REST API (`/primary`, `/replica`) and exposes a rw port and a ro port; or a VIP (keepalived, vip-manager); or DNS (Consul).                     | Replaces today's "the app knows the primary instantly". Without it, after a failover the app keeps writing to the dead primary. **Discovery delay** (DNS TTL, health check interval) becomes visible, like the load balancer's health checks. |
+| 11  | **Read/write splitting proxy**        | Pgpool-II, pgcat, PgDog: one endpoint, the proxy routes SELECTs to replicas.                                                                                             | Convenience upgrade vs app-level splitting; can send a read to a lagging replica.                                                                                                                                                             |
+| 12  | **Managed Postgres**                  | RDS Multi-AZ (standby not readable, ~60 s failover, writer/reader endpoints), RDS read replicas, Aurora (shared storage, up to 15 readers, fast failover), Cloud SQL HA. | Late game "buy instead of build": one node that hides the cluster, costs more, fewer knobs, fewer incidents.                                                                                                                                  |
+| 13  | **Backups and PITR**                  | Base backups + continuous WAL archiving to object storage (pgBackRest, WAL-G, Barman). Restore to a point in time; also used to bootstrap replicas.                      | Data-loss incidents (disk dies, bad migration) are survivable only with backups. Restore takes time proportional to size. A backup that was never tested may fail.                                                                            |
+| 14  | **Logical replication / CDC**         | Publications/subscriptions per table; or Debezium reading the WAL into Kafka, then Elasticsearch or a warehouse.                                                         | A different kind of link (row changes, not WAL): feeds search (Elasticsearch, already a planned component) or analytics. Zero-downtime major-version upgrades.                                                                                |
+| 15  | **Multi-region / DR**                 | Cross-region async replica (often cascading), promoted manually when a region fails.                                                                                     | Region outage incidents. Latency between regions. RPO/RTO as score.                                                                                                                                                                           |
+| 16  | **Sharding**                          | Citus (coordinator + workers) or app-level sharding by tenant.                                                                                                           | Very late game: one cluster can't take the write load anymore.                                                                                                                                                                                |
+| 17  | **Multi-master**                      | BDR/pgEdge: several writable nodes, conflict resolution.                                                                                                                 | Rare in practice; probably out of scope, or an "exotic" late unlock.                                                                                                                                                                          |
+
+**What the model chosen now must allow.**
+
+- A **cluster entity** with its own settings (name, sync mode, failover manager, later: backups). Membership can come from links (I-113), but the cluster still exists as an object, so cluster-level settings have a home.
+- **Per-node settings** in Patroni terms: `nofailover` (never promote, e.g. delayed or DR replicas), `noloadbalance` (don't send reads, i.e. HA-only), `replicatefrom` (cascading), `recovery_min_apply_delay`, sync priority. Read replica vs HA-only is a node setting or a client-routing choice, not a different component.
+- **Client access as its own layer.** Today the app wires straight to every member and "knows the primary". Later an endpoint or pooler can sit between app and cluster (HAProxy, PgBouncer, managed endpoint) without changing how clusters work. The current direct wiring stays the simple early-game case.
+- **Several link kinds:** physical replication now; logical replication / CDC later, with another port shape (D023's protocol-per-port rule already fits this).
+- **Pluggable failover:** manual promote, automatic with a timeout (today), automatic with a DCS quorum (etcd), managed.
+
+**Owner direction (2026-12-06):** failover starts **manual**: the player promotes a replica during an incident (#4). Automatic failover (Patroni-like, #5) comes later as an upgrade. Applied to the sandbox in D031.
+
+**Owner direction (2026-12-06):** by default apps send **reads to the primary too**. Reading from replicas (#3) needs an app change and is a conscious choice, to handle with the different Postgres setups. Applied in D046.
+
+**Possible progression** (to discuss, not decided): standalone → hot standby + manual promote → automatic failover → read replicas and lag → PgBouncer when connections run out → HA endpoint → sync/quorum replication → backups/PITR → cascading and multi-region → logical replication into search → managed or sharded at scale.
+
+### I-113: Link Postgres nodes to form a cluster, with a hover port (owner idea, 2026-12-06)
+
+Status: Accepted (D031), option A, with manual failover.
+**Owner's idea:** a Postgres node gets an extra connection point, at the top or bottom, shown only when hovering the node (because replication is optional). Dragging it onto another Postgres links them: they now form a cluster.
+
+**How it fits the catalog (I-112).** The open question is what a link _means_. Two options:
+
+- **A. A link means "same cluster" (membership).** Links are undirected bonds. Who streams from whom isn't drawn by the player: it follows the current primary, like Patroni does (on failover, the other replicas re-point to the new leader). The UI can still show the live direction by animating WAL flow from the primary along the links. Cascading (7) and delayed (8) replicas become node settings (`replicatefrom`, delay), as in Patroni. No wire ever needs to re-point by itself.
+- **B. A link means "streams from" (replication edge).** Links are directed: upstream → downstream, like `primary_conninfo`. Cascading is drawn directly. But on failover the drawn wires no longer match reality and must be re-pointed automatically (the issue raised in I-111 option B).
+
+LLM recommendation: **A**. Simple to draw, matches how Patroni-managed clusters behave, never rewires itself, and leaves cascading, delays and sync settings to the node/cluster settings that I-112 needs anyway.
+
+**Details to settle if accepted:**
+
+- Port shape and place: a new shape for replication (e.g. a diamond) at the top and bottom, visible on hover and while dragging a replication link (like D025's halos).
+- Linking two nodes of different clusters: merge clusters? The dragged node joins the target's cluster as a replica (its own data is replaced, like re-cloning with `pg_basebackup`), which is realistic.
+- Unlinking: deleting a link splits the cluster; the side without the primary has no primary (a new standalone cluster after promotion, or it stays a broken replica until promoted).
+- Cluster name: kept as a label on the cluster (default from the first node), editable in the card, but no longer what defines membership.
+- Should replication links carry visible WAL packets, so replication lag can be seen later (I-112 #3)?
+
+## Simulation
+
+### I-060: Determinism
+
+Status: Accepted (D012)
+A seeded RNG. No `Math.random()` or `Date.now()` in the engine. The same seed plus the same actions gives the same result, which enables replays and reproducible tests.
+
+### I-061: Fixed timestep
+
+Status: Accepted (D012), with a 1/60 s tick instead of 1 s
+1 tick = 1 simulated second. Game speed changes the number of ticks per real second.
+
+### I-062: Flow-based traffic
+
+Status: Proposed
+Simulate request _rates_ per tick, not individual requests:
+
+1. Generate a rate per request type.
+2. Route it through the graph (LB splits, cache hit ratio, read/write split).
+3. Each node computes utilization, latency (`base / (1 - util)`) and errors above capacity.
+4. Aggregate end to end.
+
+Packets on wires are cosmetic samples drawn by the UI.
+
+### I-063: Graph model
+
+Status: Proposed
+Nodes (type, config, state, ports), directed edges between compatible ports, and clusters (a group of nodes with shared state: leader, term, shard map), which can be shown as one expandable node.
+
+### I-064: Incidents only change state
+
+Status: Proposed
+An incident changes node state. Consequences on traffic emerge from component logic.
+
+### I-065: Network partitions
+
+Status: Proposed
+A connectivity matrix between nodes or AZs. Cluster logic checks reachability when counting quorum.
+
+### I-066: Consensus primitives module
+
+Status: Proposed
+Shared building blocks: failure detection, quorum check, Raft-like election with a randomized timeout, replication offset and lag, data loss on failover, and split-brain when config allows it.
+
+### I-067: Metrics
+
+Status: Proposed
+Every node exposes metrics every tick, with a history ring buffer. The engine computes everything, and the UI shows only what observability unlocks allow.
+
+### I-068: Performance target
+
+Status: Proposed
+200+ nodes at 4x without jank. Move the engine to a Web Worker when needed.
+
+### I-069: Scenario tests
+
+Status: Proposed
+Build a topology, run with a fixed seed, inject an incident, and assert the outcome (for example "a 2-node ES loses its master when one node dies").
+
+---
+
+## Tech and workflow
+
+### I-080: Libraries
+
+Status: Partially accepted. React Flow → D010; Vite, Vitest, ESLint + Prettier, npm → D011; no state library → D013.
+Vite, ~~React Flow (`@xyflow/react`)~~, Zustand, uPlot or Recharts, Vitest, ESLint + Prettier, pnpm.
+
+### I-081: Repo layout
+
+Status: Implemented in the first iteration (D014), see ARCHITECTURE.md. Open to review.
+`src/sim/` (pure engine: engine, traffic, consensus, incidents, economy, components), `src/game/` (store, bridge, save), `src/ui/` (React). A lint rule blocks `src/sim` from importing the UI.
+
+### I-082: Command and snapshot data flow
+
+Status: Partially implemented: the UI sends commands, the engine notifies changes (D013). Replay isn't built.
+The UI sends commands. The engine applies them at the next tick and publishes snapshots. Command log + seed = replay.
+
+### I-083: Saves and hosting
+
+Status: Saves **accepted (D028)**: versioned JSON in localStorage, plus clipboard and file. Hosting is still Proposed
+Versioned JSON saves in localStorage or IndexedDB, with migrations. Static hosting (GitHub Pages or Netlify), no backend.
+
+### I-084: Development rules
+
+Status: Proposed
+Small vertical slices with the game always runnable. Tests for every component and failover behavior. TypeScript strict mode with no `any`. No new dependency without a decision.
+
+---
+
+## Roadmap
+
+### I-090: Milestone plan
+
+Status: Proposed
+
+- **M1:** headless engine (scaffold, RNG, ticks, graph, flow traffic, DNS → server → Postgres, first scenario test).
+- **M2:** playable canvas prototype plus LB.
+- **M3:** economy, traffic growth, incidents v1, first unlocks, saves.
+- **M4:** consensus, partitions, Postgres replicas, Redis Sentinel.
+- **M5:** CDN, queues, ES, observability tiers, automation.
+- **M6:** Kafka, Redis Cluster, multi-AZ, tutorial, polish.
+
+---
+
+## Later
+
+### I-114: Database connections as a resource, PgBouncer as the cheap fix (owner idea, 2026-12-06)
+
+Status: Proposed. Builds on I-112 #9. Facts in [research/postgres.md](research/postgres.md) ("Why a pooler instead of just raising `max_connections`").
+**Owner's idea:** Postgres has a connection limit; a PgBouncer proxy costs less than scaling up the Postgres server.
+
+How it could play, matching reality:
+
+- Each app server opens a **pool** of connections to each Postgres it uses (e.g. 20). The Postgres node shows `used / max_connections` (default 100). Over the limit: new connections fail with `too many clients already`, so adding app servers eventually breaks the database.
+- **Raising `max_connections`** is possible (self-hosted) but realistic costs apply: it needs a restart (short downtime), uses RAM, and past the server's sweet spot (a few active queries per core) throughput drops and latency rises. Scaling the server up (more cores/RAM) costs more.
+- **PgBouncer** (a new component between apps and Postgres): many client connections share few server connections. Cheap. Downsides to model: an extra hop, a single point of failure unless doubled, and a pool that can queue when saturated.
+- Bonus tie-in with manual failover (I-112 owner direction): PgBouncer's `PAUSE`/`RESUME` lets the player do a planned switchover with queued requests instead of failed ones, and it is the one place to repoint after a failover.
+
+Needs a capacity model first (connections and queries in flight), which the sim doesn't have yet (SIMULATION.md "Known simplifications").
+
+### I-117: Port shapes by family, not by protocol (owner idea, 2026-12-06)
+
+Status: **Accepted (D032)** for HTTP (circle) and data stores (square, color per component). Was numbered I-115 by mistake, a number already taken.
+**Owner's idea:** there won't be a shape for every protocol, so shapes should be reused by family: for example a square for data stores (Postgres and Redis share it), another shape for message queues, the diamond for replication (D031), the circle for HTTP.
+
+Still proposed:
+
+- The next families: message queue (triangle?), search (Elasticsearch: a data store, or its own family?).
+
+### I-116: Split-brain when a former primary comes back (owner interest, 2026-12-06)
+
+Status: Proposed. Later; D031 makes a repaired primary come back as a replica for now.
+In real life, a former primary restarted without `standby.signal` comes back as a **second primary**. Apps with a multi-host connection string connect to the first host in their list that accepts writes, so different apps can write to different primaries and the data diverges. Real defenses: fencing/STONITH, Patroni's DCS leader lock (a primary that loses the lock demotes itself), and rebuilding the old primary with `pg_rewind`. Gameplay: an incident where the player must demote/rewind the old node, and later a reason to buy automatic failover with a DCS.
+
+### I-118: VMs as a hosting layer, Kubernetes as an abstraction over them (owner idea, 2026-12-06)
+
+Status: **Accepted (D033 to D039)**, first version implemented, for VMs shown in two views (option C below), shared from the start, a host picker when placing a component, with creation and wiring in the logical view and actions and moves in the infrastructure view. Everything else here is still proposed.
+**Owner's idea:** add Kubernetes as an abstraction over VMs. That needs VMs first: components are assigned to VMs, and VMs have events of their own.
+
+**Why it fits:** today every component is implicitly its own machine. A VM layer adds **shared fate** (one host dies, everything on it dies), which is the real lesson behind spreading replicas, anti-affinity and AZs. It also makes I-030's "Garage" era real (one VPS running app and DB) and gives I-053's sizes and I-041's noisy neighbor somewhere to live.
+
+**Step 1: VMs.** Each component runs on a VM. Existing saves migrate with one VM per component (implementation choice, to review in D039).
+
+- Ways to show it (to choose):
+  - **A. VM boxes on the diagram:** a VM is a frame, and components are dropped inside it (React Flow parent nodes). Shared fate is visible at a glance; the diagram gets busier.
+  - **B. A host field in the component card:** the diagram stays logical; a badge on each node names its VM. Light, but shared fate is hidden.
+  - **C. Two views:** a logical view (today's diagram) and an infrastructure view (VMs and what runs on them), toggled. Also the natural home for Kubernetes nodes later.
+- VM events (real behaviors, numbers to verify in a `research/vm.md`): hardware failure (all its components go down), scheduled retirement/maintenance with advance notice (AWS instance retirement, GCP live migration), spot/preemptible reclaim with a short notice (about 2 min on AWS, 30 s on GCP _(unverified)_), reboot needed for a kernel patch, disk full, OOM killer killing the biggest process, CPU steal from a noisy neighbor, later AZ outage (all VMs in one AZ).
+- Sizes (vCPU, RAM) only matter with a capacity model, which the sim doesn't have yet (SIMULATION.md). VMs could come first with only shared fate and events, and capacity later.
+
+**Step 2: Kubernetes.** A cluster is a set of VMs (nodes) plus a control plane. The player stops placing components on VMs and declares what they want: a Deployment with `replicas: 3`; the scheduler places pods on nodes.
+
+- On the diagram, a Deployment is **one node** with a replica count (and a Service in front of it replaces the per-server wiring); the pods and nodes are in the infrastructure view. That's the abstraction: the player manages intent, not machines.
+- Real behaviors worth modeling: a dead node goes `NotReady` after the node monitor grace period (40 s, maybe 50 s in recent versions _(unverified)_), and its pods are evicted only after the default 300 s `tolerationSeconds`, so a node loss means minutes of reduced capacity unless replicas are spread. Readiness probes gate traffic like LB health checks. `Pending` pods when no node has room (needs capacity), `OOMKilled` and `CrashLoopBackOff`, PodDisruptionBudgets during node drains, then HPA and cluster autoscaler as automation unlocks (fits "tech points for automations" in ROADMAP).
+- The control plane is a failure domain too: etcd quorum (ties to I-058/I-066). With a managed cluster (EKS/GKE-like) the provider hides it.
+- Stateful components (Postgres) on Kubernetes need StatefulSets, volumes and an operator (CloudNativePG-like): a late topic, or keep databases on VMs.
+
+Open questions for the owner (one at a time):
+
+1. ~~How VMs appear~~ → option C, two views (D033).
+2. ~~Can components share a VM from the start?~~ → yes, and a single VM is encouraged early (D034).
+3. ~~Where a new component goes~~ → a host picker when dropping it (D035). Details accepted (D036): the picker preselects the VM used last (so "one VM" stays a single click and is the path of least resistance) and lists "New VM" last; Escape cancels the placement. The host can also be changed later from the component's card, as a shortcut for a move in the infrastructure view.
+4. ~~VM actions~~ → create, move by drag (instant, D037), kill/repair, delete only when empty, rename (D038). Reboot and resize later.
+5. How "a single VM is encouraged" works before the economy exists (D007): only the default placement, or a cost later.
+6. Does Kubernetes replace VMs in the late game, or live next to them (common in reality: stateless apps on Kubernetes, databases on VMs or managed)?
+7. Which comes first: VMs, or the capacity model they eventually need?
+
+### I-119: Player actions take time (owner direction, 2026-12-06)
+
+Status: Proposed. The owner wants it later (D037); the details are to decide.
+Today every action is instant: Repair, moving a component to another VM (D037), promoting a replica. In reality they take time, and that time is what makes redundancy worth it. Things to decide:
+
+- **Which actions take time** and roughly how long, matched to reality: a move is a stop, a setup and a start (seconds to minutes); repairing a dead VM is a reboot (a minute or two) or a replacement (several minutes); a Postgres promotion is seconds; a new replica needs a base backup first (depends on the data size). Real numbers go in `docs/research/` first.
+- **What the component does meanwhile:** down (requests fail), or a visible "moving / repairing / cloning" state with a progress bar.
+- **Shortcuts as progression:** live migration, faster repairs or auto-repair as unlocks or tech-point automations (ROADMAP).
+- **Cancelling** an action in progress.
+
+### I-120: A website wired to several load balancers spreads its traffic (owner idea, 2026-12-06)
+
+Status: **Accepted (D040)**: option A. B, C and D are still proposed. Facts in [research/dns.md](research/dns.md) ("Several load balancers behind one domain"). Extends I-051.
+**Owner's idea:** when a website is wired to a second load balancer, it should send requests to it too, like a domain with two A records.
+
+Before D040 the website sent everything to its first wire (`website.ts`), so a second LB was ignored. Ways to make it match reality (to choose):
+
+- **A. Simple round robin, no failure handling:** requests alternate between the wired targets. A dead LB still gets its share and those requests fail. Easy, but harsher than real browsers.
+- **B. Round robin with client retry:** like A, but a request sent to a dead LB is retried on the other one after a connect delay (users see latency, not errors). Closest to browser behavior.
+- **C. Sticky per client group + TTL:** users are split into groups that each stick to one LB for the TTL, so removing or killing an LB takes up to the TTL to drain. Most realistic, needs DNS TTL (I-051) first.
+- **D. Active/passive VIP instead:** two LBs share one floating IP (keepalived); only one gets traffic, the standby takes over in seconds. A different component/feature, could come in addition to A–C.
+
+LLM recommendation: B now (two LBs become real redundancy, with a visible cost when one dies), and C once DNS TTL exists.
+
+### I-121: Showing DNS TTL on the diagram (owner question, 2026-12-06)
+
+Status: **Accepted (D041)**: option A, with the drain and ramp-up. Built with D045 (TTL presets D044, outage D042, D043). Builds on I-051 and I-120 option C.
+**Owner's question:** with a TTL, requests keep going to a removed target for a while. Is the deleted wire kept for the delay, or is the wire the DNS record, removed at once while packets still go to the target?
+
+In reality, deleting a record changes only the authoritative zone. Resolvers that cached the answer keep handing out the old IP until their copy expires, and clients connect to that IP directly, so the old server keeps getting traffic (and keeps serving it, if it's alive). Options:
+
+- **A. The wire is the DNS record; stale traffic is a ghost path.** Deleting the wire removes the record at once. A faded dashed "cached" line with a countdown stays while cached clients still send to the old target, and disappears after the TTL. Matches reality: the record is gone, the traffic isn't.
+- **B. The wire stays in a "deleting" state** for the TTL, then disappears. Simpler to draw, but says the record still exists, which is wrong.
+- **C. No visual, only behavior:** the wire disappears and packets keep flying to the old target along a straight line.
+
+Behavior under any option (realistic either way):
+
+- Users are split into resolver groups that refresh at staggered times, so a removed target's share **drains linearly over the TTL**. Deterministic: group `i` refreshes at offset `i × TTL / N`.
+- **Symmetric for adding:** a new wire's share ramps up over the TTL instead of jumping, which is the same cache at work.
+- Deleting the target **node** itself: cached clients still send to its IP and those requests fail (connection refused/timeout), until the TTL expires.
+- The TTL is a website setting (common values 60 to 300 s); lowering it before a migration only helps once the old TTL has passed.
+
+LLM recommendation: A, with the drain and ramp-up. It teaches the real lesson ("I deleted the record, why do I still get traffic?") and the dashed line makes it visible.
+
+### I-122: TTL as a trade-off the player sets (owner question, 2026-12-06)
+
+Status: **Accepted (D042, D043)** for the DNS provider outage incident as the counterweight, triggered by a player button in the sandbox. TTL presets accepted (D044). The rest (query cost, latency, clamping, where the TTL is set) is still proposed. Follows D041. Facts in [research/dns.md](research/dns.md) ("Why not always use a short TTL").
+**Owner's question:** what's the benefit of a long TTL, why not always short?
+
+For TTL to be a real choice, a short one must cost something. Candidates, matching reality:
+
+- **DNS provider outage incident:** the authoritative DNS goes down; cached clients keep working for up to the TTL, so a long TTL rides it out and a short one makes the site vanish fast. The strongest counterweight ("it's always DNS").
+- **Query cost:** once the economy exists, the DNS bill grows with users ÷ TTL.
+- **Latency:** more cache misses add lookup time to new connections, once latency is modeled.
+- **Minimum TTL clamping:** below a floor (e.g. 30 s), some groups ignore the TTL, so very short values don't deliver.
+
+Later, a **DNS provider node** shared by several websites: one outage hits all of them (like Dyn in 2016), and a second provider wired in is the fix. D043 puts the outage button in the website's card for now.
+
+**Outage duration vs TTL** (D043 fixes the duration, the value is open): the trade-off only shows if some TTL presets are shorter than the outage and some longer. For example a 5 min outage with presets 60 s, 300 s, 1 h: 60 s drops the site after about a minute, 300 s drops the groups progressively until the end, 1 h rides it out but makes every wire change slow. Real outages last from minutes to hours (Dyn 2016: several hours in waves _(unverified)_), so the game compresses them.
+
+Where it's set: a TTL field in the website's card, with presets (60 s, 300 s, 1 h, 1 day). Default to choose.
+
+### I-123: Speeding up simulated time for slow processes (owner direction, 2026-12-06)
+
+Status: **Accepted (D045)**: option C, DNS TTL timers at 10×. Still proposed: compressing failover timers the same way later (owner's suggestion). Follows D044.
+**Owner's direction:** the player shouldn't wait 15 real minutes for a 900 s TTL; simulated time must go faster. Today the speeds are pause/1×/2×/4× (`gameLoop.ts`, 60 ticks per simulated second), and packets take 0.45 s per hop.
+
+Ways to do it (to choose):
+
+- **A. Higher game speeds** (for example 10×, 30×, 60×): 900 s takes 15 s at 60×. Everything speeds up the same way, so timings stay consistent and realistic. At 60× a packet crosses a hop in under 10 ms and failure pulses would flash constantly, so at high speeds the diagram should switch to showing rates (wire thickness, counters) instead of individual packets. Engine cost: 3,600 ticks per real second, probably fine at today's scale _(to measure)_.
+- **B. Skip ahead:** while something slow is in progress (TTL drain, outage), a "Skip to the end" / "+1 min" button runs the simulation fast without drawing, then resumes at normal speed. Precise, no blurred visuals, but the player doesn't watch the drain happen.
+- **C. A compressed clock for slow processes only:** TTLs and outages run, for example, 10× faster than packets and health checks. No waiting at 1×, but timings become inconsistent (a 1 s health check vs a TTL running at 10×), which breaks realism.
+
+LLM recommendation: A, with the rates view at high speeds, and B later as a convenience. C goes against "realism is a feature".
+
+### I-124: Choosing a DNS provider, with different limits and costs (owner idea, 2026-12-06)
+
+Status: Proposed. Later, needs the economy. Facts in [research/dns.md](research/dns.md).
+**Owner's idea:** the player picks a DNS provider, and providers differ in limitations and cost.
+
+Real differences worth modeling: price per query and per zone, minimum TTL allowed, health-checked failover records (and their check interval), routing features (weighted, latency, geo), anycast network size (outage risk, lookup latency), DDoS resilience, and using **two providers** at once as the fix for a provider outage (D042). Ties to I-122's shared DNS provider node.
+
+### I-125: Each website's data lives in a Postgres cluster, and grows (owner idea, 2026-12-06)
+
+Status: **Implemented (D052 to D060)** except Redis as a data store. **Accepted (D052)** for the core and question 1 (option A, on first connection), for both SQL engines (D051). Question 2 **accepted (D053)**: sharing allowed, with logical databases inside the server. Question 6 **settled (D054 to D056)**. Question 3 **accepted (D057, D058)**. Question 4 **accepted (D059)**. Question 5 **accepted (D060)**. Still proposed: does Redis as a data store (D051) hold data the same way? The core of a data topic split in four (I-125 to I-128). Facts in [research/postgres.md](research/postgres.md) ("Databases inside a cluster, and moving one").
+**Owner's idea:** each app has data that lives in the database and grows over time. An app can't simply be wired to another Postgres: it fails, because its data isn't there.
+
+How it matches reality: each website gets **its own database** (named after the website, like `CREATE DATABASE shop_xyz`) inside one Postgres cluster. Replication copies it to every replica of that cluster. Its **size grows with writes** (30% of requests today), shown in the cluster's card (for example `shop_xyz: 1.2 GB`). Wiring an app server to a cluster that doesn't hold its database: every request fails with `FATAL: database "shop_xyz" does not exist`.
+
+Open questions, one at a time:
+
+1. **Where is the database first created?**
+   - **A. On first connection** (the app's migrations create it): the first cluster a website's app servers reach becomes its home. Simple and invisible, but the player can create it by accident on the wrong cluster.
+   - **B. Explicitly by the player:** a "Create database" action in the cluster card, for a chosen website. Wires to a cluster without it fail until then. More realistic for an ops role, one more step.
+   - **C. At website creation:** the website starts with a database on a cluster the player picks (like the VM host picker, D036).
+2. **Several websites on one cluster:** allowed (realistic, and it's how small companies run). They share the cluster's capacity and fail together. Later, a reason to split them (I-128).
+3. **Growth rate and unit:** **accepted (D057)**: a small start size, then 10× accelerated growth, with a random data-size and write-share multiplier per app. Numbers **accepted (D058)** as proposed:
+   - **Start size:** 8 to 64 MB, times the data-size multiplier (a young app; real Postgres is already ~8 MB per empty database, _unverified_).
+   - **Bytes per write:** 2 KB, times the data-size multiplier.
+   - **Data-size multiplier:** ×0.25 to ×4, drawn on a log scale (so ×1 is the middle), shown in the website card ("small rows" / "large rows", or the number).
+   - **Write-share multiplier:** ×0.33 to ×2 on the 30% base, so 10% writes (read-heavy, like a blog) to 60% (write-heavy, like an analytics collector), log scale. Websites from older saves get ×1 and ×1.
+   - Example: 2,000 users, ×1 and ×1 → about 430 MB per real hour at 10×; a write-heavy, large-row app (×2, ×4) → about 3.4 GB per hour.
+     Earlier notes: bytes per write (for example a few KB per write, so a busy website reaches GBs in a play session), with game-time scaled like D045 if real rates are too slow to feel. Rough numbers: 2,000 users ≈ 20 req/s, 30% writes = 6 writes/s; at ~2 KB per write that is ~43 MB per hour, so ~1 GB per day in real time, ~2.4 hours at 10× (D045). Options: **A.** realistic KB per write, real time (sizes barely move in a session); **B.** realistic KB per write, data time accelerated like DNS (10×, shown as such); **C.** a starting size per website (an app that already has years of data), plus realistic growth. LLM recommendation: C + B, so a website arrives with a believable size (hundreds of MB to a few GB) and visibly grows. _(2 KB per write is an assumption: a row plus index and WAL overhead, unverified.)_
+4. **What size changes now vs later:** **accepted (D059)**: only a number for now. now, only a number in the card. Later: disk full (I-112), backup and restore time (I-126), cloning a new replica takes time proportional to size (I-119), migration time (I-128).
+5. **Accepted (D060).** **A database in two clusters** (after a migration copy, or a split cluster): which one is the real one? Ties to I-128 and split-brain (I-116). This can already happen today: unlinking a node splits a cluster (D031), and linking a node joins it as a replica. What real Postgres/MySQL do, as an LLM proposal:
+   - **Split:** each side keeps a full copy of every database as of the split (a replica holds everything, research "Databases inside a cluster"). The copies then grow apart. The website's app keeps its home cluster; the other copy is a stale leftover, shown in that cluster's card.
+   - **Join:** a node linked into a cluster takes the cluster's data and loses its own (re-cloned like `pg_basebackup`, D031 already says so), so databases only on that node are gone.
+   - LLM recommendation: both, as above. It costs little and keeps D052's "data is where it is" honest.
+6. **How logical databases are shown, and what the player can do with them** (follows D053). "Where" **accepted (D054)**: a list in the cluster card, nothing on the node. System databases **accepted (D055)**: listed, greyed out. Actions: **none for now (D056)**; later ideas below:
+   - **Where:** a list in the cluster's card (name, owning website, size), a small count or stack on the node itself, or both.
+   - **System databases:** also list the real built-in ones, for flavor and realism (Postgres: `postgres`, `template0`, `template1`; MySQL: `mysql`, `information_schema`, `performance_schema`, `sys`)?
+   - **Actions:** none at first (they appear on first connection, D052), then later drop (a data-loss incident by hand), dump, restore, migrate (I-126, I-128).
+   - LLM recommendation: a list in the cluster card, system databases greyed out, no actions yet.
+
+LLM recommendation: **A** to start (closest to how apps actually behave, nothing new to click), with the home cluster shown in the website card; B can come later as an "ops" upgrade.
+
+### I-126: Losing a database without a backup (owner idea, 2026-12-06)
+
+Status: Proposed. Later, needs I-125, and reputation or customers (I-010, I-013) to have a cost. Facts in [research/postgres.md](research/postgres.md) ("Backups and recovery").
+**Owner's idea:** losing the data with no backup means unhappy customers.
+
+How it could play: if every node of a cluster loses its disk (VM deleted, disk failure incident, a bad `DROP`), the databases on it are **gone**. Repaired nodes come back empty: the website fails with `database does not exist` and its data size restarts at zero. Backups (I-112 #13) are the fix: a scheduled backup to object storage, restore time proportional to size, and **RPO** = time since the last backup (or seconds with WAL archiving). "Replication is not a backup": a `DROP TABLE` incident hits replicas too, only a backup or a delayed replica saves it.
+
+### I-127: Writes lost on failover because replication is async (owner idea, 2026-12-06)
+
+Status: Proposed. Needs I-125 and replication lag (SIMULATION.md "Known simplifications"). Extends I-112 #6.
+**Owner's idea:** replication has a small delay, so a failover loses a little data and makes some customers a little angry (reputation?).
+
+How it matches reality: the primary's position is its **LSN**; each async replica trails it by its lag. On an unplanned failover, the writes between the promoted replica's LSN and the dead primary's are lost (and discarded again if the old primary rejoins, `pg_rewind`, research "Failover"). A planned switchover (Promote with the primary running, D031) loses nothing. Shown as "N writes lost" on the cluster and per website. Synchronous replication (I-112 #6) is the counter: zero loss, slower writes, and writes hang without a sync standby. The cost of lost writes (reputation, customers leaving, refunds) is decided with reputation (I-010).
+
+### I-128: Migrating a database to another cluster (owner idea, 2026-12-06)
+
+Status: Proposed. Later, needs I-125; the owner isn't sure how yet. Facts in [research/postgres.md](research/postgres.md) ("Databases inside a cluster, and moving one").
+**Owner's idea:** a way to migrate data at some point.
+
+Real ways, which could become a progression (cheap and painful first, smooth later):
+
+- **Dump and restore:** the website's writes stop (or fail) for a time proportional to its size, then the player repoints the app. Always available.
+- **Replica then promote:** already possible in the sandbox (link a new node, promote it, unlink the old ones, D031), but it moves the whole cluster and every database on it, not one website.
+- **Logical replication:** a new link kind (I-112 #14) from one cluster to another for one database; initial copy, catch-up, then a short cutover. Near-zero downtime, an unlock.
+- **Restore from backup** into a new cluster (I-126).
+
+Open: is a migration an action with a progress bar (I-119), a link the player draws, or both? What happens to writes during the copy?
+
+### I-129: Groups in the logical view, shown as a stack of replicas (owner idea, 2026-12-06)
+
+Status: Proposed; point 1 Accepted (D063, view only), point 2 Accepted (D064, identical members only), point 3 Accepted (D065, wiring a group wires every member), point 4 Accepted (D066, stacked look), point 5 Accepted (D067, expand in place), point 6 creation Accepted (D068, drag onto an identical node or select and group), joining Accepted (D069, an unwired node adopts the group's wires), ungrouping and leaving Accepted (D070), point 7 Accepted (D071, editable name), point 8 Accepted (D072, infrastructure view unchanged), kinds Accepted (D073, any kind but websites and SQL nodes), nesting Rejected for now (D074, identical groups merge instead), expanded state saved (D075). Only SQL clusters as groups remain proposed. Later extended to SQL clusters. Ties to D010 ("collapsible cluster nodes" as a planned mitigation) and I-118 (Kubernetes).
+**Owner's idea:** group related things together in the logical view to build abstractions. Three identical app servers become one group node with the same inputs and outputs; the stack shows there are several replicas. The player can look inside and ungroup.
+
+Real-world counterparts: a load balancer **target group** / AWS Auto Scaling group, a Kubernetes **Deployment** (replicas behind one Service), an Nginx `upstream` block. They all say "these N instances are interchangeable".
+
+**Proposal (to discuss point by point):**
+
+1. **Accepted (D063).** **What a group is: a view abstraction first.** The group is stored in the save and in the UI, but the simulation doesn't know about it: members keep their own wires, VMs, state and failures. Grouping changes nothing in what happens, only in what is drawn. (Alternative B: the group is a real simulation object with a replica count, like an ASG; better kept for autoscaling or Kubernetes later, I-118, where "+1 replica" clones a member with its wires.)
+2. **Accepted (D064).** **Who can be grouped: interchangeable members only.** Same component kind, same settings (for app servers: same website, D021), and the same wires in and out. The point is that the group's ports mean exactly what each member's ports mean. Grouping things that differ is refused, with the reason (e.g. "app-2 isn't wired to Redis"). _Later alternative (the owner wants to try something different later):_ allow members that differ, with a warning on the group such as "2/3 wired to Redis".
+3. **Accepted (D065).** **Wiring a group wires every member.** Drawing a wire to or from the group node adds that wire to each member; deleting the group's wire removes it from all. This keeps rule 2 true over time. The group's wire is drawn once, with a "×3" label; its popup (D062) sums the members' rates.
+4. **Accepted (D066).** **Look: a stack of offset cards.** The group node is the member card with 2 offset copies behind it (2 layers maximum, whatever the count), plus a **×N** badge. Health per member is shown as small dots (green up, red down), and the top card turns red only when every member is down; a partial outage tints one back layer red. Packets go to the group node; a failure pulse (D016) plays on the stack.
+5. **Accepted (D067).** **Looking inside: expand in place.** A chevron (or double-click) opens the group into a dashed frame with its name, showing the real member nodes and their individual wires; collapse folds it back. The group's card lists members, each with its host VM and a Repair button (D018), so many actions don't need expanding.
+6. **Accepted (D068 to D070).** **Creating and ungrouping.** _Creation (D068):_ select several nodes (shift-drag box or ctrl-click), then a **Group** button appears (and Ctrl+G); the owner added dragging a node onto an identical node. _Ungrouping and leaving (D070):_ The group card has **Ungroup**, which puts the members back where they were. A member can be dragged out of the expanded frame to leave the group; a matching node dropped into it joins (_Accepted, D069:_ a node with no wires adopts the group's wires; one with different wires is refused).
+7. **Accepted (D071).** **Name:** editable label in the group's card, default from the content (`shop-xyz app`; the badge shows the count).
+8. **Accepted (D072).** **Infrastructure view:** unchanged, members stay chips on their own VMs. Grouping three app servers that share one VM is allowed, and is exactly the hidden trap the infra view reveals (D039).
+
+**Later: SQL clusters.** A Postgres or MySQL cluster (D031, D051) is already a natural group, so it can collapse with the same mechanism: the top card is the primary, the back layers are replicas, the replication lines are hidden while collapsed, the badge reads "1 primary + 2 replicas", and Promote stays in the card. Membership follows the cluster (linking adds a member) instead of rule 2, and the "primary down" state shows on the stack. Redis replicas and Sentinel later fit the same shape.
+
+Open: _(answered by D073: any kind, same rules, except websites and SQL nodes)_ are groups only for app servers at first, or any component kind (load balancers, Redis)? _(answered by D074: no nesting for now; identical groups merge)_ Can groups nest (a group of groups, e.g. per region)? _(answered by D075: yes, it's saved)_ Should a group remember its expanded or collapsed state in the save?
+
+### I-100: Misc
+
+Status: Parked
+A fake terminal for ops commands (`kubectl`-like), saving a topology as an IaC template, a chaos engineering mode, multi-region.

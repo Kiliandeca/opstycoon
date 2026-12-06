@@ -1,0 +1,60 @@
+/* Design tokens and global styles. Components use these variables, never raw colors. */
+:root {
+  color-scheme: dark;
+
+  --color-bg: #0b1020;
+  --color-panel: #0f1629;
+  --color-surface: #141d33;
+  --color-surface-hover: #1b2742;
+  --color-border: #26324f;
+  --color-grid: #1f2a46;
+  --color-handle: #5b6d99;
+  --color-text: #dbe4f5;
+  --color-muted: #8292b3;
+  --color-focus: #60a5fa;
+  --color-success: #22c55e;
+  --color-warning: #f59e0b;
+  --color-danger: #ef4444;
+  --color-danger-surface: #2a1218;
+
+  --radius: 8px;
+  --radius-small: 5px;
+
+  font-family:
+    ui-sans-serif,
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    sans-serif;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  background: var(--color-bg);
+  color: var(--color-text);
+}
+
+/* React Flow theme alignment */
+.react-flow {
+  --xy-background-color: var(--color-bg);
+  --xy-edge-stroke: #34446b;
+  --xy-edge-stroke-selected: var(--color-focus);
+  --xy-edge-stroke-width: 1.5;
+  --xy-connectionline-stroke: var(--color-focus);
+}
+
+.react-flow__node.selected,
+.react-flow__node:focus-visible {
+  outline: none;
+}

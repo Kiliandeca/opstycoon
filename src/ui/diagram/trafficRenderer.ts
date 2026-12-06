@@ -1,0 +1,191 @@
+import { SIM_CONFIG, type NodeId, type ReadonlySimState } from '../../sim';
+import { TRAFFIC_COLORS } from '../presenters/trafficColors';
+import { FlowTracker, flowLineWidths, lineDrawOrder, type HopFlow } from './flowLines';
+import { hopEndpoints, NODE_HEIGHT, NODE_RADIUS, NODE_WIDTH, packetPoint } from './geometry';
+import { displayIdOf, displayIndex } from './groupLayout';
+
+export interface Viewport {
+  x: number;
+  y: number;
+  zoom: number;
+}
+
+const PACKET_RADIUS = 3.5;
+/** Packets grow when zoomed out, to stay readable. */
+const packetRadius = (zoom: number) => PACKET_RADIUS / Math.min(1, Math.max(zoom, 0.5));
+/** How far (in diagram pixels) a failure pulse grows beyond the node's border. */
+const FAILURE_PULSE_GROWTH = 12;
+const FAILURE_PULSE_ALPHA = 0.8;
+const FAILURE_TINT_ALPHA = 0.18;
+/**
+ * At most one pulse per node per this many seconds, so heavy failure stays readable as separate
+ * rings instead of a solid red block: with a 0.6 s lifetime, about 4 rings per node at once.
+ */
+export const FAILURE_PULSE_MIN_INTERVAL = 0.15;
+
+/**
+ * Draw in-flight packets, and a red pulse around nodes where requests fail (D016), on a canvas
+ * that sits on top of the diagram. Served requests simply disappear. Pure drawing: no React.
+ */
+export function drawTraffic(
+  ctx: CanvasRenderingContext2D,
+  state: ReadonlySimState,
+  viewport: Viewport,
+  pixelRatio: number,
+  flowTracker?: FlowTracker,
+): void {
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+  const { zoom } = viewport;
+  ctx.setTransform(
+    pixelRatio * zoom,
+    0,
+    0,
+    pixelRatio * zoom,
+    pixelRatio * viewport.x,
+    pixelRatio * viewport.y,
+  );
+
+  const flows = flowTracker?.update(state) ?? new Map<string, HopFlow>();
+  drawFailurePulses(ctx, state);
+  drawFlowLines(ctx, state, flows, packetRadius(zoom) * 2);
+  drawPackets(ctx, state, zoom, flows);
+  ctx.globalAlpha = 1;
+}
+
+/** Faint dots riding on flow lines: spacing along the line, size relative to it, and look. */
+const FLOW_DOT_SPACING = 28;
+const FLOW_DOT_SIZE = 0.3;
+const FLOW_DOT_MIN_RADIUS = 1.2;
+const FLOW_DOT_COLOR = '#ffffff';
+const FLOW_DOT_ALPHA = 0.45;
+
+/**
+ * EXPERIMENT: busy hops drawn as rate-proportional lines, smaller rate on top (flowLines.ts).
+ * Faint dots ride each line at packet speed (hop length / hopSeconds), driven by simulation time,
+ * so they stop when the game is paused and speed up with game speed.
+ */
+function drawFlowLines(
+  ctx: CanvasRenderingContext2D,
+  state: ReadonlySimState,
+  flows: ReadonlyMap<string, HopFlow>,
+  packetDiameter: number,
+): void {
+  ctx.lineCap = 'butt';
+  for (const flow of flows.values()) {
+    if (!flow.asLines) continue;
+    const hop = hopEndpoints(state, flow.from, flow.to);
+    if (!hop) continue;
+    const dx = hop.end.x - hop.start.x;
+    const dy = hop.end.y - hop.start.y;
+    const length = Math.hypot(dx, dy);
+    if (length === 0) continue;
+    const firstDot = ((state.time * length) / SIM_CONFIG.hopSeconds) % FLOW_DOT_SPACING;
+    const widths = flowLineWidths(flow.rates, packetDiameter);
+    for (const kind of lineDrawOrder(flow.rates)) {
+      if (flow.rates[kind] < 0.5) continue;
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = TRAFFIC_COLORS[kind];
+      ctx.lineWidth = widths[kind];
+      ctx.beginPath();
+      ctx.moveTo(hop.start.x, hop.start.y);
+      ctx.lineTo(hop.end.x, hop.end.y);
+      ctx.stroke();
+
+      const radius = Math.max(FLOW_DOT_MIN_RADIUS, widths[kind] * FLOW_DOT_SIZE);
+      ctx.globalAlpha = FLOW_DOT_ALPHA;
+      ctx.fillStyle = FLOW_DOT_COLOR;
+      ctx.beginPath();
+      for (let d = firstDot; d < length; d += FLOW_DOT_SPACING) {
+        const x = hop.start.x + (dx * d) / length;
+        const y = hop.start.y + (dy * d) / length;
+        ctx.moveTo(x + radius, y);
+        ctx.arc(x, y, radius, 0, Math.PI * 2);
+      }
+      ctx.fill();
+    }
+  }
+  ctx.globalAlpha = 1;
+}
+
+function drawPackets(
+  ctx: CanvasRenderingContext2D,
+  state: ReadonlySimState,
+  zoom: number,
+  flows: ReadonlyMap<string, HopFlow>,
+): void {
+  const radius = packetRadius(zoom);
+  for (const packet of state.packets) {
+    if (FlowTracker.isLineHop(flows, state, packet.from, packet.to)) continue;
+    const point = packetPoint(state, packet);
+    if (!point) continue;
+    ctx.fillStyle = TRAFFIC_COLORS[packet.kind];
+    ctx.beginPath();
+    ctx.arc(point.x, point.y, radius, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+export interface FailurePulses {
+  /** Age (0..1) of each ring to draw, per node as drawn (a collapsed group's stack, D066), oldest first. */
+  readonly rings: ReadonlyMap<NodeId, readonly number[]>;
+  /** Age (0..1) of the newest failure per node, which sets the red tint. */
+  readonly newest: ReadonlyMap<NodeId, number>;
+}
+
+/**
+ * Pick which failures to draw. Failures are grouped in fixed time slots of
+ * FAILURE_PULSE_MIN_INTERVAL and only the first of each slot per node gets a ring. Slots are
+ * absolute (not relative to the previous ring), so the choice is stable from frame to frame even
+ * as old outcomes are pruned: rings don't flicker.
+ */
+export function selectFailurePulses(state: ReadonlySimState): FailurePulses {
+  const rings = new Map<NodeId, number[]>();
+  const newest = new Map<NodeId, number>();
+  const lastSlot = new Map<NodeId, number>();
+  for (const outcome of state.outcomes) {
+    if (outcome.result !== 'failed') continue;
+    const age = (state.time - outcome.time) / SIM_CONFIG.outcomeTtlSeconds;
+    if (age < 0 || age > 1) continue;
+    const id = displayIdOf(state, outcome.nodeId);
+    newest.set(id, Math.min(age, newest.get(id) ?? 1));
+    const slot = Math.floor(outcome.time / FAILURE_PULSE_MIN_INTERVAL);
+    if (lastSlot.get(id) === slot) continue;
+    lastSlot.set(id, slot);
+    const nodeRings = rings.get(id) ?? [];
+    nodeRings.push(age);
+    rings.set(id, nodeRings);
+  }
+  return { rings, newest };
+}
+
+/**
+ * A failing node flashes red and emits expanding, fading outlines (D016), capped per node so
+ * many failures still read as rings (D020).
+ */
+function drawFailurePulses(ctx: CanvasRenderingContext2D, state: ReadonlySimState): void {
+  const { rings, newest } = selectFailurePulses(state);
+  ctx.strokeStyle = TRAFFIC_COLORS.failed;
+  ctx.fillStyle = TRAFFIC_COLORS.failed;
+  ctx.lineWidth = 2;
+
+  const stacks = displayIndex(state).stackPositions;
+  for (const [nodeId, age] of newest) {
+    const position = stacks.get(nodeId) ?? state.nodes.get(nodeId)?.position;
+    if (!position) continue;
+    const { x, y } = position;
+    // One tint per node, from the newest failure, so it never stacks into opaque red.
+    ctx.globalAlpha = (1 - age) * FAILURE_TINT_ALPHA;
+    ctx.beginPath();
+    ctx.roundRect(x, y, NODE_WIDTH, NODE_HEIGHT, NODE_RADIUS);
+    ctx.fill();
+
+    for (const ringAge of rings.get(nodeId) ?? []) {
+      const grow = ringAge * FAILURE_PULSE_GROWTH;
+      ctx.globalAlpha = (1 - ringAge) * FAILURE_PULSE_ALPHA;
+      ctx.beginPath();
+      ctx.roundRect(x - grow, y - grow, NODE_WIDTH + grow * 2, NODE_HEIGHT + grow * 2, NODE_RADIUS + grow);
+      ctx.stroke();
+    }
+  }
+}

@@ -1,0 +1,95 @@
+.group {
+  display: flex;
+  gap: 4px;
+}
+
+.heading {
+  composes: heading from './panel.module.css';
+}
+
+.button {
+  composes: button from '../controls.module.css';
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.label {
+  color: var(--color-muted);
+}
+
+.input,
+.textarea {
+  width: 100%;
+  padding: 4px 8px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-small);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+}
+
+.textarea {
+  height: 64px;
+  font-family: ui-monospace, monospace;
+  font-size: 11px;
+  resize: vertical;
+}
+
+.input:focus-visible,
+.textarea:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.slots {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 180px;
+  margin: -6px 0 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.slot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.slotName {
+  flex: 1;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.remove {
+  composes: close from './panel.module.css';
+}
+
+.muted {
+  margin: -6px 0 0;
+  color: var(--color-muted);
+}
+
+.ok {
+  margin: 0;
+  color: var(--color-success);
+}
+
+.error {
+  margin: 0;
+  color: var(--color-danger);
+}

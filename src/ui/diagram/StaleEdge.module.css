@@ -1,0 +1,19 @@
+.path {
+  stroke-dasharray: 4 5;
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+.label {
+  position: absolute;
+  padding: 1px 6px;
+  border: 1px dashed var(--color-border);
+  border-radius: var(--radius-small);
+  background: var(--color-surface);
+  color: var(--color-muted);
+  font-size: 11px;
+  font-family: ui-monospace, monospace;
+  white-space: nowrap;
+  pointer-events: all;
+  opacity: 0.85;
+}

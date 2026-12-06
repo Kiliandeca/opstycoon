@@ -1,0 +1,232 @@
+.node {
+  --accent: var(--color-muted);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 8px 10px 7px 12px;
+  border: 1.5px solid var(--color-border);
+  border-left: 4px solid var(--accent);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 40%);
+  font-size: 12px;
+  transition:
+    border-color 150ms,
+    background 150ms;
+}
+
+.selected {
+  box-shadow: 0 0 0 2px var(--color-focus);
+}
+
+.warning {
+  border-color: var(--color-warning);
+  border-left-color: var(--accent);
+}
+
+.down {
+  background: var(--color-danger-surface);
+  border-color: var(--color-danger);
+  border-left-color: var(--color-danger);
+}
+
+.down .title {
+  text-decoration: line-through;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.tag {
+  flex: none;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--accent) 20%, transparent);
+  color: var(--accent);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.title {
+  flex: none;
+  max-width: 60%;
+  overflow: hidden;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.subtitle {
+  overflow: hidden;
+  min-width: 0;
+  margin-left: auto;
+  color: var(--color-muted);
+  font-size: 11px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.footer {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.badge {
+  flex: none;
+  padding: 0 5px;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  color: var(--color-text);
+  font-size: 10px;
+}
+
+.repair {
+  flex: none;
+  padding: 0 7px;
+  border: 1px solid var(--color-danger);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--color-danger) 18%, transparent);
+  color: var(--color-text);
+  font: inherit;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 16px;
+  cursor: pointer;
+}
+
+.repair:hover {
+  background: color-mix(in srgb, var(--color-danger) 35%, transparent);
+}
+
+.repair:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.stats {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.handle {
+  --port-color: var(--color-handle);
+  /* Sizes come from geometry.ts (optically equal shapes, D024). No border: the box is the fill. */
+  min-width: 0;
+  min-height: 0;
+  border: none;
+  background: var(--port-color);
+}
+
+/* Port shapes tell which wires fit together (D023). */
+.circle {
+  border-radius: 50%;
+}
+
+.square {
+  border-radius: 1px;
+}
+
+/* Equilateral, pointing up (D024). */
+.triangle {
+  border-radius: 0;
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+
+/* Diamond that starts a replication link (D031): the square turned 45°, same area (D024).
+   Shown on hover only; sits on the right border, centered (Postgres has no outputs there). */
+.linkStarter {
+  position: absolute;
+  top: 50%;
+  left: 100%;
+  background: var(--port-color);
+  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+  transform: translate(-50%, -50%);
+  opacity: 0;
+  cursor: crosshair;
+  transition: opacity 120ms;
+}
+
+.node:hover .linkStarter,
+.linkStarter.shown {
+  opacity: 1;
+}
+
+/* Center anchors for replication lines: never seen or clicked. */
+.anchor {
+  top: 50%;
+  width: 1px;
+  min-width: 0;
+  height: 1px;
+  min-height: 0;
+  border: none;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* A node that would join the cluster being dragged from (D025, D031): drop anywhere on it. */
+.linkTarget {
+  box-shadow: 0 0 0 2px var(--accent);
+  animation: link-target 1s ease-in-out infinite;
+}
+
+@keyframes link-target {
+  50% {
+    box-shadow: 0 0 0 5px color-mix(in srgb, var(--accent) 45%, transparent);
+  }
+}
+
+/* Pulsing halo behind a port that accepts the wire being dragged (D025). A separate element,
+   because the triangle's clip-path would clip a glow on the port itself. */
+.portHalo {
+  position: absolute;
+  width: 26px;
+  height: 26px;
+  border: 2px solid var(--port-color);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--port-color) 30%, transparent);
+  pointer-events: none;
+  animation: port-halo 1s ease-in-out infinite;
+}
+
+.haloLeft {
+  left: 0;
+}
+
+.haloRight {
+  left: 100%;
+}
+
+@keyframes port-halo {
+  0%,
+  100% {
+    transform: translate(-50%, -50%) scale(0.8);
+    opacity: 1;
+  }
+
+  50% {
+    transform: translate(-50%, -50%) scale(1.15);
+    opacity: 0.55;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .linkTarget {
+    animation: none;
+  }
+
+  .portHalo {
+    animation: none;
+    transform: translate(-50%, -50%);
+  }
+}

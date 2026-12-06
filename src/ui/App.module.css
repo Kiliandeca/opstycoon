@@ -1,0 +1,43 @@
+.layout {
+  display: grid;
+  grid-template-areas:
+    'top'
+    'diagram'
+    'status';
+  grid-template-rows: auto 1fr auto;
+  height: 100vh;
+}
+
+.top {
+  grid-area: top;
+}
+
+.diagram {
+  position: relative;
+  grid-area: diagram;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* Covers the diagram without catching the mouse; the help card sits at its top right (D017)
+   and can be dragged anywhere inside it (D061). */
+.helpDock {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  pointer-events: none;
+}
+
+/* Floats over the bottom of the diagram, above the packet layer (D015). */
+.paletteDock {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  left: 16px;
+  z-index: 10;
+  pointer-events: none;
+}
+
+.status {
+  grid-area: status;
+}

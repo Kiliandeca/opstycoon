@@ -1,0 +1,596 @@
+# Decision Log
+
+Only decisions **explicitly approved by the project owner** go here. Proposals live in [IDEAS.md](IDEAS.md).
+
+Append-only. Each entry: date, decision, why, and alternatives considered. To reverse a decision, add a new entry that supersedes it.
+
+---
+
+## D001: Web platform, TypeScript and React (2026-12-06)
+
+- **Decision:** A browser game written in TypeScript. React for the UI, a node-graph canvas to wire components, and a simulation engine in pure TypeScript.
+- **Why:** Easy to share and play. LLMs are strongest at this stack.
+- **Alternatives:** Godot, Rust + Bevy, terminal UI.
+- **Not decided yet:** the specific libraries (graph canvas, state, build, test tooling). See IDEAS.md.
+
+## D002: Core loop is tycoon plus incidents (2026-12-06)
+
+- **Decision:** A real-time simulation. Traffic grows, you earn money from served requests and pay a cloud bill. Incidents happen (a node dies, a traffic spike, disk full), and you scale or re-architect. Unlocks follow a tech tree.
+- **Why:** Closest to the feel of a real ops job.
+- **Alternatives:** Hand-made scenario puzzles, campaign plus sandbox.
+
+## D003: Behavioral simulation model (2026-12-06)
+
+- **Decision:** A tick-based simulation that captures real behaviors and failure modes: quorum, split-brain, election timeouts, replication lag, cache hit ratio, connection pool exhaustion. Messages are abstracted but can be visualized.
+- **Why:** Authentic for engineers without the cost of protocol-level simulation.
+- **Alternatives:** Protocol-level simulation (Raft messages, heartbeats), light stat-based abstraction.
+
+## D004: Clean architecture-diagram visual style (2026-12-06)
+
+- **Decision:** It looks like an architecture diagram or Grafana: nodes, animated packets flowing along wires, live metrics panels.
+- **Why:** Achievable without artists. Familiar to engineers.
+- **Alternatives:** Pixel-art datacenter, factory-game grid.
+
+## D005: Design knowledge lives in markdown in the repo (2026-12-06)
+
+- **Decision:** Vision, design, decisions, ideas and progress are written in markdown in `docs/`.
+- **Why:** The project is developed across many LLM sessions. The design is bigger than any single conversation, and sessions need a shared, consistent source of truth.
+
+## D006: The human decides, the LLM proposes (2026-12-06)
+
+- **Decision:** Every design and technical choice must be explicitly approved by the owner before it enters the design docs or this log. LLM suggestions go to `IDEAS.md` as Proposed. Decisions are made step by step, one topic at a time.
+- **Why:** The owner wants a human to shape the game's experience, not have the LLM design everything. An earlier draft of the docs had many unapproved choices baked in; they were moved to IDEAS.md.
+
+## D007: Start with a free sandbox MVP (2026-12-06)
+
+- **Decision:** The first playable version is a sandbox where every component is free to place. There's no money, reputation or tech points yet. Those come in later steps, one at a time: money and how it's generated, tech points for implementing automations, reputation, and so on.
+- **Why:** Validate the core (placing and wiring components, watching the simulation) before designing the economy. Step by step.
+- **Alternatives:** Designing the resources and economy first.
+- **Note:** This doesn't replace D002. The tycoon loop is still the target. The MVP is the first step towards it.
+
+## D008: Traffic is shown as sampled moving elements (2026-12-06)
+
+- **Decision:** We don't animate every request. Something must visibly move along the wires to suggest traffic. Moving elements (packets) are a sample that represents the flow.
+- **Why:** Movement makes the infrastructure feel alive. Animating every request is unnecessary and too expensive.
+- **Open:** Whether packets also show timing, such as the delay of a failover or switchover (see I-005).
+
+## D009: Prototype both renderers before choosing (2026-12-06)
+
+- **Decision:** Build two throwaway prototypes of the same scenario: (a) React + React Flow with a canvas layer for packets, and (b) React panels + one custom 2D canvas for the diagram. The owner compares them, then picks.
+- **Why:** The owner isn't sure which approach is better. With LLM-assisted coding, a prototype is cheap, and changing later is also cheap.
+- **Location:** `prototypes/renderer-comparison/`. Not production code.
+
+## D010: React Flow for the diagram, a canvas layer for packets (2026-12-06)
+
+- **Decision:** The diagram (nodes, wires, editing) uses React Flow. Moving packets are drawn on a transparent canvas layered on top. The owner chose this after comparing both prototypes (D009).
+- **Why:** Nodes are React components, so rich node content (cluster status, metrics, buttons) is easy. Editing features come built in. The per-frame animation is already on a canvas.
+- **Condition from the owner:** "only if it doesn't limit us in the future". To keep that true:
+  - The simulation engine never depends on React Flow or React.
+  - All React Flow code stays in one UI module (the diagram view). The rest of the UI talks to the simulation, not to React Flow.
+  - Known limits to watch: many DOM nodes on screen at once (hundreds), and heavy visual effects. Planned mitigations: collapsible cluster nodes, rendering only visible elements, and moving more drawing to the canvas layer.
+  - If a limit is reached, raise it with the owner. The fallback is replacing only the diagram view with a canvas or PixiJS renderer (prototype B shows it works).
+- **Alternatives:** A fully custom 2D canvas (prototype B), kept as the fallback.
+
+## D011: Tooling (2026-12-06)
+
+- **Decision:** Vite (build and dev server), Vitest (tests), ESLint with typescript-eslint (strict), Prettier (formatting) and npm (package manager). TypeScript in strict mode, including `noUncheckedIndexedAccess`.
+- **Why:** The same build tool as the prototype. A strong quality baseline for a codebase written mostly by LLMs. npm is already installed.
+- **Alternatives:** pnpm.
+
+## D012: Deterministic simulation engine (2026-12-06)
+
+- **Decision:** The engine uses a seeded random generator (stored in the state) and a fixed tick (1/60 s of simulated time). Game speed controls (pause, 1×, 2×, 4×) change how many ticks run per real second. `Math.random()` and `Date.now()` are banned in `src/sim` (enforced by ESLint).
+- **Why:** The same seed and the same commands give the same result. Tests can assert exact behavior (for example "the replica is promoted after 5 s"), and replays become possible.
+- **Alternatives:** Frame-based timing with `Math.random` (as in the prototype).
+
+## D013: No state library between engine and React (2026-12-06)
+
+- **Decision:** The engine notifies subscribers when its `revision` changes. React reads it with the built-in `useSyncExternalStore`. Packets are drawn every frame straight from the engine, without going through React.
+- **Why:** No dependency, and React only re-renders on visible changes.
+- **Alternatives:** Zustand.
+
+## D014: First iteration = the prototype as a sandbox (2026-12-06)
+
+- **Decision:** The first version of the game rebuilds prototype A properly: the same components (Users, Domain, Load balancer, App server, Redis, Postgres) and behaviors (LB health checks, Postgres failover with an election timeout, Redis cache hits and misses), as a free sandbox (D007). The code must be maintainable and well separated.
+- **Why:** The owner asked to "create the first iteration based on the prototype".
+- **Interface choices made during implementation (to review with the owner):** see `PROGRESS.md` → "To review".
+
+## D015: Component palette as floating tiles at the bottom (2026-12-06)
+
+- **Decision:** The component palette sits at the bottom of the screen, floating over the diagram. Each component is a separate rounded square tile, and the diagram shows through the gaps between tiles. Components are added by dragging a tile onto the diagram.
+- **Why:** The owner's choice after reviewing the first iteration (it replaces the left sidebar list).
+
+## D016: Request outcomes on the diagram (2026-12-06)
+
+- **Decision:** Served requests simply disappear when they reach their destination (no green ring). When a request fails at a node, the node's whole rectangle flashes red and emits a red outline that grows and fades (no small red circle or cross).
+- **Why:** The owner's choice: less noise on healthy traffic, and failures are visible at the level of the component.
+
+## D017: "How to play" as a dismissible popup (2026-12-06)
+
+- **Decision:** The "How to play" help is a rectangle floating at the top right of the diagram, which the player can dismiss. Dismissal is remembered in the browser, and a small "?" button reopens it. The Inspector no longer shows the help; with nothing selected it shows a one-line hint.
+- **Why:** The owner's choice: the help took too much permanent space.
+
+## D018: Inspector as a popup card, Repair button on broken nodes (2026-12-06)
+
+- **Decision:** Clicking a component opens a rounded card **just right of that component** with its details and buttons (Kill/Repair, Delete). The card follows the component when the view pans or zooms, and keeps a constant readable size. It replaces the permanent right column. The card has a close button, which also deselects the node. A broken component shows a **Repair** button inside its node on the diagram, so it can be repaired without opening the card. "Revive" is renamed "Repair".
+- **Why:** The owner's choice: the permanent inspector column took space, and repairing a node shouldn't need opening its details. A first version docked the card at the right edge of the screen; the owner asked for it next to the component instead.
+- **Also settles:** "To review" item 1 in `PROGRESS.md` (selecting a node shows its details). The double-click shortcut (item 2) stays under review.
+
+## D019: Website component with users, replacing Users and Domain (2026-12-06)
+
+- **Decision:** The Users and Domain components are merged into one **Website** component: an application or website with a random domain name (for example `pixelcart.io`). It has a number of users who generate its requests, and it wires to a load balancer or an app server.
+  - The number of users is set **per website**, in its inspector card. The global Traffic slider is removed.
+  - **Realistic scale:** thousands of users, each sending a request now and then. 2,000 users make about 20 req/s.
+  - The name is a **domain name** generated from word lists with the seeded RNG, unique among websites.
+  - The player can place **several websites**; each is an independent traffic source with its own name and users.
+- **Why:** The owner's choice: a website with real users is closer to what the game is about than an abstract "Users" box plus a separate domain. Options chosen by the owner in the conversation.
+- **Implementation values (tunable in `SIM_CONFIG.website`):** 0.01 req/s per user, 2,000 users for a new website, 0 to 20,000 users. A website can't be killed (like Users before). Each request is one packet at this scale.
+
+## D020: Cap on failure pulses (2026-12-06)
+
+- **Decision:** A node where many requests fail no longer turns solid red. Each node shows at most one new red ring per 0.15 s (about 4 rings on screen at once, with the 0.6 s lifetime), and its red tint is drawn once, from the newest failure, instead of stacking. Heavy failure still reads as separate expanding rings.
+- **Why:** The owner's request: with many failures the animation disappeared under an opaque red block. The 0.15 s interval is an implementation value (`FAILURE_PULSE_MIN_INTERVAL` in `trafficRenderer.ts`).
+
+## D021: App servers belong to a website, one palette tile per website (2026-12-06)
+
+- **Decision:** An app server runs one website's application. Each website on the diagram adds its own app-server tile to the palette (for example "metroleaf.app server"), and servers placed from that tile belong to that website.
+  - A load balancer may be wired to app servers of several websites. It **routes by Host**: each website's requests go only to that website's app servers (like nginx `server_name` or ALB host rules).
+- **Why:** The owner's choice (I-110, option C, plus Host routing): in reality each server runs a given application, and the tile makes that explicit.
+- **Details settled by the owner when implementing:**
+  - Deleting a website removes its palette tile, but its app servers **stay, orphaned**: they run no application and get no traffic.
+  - Wiring a website directly to **another website's** app server is refused.
+- **Implementation details:** packets carry the website they're for. A request whose website has no app server behind a load balancer fails there (`unknownHost`, like a 404 for an unknown host). Without any website, the palette has no app server tile.
+
+## D022: Several Postgres clusters, by cluster name (2026-12-06)
+
+> Membership by name and automatic failover were replaced by D031 (links, manual promote). Several clusters and "an app uses one cluster" still hold.
+
+- **Decision:** Postgres nodes no longer form one global cluster. Each Postgres has a **cluster name**, set in its card (like Patroni's `scope`). Nodes with the same name form a cluster with its own primary, replicas and failover. A new node joins the cluster of the app server it's wired from, or starts a new cluster.
+- **Why:** The owner's choice (I-111, option A): independent clusters per application, with realistic Patroni-like terminology.
+- **Detail settled by the owner when implementing:** an app server talks to **one** cluster: wiring it to a second cluster is refused. A node alone in its cluster joins the app's cluster when wired, instead of being refused.
+- **Implementation details:** new clusters are named `cluster-1`, `cluster-2`...; the starter one is `main`. Names use 1 to 32 lowercase letters, digits, `-` or `_`. Moving a node to another cluster is refused if an app server wired to it also uses its current cluster. The status bar shows an alert per cluster without a primary.
+
+## D023: Separate inputs and outputs per protocol, shown by shape (2026-12-06)
+
+- **Decision:** Each node's inputs and outputs are separated by protocol, at different places on the node, and their shape tells what fits: **circle for HTTP** requests, **square for Postgres**, **triangle for Redis**. An output only connects to an input of the same shape. An app server has two outputs: a square to Postgres and a triangle to Redis. _Shapes per protocol superseded by D032 (shapes per family); the rest stands._
+- **Why:** The owner's request: wiring should show what kind of connection it is, as in reality (HTTP, the Postgres wire protocol, Redis' RESP).
+- **Implementation details (to review with the owner):** the input is on the left, centered; outputs are on the right, spread evenly from top to bottom, most important to the component first: on an app server, **Postgres above Redis** (the owner's choice). The starter world (Reset) follows the same order: the Postgres pair on top, Redis at the bottom. Postgres ports use the Postgres purple and Redis ports the Redis red; HTTP stays the neutral handle color. Hovering a port names it ("Postgres output"). Packets leave from and arrive at the matching port.
+
+## D024: Port shapes are optically sized; the triangle points up (2026-12-06)
+
+- **Decision:** The Redis triangle points **up** _(Redis is a square since D032; the triangle is kept for a future family)_. Port shapes are sized so they _look_ the same size: **equal area**, derived from the square's side `s`. Circle diameter = 2s/√π ≈ 1.13 s; equilateral triangle side ≈ 1.52 s (height ≈ 1.32 s), centered on its centroid. Ports have no border, so the box is the visible fill. The square is 8 px.
+- **Why:** The owner's request: the shapes looked too big and unequal. Designers know that equal boxes don't look equal (a square reads biggest), and compensate optically, like type overshoot. Google's Material icon keylines pair an 18 dp square with a 20 dp circle (≈ 1.11×, close to equal area).
+- **Where:** the rule and the constants are in `src/ui/diagram/geometry.ts` (`PORT_SQUARE_SIDE` and the derived sizes). To resize ports, change only the square.
+- **Sources:** [Material Design system icons](https://material.io/design/iconography/system-icons.html), [Overshoot (typography)](<https://en.wikipedia.org/wiki/Overshoot_(typography)>), [Optical effects in user interfaces](https://iconscout.com/blog/optical-effects-in-user-interfaces).
+
+## D025: Inputs that accept the wire being dragged light up (2026-12-06)
+
+- **Decision:** While the player drags a wire from a port, every port that would accept it shows a pulsing halo in its protocol color. A port qualifies only if it has the same protocol (shape) and the wiring rules allow the wire. So an input that's already wired, a second Postgres cluster, or another website's app server stays dark. Dragging backwards from an input lights up the matching outputs the same way.
+- **Why:** The owner's request: make it easy to see where a wire can go.
+- **Implementation details:** the halo is a separate circle behind the port, because the triangle's clip-path would cut off a glow on the port itself. With "reduce motion" turned on in the OS, it doesn't pulse.
+
+## D026: Delete a wire with an "×" next to the cursor (2026-12-06)
+
+- **Decision:** Clicking a wire shows a small round "×" button next to the cursor, with no text. Clicking it deletes the wire. Clicking elsewhere, or pressing Escape, hides it. Selecting a wire and pressing Delete/Backspace still works too.
+- **Why:** The owner's request: there was no visible way to delete a wire.
+- **Implementation details:** the button sits 14 px up and to the right of the click point and follows the wire when panning or zooming.
+
+## D027: Wires end at the center of the port shape (2026-12-06)
+
+- **Decision:** A wire runs from the center of the source port's shape to the center of the target port's shape (the centroid for the triangle), not to the edge of the shape. Ports are drawn on top, so the line goes into the shape.
+- **Why:** The owner's report: wires stopped at the border of the triangle.
+- **Implementation details:** a custom React Flow edge (`src/ui/diagram/WireEdge.tsx`) uses the same port points as the packets (`geometry.ts`), so packets ride exactly on the wire.
+
+## D028: Saves: silent autosave, and export/import with three options (2026-12-06)
+
+- **Decision:**
+  - **Autosave, resume silently:** the world is saved in the browser automatically; a page refresh puts the player back exactly where they were. Reset still loads the starter world.
+  - **A save is the whole world:** topology and everything live (nodes up or down, Postgres roles and failover timers, health check state, packets in flight, RNG), so resuming continues exactly.
+  - **Export** has three options: **copy to clipboard**, **save in the browser** (any number of named saves), **download a file**. **Import** mirrors them: load a browser save (or delete one), paste text, upload a file.
+- **Why:** The owner's choices: save and resume, for example across a page refresh, and move saves around freely.
+- **Implementation details:**
+  - Versioned JSON (`format: "ops-tycoon-save"`, `version: 1`), checked on import: a broken or foreign file gives a readable error instead of crashing.
+  - Autosave every 5 s while the tab is visible, and when the tab is hidden or closed. All tabs share one autosave, so a tab that has only been in the background never writes it.
+  - Default save name: first website and date ("metroleaf.app 2026-12-06 16:47"), also used for the file name.
+  - Game speed and the help popup aren't part of a save. Loading replaces the current world without asking.
+  - Code: `src/sim/save.ts` (format, pure), `src/ui/saves.ts` (browser storage), `src/ui/panels/SaveMenus.tsx`.
+
+## D029: Loading a world closes the open panels (2026-12-06)
+
+- **Decision:** Loading a world closes what belonged to the previous one: the inspector card (and the node selection) and a wire's "×" button. This applies to loading a save, and also to Reset and Clear, which load a world too. The help popup stays as it is.
+- **Why:** The owner's request: after loading, an app's details stayed open even though it was a different world.
+- **Implementation details:** the engine bumps `worldGeneration` whenever a whole world is loaded; the UI reacts with `useOnWorldLoaded`.
+
+## D030: Research notes per real-world component (2026-12-06)
+
+- **Decision:** Every component that imitates real software gets a markdown file in `docs/research/` with what is known about how that software is used in real life: topologies (active-active, active-passive, replicas...), replication, failover, typical defaults and failure modes, with source links. Sessions read it before modeling the component and add new findings to it.
+- **Why:** The owner's request: future sessions shouldn't redo the same research, and the notes avoid realism mistakes.
+- **Implementation details:**
+  - These files are facts, not design decisions. Gameplay ideas built on them still go through `IDEAS.md`.
+  - Numbers not checked against a source are marked _(unverified)_.
+  - First files: `postgres.md`, `redis.md`, `load-balancer.md`, `dns.md`, indexed in `docs/research/README.md`. The rule is in `CLAUDE.md`.
+
+## D031: Postgres clusters by linking, and manual failover (2026-12-06)
+
+- **Decision:**
+  - **Linking builds clusters** (I-113): a Postgres node shows a diamond ◆ on its right side when hovered. Dragging it onto another Postgres (anywhere on that node) makes that node a replica of the dragged-from cluster. This replaces D022's "type the same name".
+  - **Lines are real replication streams** (owner's choice, 2026-12-06): each cluster is drawn as a star, a dashed line from its **primary to each replica**, like Patroni pointing every replica at the leader. Dragging from a replica still attaches the new node to the primary. After a promotion the lines **re-point to the new primary**. Deleting a line detaches that replica from the cluster.
+  - **Floating line ends** (owner's choice): lines run between the two nodes and stop at each node's border, on the side facing the other node, so they never look odd wherever the nodes are. The diamond is only for starting a drag. Unlike wires (D027), replication lines don't end on a port shape.
+  - **Failover is manual** (I-112 #4): there is no automatic failover. When a primary dies, writes fail until the player clicks **Promote** on a replica. Automatic (Patroni-like) failover comes back later as an upgrade.
+  - **An app finds the primary through its wires**: an app server's Postgres wires are like a libpq connection string with several hosts and `target_session_attrs=read-write`. Writes go to whichever wired node is the primary now, so after a promotion an app not wired to the new primary can't write.
+  - **A repaired former primary comes back as a replica**, as if the player rewound it (`pg_rewind`) and set it up as a replica while fixing it. Split-brain is left for later (I-116).
+- **Why:** The owner's choices (2026-12-06): drawing replication is clearer than matching names, and each line should be a real stream from the primary; doing the failover is gameplay and automating it is a later upgrade; wiring per node is the realistic multi-host connection string.
+- **History:** the first version stored undirected "same cluster" links exactly where the player drew them, with a diamond at the top and bottom of each node. The owner then asked to drag from primary to replica, then to draw the star from the primary, a single diamond with floating ends, and the diamond on the right side.
+- **Settled during implementation (to review):**
+  - Only the node dropped onto changes cluster; the rest of its old cluster stays put. It becomes a replica if the cluster has a primary (re-cloned, like `pg_basebackup`).
+  - Linking a node to its own cluster is refused, and so is a link or unlink that would leave an app server wired to two clusters (the line's × is greyed, with the reason as its tooltip).
+  - A detached replica keeps running as a read-only standby in a cluster of its own until promoted.
+  - If a cluster has no primary (e.g. it was deleted), its lines are drawn from its first member so it still reads as one group.
+  - Promote on a replica while the primary is running is a **switchover**: the old primary becomes a replica.
+  - Wiring an app to a database of another cluster is refused ("link this database to it first").
+  - The cluster name stays as an editable label (renames the whole cluster).
+  - A node that would accept the link being dragged pulses with a purple outline (like D025's halos).
+  - The status bar alert says "primary down, writes are failing. Promote a replica."
+- **Implementation details:** membership is the nodes' `cluster` name; replication lines are derived (`replicationLinks` in `clusters.ts`), not stored, and shown as React Flow edges attached to invisible center handles. The drag is custom (`linkDrag.ts`, `LinkDragLayer.tsx`), not a React Flow connection, so the drop target can be the whole node. The diamond is the square turned 45° (same area, D024). Saves are now version 3; versions 1 and 2 are migrated.
+
+## D032: Port shapes by family, color per component (2026-12-06)
+
+- **Decision:** Port shapes are shared by **family** instead of one per protocol: **circle for HTTP** requests, **square for data stores**, so **Redis is now a square like Postgres**. Each port keeps its component's color (purple Postgres, red Redis). Wiring still checks the exact protocol: a Redis output doesn't fit a Postgres input. The diamond stays the replication link (D031).
+- **Why:** The owner's idea (I-117): there won't be a shape for every protocol, so shapes have to be reused, grouped by what the component is. Color already tells protocols apart.
+- **Supersedes:** the per-protocol shapes of D023 and the Redis triangle of D024. The equal-area sizing of D024 stays, and the triangle is kept for a future family.
+- **Not decided yet:** which family gets which shape next (message queues, search). Proposed in I-117.
+- **Implementation:** `PortFamily` and `FAMILY_SHAPE` in `src/ui/presenters/componentStyle.ts`; each protocol names its family.
+
+## D033: Components run on VMs, shown in a separate infrastructure view (2026-12-06)
+
+- **Decision:** Components run on **VMs**, and VMs have events of their own (the owner's idea, I-118). VMs are shown in **two views**: the diagram stays the **logical view** (components and wires, as today), and a toggle switches to an **infrastructure view** that shows the VMs and what runs on each.
+- **Why:** The owner's choice (I-118, option C). VMs add shared fate (one host dies, everything on it dies) without crowding the logical diagram, and the infrastructure view is the natural home for Kubernetes nodes and pods later.
+- **Not decided yet** (still proposed in I-118): when components may share a VM, which VM events exist, VM sizes and capacity, how the infrastructure view looks and works, and everything about Kubernetes.
+
+## D034: VMs can be shared from the start; both views are working views (2026-12-06)
+
+- **Decision:** Several components can run on the **same VM from the start**. Early on, the game **encourages a single VM** (like a first VPS running app and database together); spreading out comes as the player feels shared fate.
+- **Player experience** (the owner's requirement):
+  - The **logical view** stays where the player **creates components and wires them**, as today.
+  - The **infrastructure view** is a working view, not just a display: the player **sees** the VMs and what runs on each, **acts** on them, and **moves components between VMs**.
+- **Why:** The owner's choice (I-118 question 2): the realistic start is one box running everything, and the player has to be careful about the experience in both views.
+- **Not decided yet** (proposed in I-118): whether the host can be chosen from the logical view (the owner said "maybe"), where a new component goes by default, which actions exist on a VM, and how "encouraged" works before there is an economy.
+
+## D035: Pick the host when placing a component (2026-12-06)
+
+- **Decision:** When the player drops a new component in the logical view, a **host picker** asks which VM it runs on: one of the existing VMs, or a new VM.
+- **Why:** The owner's choice (I-118 question 3, option c, over a silent default VM or a new VM each time): placement is explicit, so the player always knows what shares a VM.
+- **Not decided yet** (proposed in I-118): what the picker looks like and how existing saves migrate. _What it preselects and changing the host from the card: settled by D036._
+
+## D036: Host picker details, and changing the host from the card (2026-12-06)
+
+- **Decision:**
+  - The host picker **preselects the VM used last**, so putting everything on one VM stays a single click. _Superseded by D050: "Auto" is preselected._
+  - **"New VM"** is the **last** option in the list.
+  - **Escape cancels** the placement (no component is added).
+  - A component's **card** lets the player **change its host** later, as a shortcut for moving it in the infrastructure view.
+- **Why:** The owner accepted the proposal (I-118 question 3). Preselecting the last VM makes "a single VM is encouraged" (D034) the path of least resistance without hiding the choice (D035).
+- **Not decided yet:** the picker's look, and what a move does to a running component (restart with brief downtime, or a live migration), which is I-118 question 4.
+
+## D037: Moving a component to another VM is instant, for now (2026-12-06)
+
+- **Decision:** Moving a component to another VM (from the infrastructure view or its card, D036) is **instant**: no downtime, and requests keep being served.
+- **Why:** The owner's choice (I-118 question 4). Player actions taking time is a separate, later topic: the owner wants delays **later**, both for moves and for other actions such as Repair (I-119).
+- **Known simplification:** in reality a move is a stop, a setup on the new host and a start (or a live migration).
+
+## D038: VM actions in the infrastructure view (2026-12-06)
+
+- **Decision:** In the infrastructure view the player can:
+  - **Create** a VM: an empty VM appears, ready to receive components.
+  - **Move** a component by dragging it onto another VM (instant, D037).
+  - **Kill** a VM: everything on it goes down (shared fate). **Repair** brings the VM back with its components.
+  - **Delete** a VM, only when it's **empty**: the player moves its components out first, so a database can't be deleted by accident.
+  - **Rename** a VM.
+- **Why:** The owner accepted the proposal (I-118 question 4): a small set that matches today's components and teaches shared fate.
+- **Later:** reboot waits for action delays (I-119), and resizing for a capacity model.
+
+## D039: First VM implementation choices (2026-12-06)
+
+- **Decision** (the owner's answers before implementing D033 to D038):
+  - **Starter world: a realistic mix of VMs.** The load balancer and each app server have a VM of their own, Redis shares a VM with one app server, and **both Postgres nodes share one VM**: a hidden trap the player can discover (killing that VM loses the whole cluster).
+  - **Infrastructure view: free VM boxes.** Each VM is a box the player drags anywhere on a canvas with the same pan and zoom as the diagram. Its components are chips inside it; dragging a chip onto another VM moves the component. Wires are not shown there.
+  - **Host picker: a popover at the drop point.** It lists the VMs (the last used one preselected, Enter confirms), then "New VM"; Escape cancels.
+  - **Websites don't run on VMs.** A website is the traffic source (its users), not a server. The load balancer, app servers, Redis and Postgres do.
+- **Why:** The owner's choices (2026-12-06). The mixed starter teaches shared fate from the first game instead of hiding VMs.
+- **Settled during implementation (to review):**
+  - The view toggle is a **Logical / Infrastructure** button pair in the top bar. In the infrastructure view, the palette is replaced by a **New VM** tile.
+  - A component whose VM is down shows a **"db-1 down"** badge and a **Repair VM** button on its node; its card says so too, with the same button. Repairing a VM doesn't revive a component that was killed on its own (its chip says "crashed").
+  - Deleting a component leaves its VM (possibly empty). VMs can't be deleted with the keyboard, only from their card.
+  - Older saves get **one VM per component** (`vm-1`, `vm-2`...), laid out on a grid, so they behave as before.
+  - With no VM used yet, the picker preselects the **first VM of the list** (sorted by name). The last used VM is remembered until the page reloads. A click outside the picker cancels, like Escape.
+  - Clicking a VM opens a card next to it, like a component's (D018): its name (editable, hostname rules: lowercase letters, digits and "-", unique), what runs on it, Kill/Repair, and Delete (greyed out with the reason while the VM isn't empty).
+  - New VMs go in the first free slot of a grid in the infrastructure view. That view shows no wires and no packets.
+- **Implementation details:** `src/sim/vms.ts` (`isRunning`: the process is up and its VM is up), commands `createVm`, `renameVm`, `moveVm`, `setVmUp`, `removeVm`, `setHost`, and a `host` on `addNode`. Saves are version 4; version 3 and older are migrated.
+
+## D040: A website sends its requests round robin to everything it is wired to (2026-12-06)
+
+- **Decision:** A website wired to several targets (for example two load balancers) spreads its requests across them in turn, like a domain with several A records (DNS round robin). There is no failure handling: a dead target keeps receiving its share, and those requests fail there (`nodeDown`).
+- **Why:** The owner's idea (I-120, option A). A second load balancer used to be ignored. Real sites do this (an ALB's DNS name returns several IPs; self-hosted: two A records). Option A was chosen over client retry (B) and TTL-sticky groups (C), which stay proposed; it's simple and makes a dead entry point visibly costly.
+- **Implementation details:** a `roundRobinCursor` on each website (`systems/traffic.ts`), per request rather than per client. Saves keep version 4; a website without a cursor starts at 0 when loaded.
+- **Amended (owner request, 2026-12-06):** strict alternation sent visible salvos to one target then the other (resolver groups sharing the same cursor phase). Each request now comes from a **random** user's resolver group and picks a **random** record among those cached (seeded RNG, so still deterministic). The spread stays even on average; the cursors are gone.
+
+## D041: DNS TTL on the diagram: the wire is the record, stale traffic is a ghost path (2026-12-06)
+
+- **Decision:** When DNS TTL is modeled, a website's wire **is its DNS record**. Deleting it removes the record at once; a faded dashed "cached" line with a countdown stays while cached clients still send to the old target, and disappears after the TTL. Users are split into resolver groups that refresh at staggered times, so a removed target's share drains linearly over the TTL, and a new wire's share ramps up the same way. Deleting the target node itself makes the cached traffic fail until the TTL expires.
+- **Why:** The owner's choice (I-121, option A). It matches reality (the record is gone, the traffic isn't) and makes the lesson visible ("I deleted the record, why do I still get traffic?"). Rejected: keeping the wire in a "deleting" state (it would say the record still exists) and showing nothing.
+- **Not decided yet:** where the TTL is set and its values, and when this is built. Not implemented; D040's per-request round robin stays until then. (Later settled: D044, D045; implemented with D045.)
+
+## D042: A DNS provider outage is what makes a long TTL worth it (2026-12-06)
+
+- **Decision:** The cost of a short TTL is a **DNS provider outage** incident: the authoritative DNS goes down, resolver groups whose cached answer is still valid keep reaching the site, and each group fails as its cache expires (D041's staggered groups). A long TTL rides out the outage; a short one makes the site disappear fast.
+- **Why:** The owner's choice (I-122). It's the strongest real reason for long TTLs (the 2016 Dyn attack) and it fits the game's incidents ("it's always DNS"), while query cost and latency need systems the game doesn't have yet.
+- **Not decided yet:** (trigger and fixed duration: D043) where the TTL is set and its values, and whether query cost or latency come later as extra counterweights. Not implemented.
+
+## D043: The player triggers the DNS outage with a button, for now (2026-12-06)
+
+- **Decision:** In the sandbox, the DNS provider outage (D042) is started by the player with a button, the same way they kill a VM or a component. It is not random.
+- **Why:** The owner's choice. The game is a free sandbox (D007) with no incident system yet; a button lets the player test their TTL on purpose. Random or scheduled outages can come with the incident system.
+- **The button lives in the website's card** (owner's choice): the outage hits that website's DNS only. Simple, and no new component. A shared DNS provider node (one outage hitting several websites, a second provider as the fix) stays proposed in I-122.
+- **The outage lasts a fixed duration** (owner's choice), then DNS answers again on its own; the player can't end it early, like a real provider outage they don't control. Rejected: the player ending it with a Repair-like button.
+- **Duration: 5 minutes** (owner's choice), counted in DNS time (D045) like the TTLs it's compared with, so it lasts 30 s at 1×. With the presets (D044), 60 s drops the site within seconds, 300 s drops users progressively until the end, 600 s and 900 s ride it out.
+- **Settled during implementation (to review):** the button reads **"DNS provider outage"** under the TTL slider, with "Lasts 300 s (30 s here)"; during the outage it's disabled and the card counts down ("Back in 220 s (22 s here)"). The website node shows a **"DNS down"** badge. Requests that can't resolve fail at the website (`dnsFailure`), so it flashes red. A group whose cache expired during the outage asks again on its next request once it's over (no negative caching of the failure, no serve-stale).
+- **Implementation details:** `dnsOutageRemaining` on the website, command `startDnsOutage`, `SIM_CONFIG.dns.outageSeconds`, in `systems/dns.ts`.
+
+## D044: DNS TTL presets: 60, 300, 600 and 900 s (2026-12-06)
+
+- **Decision:** A website's TTL is picked from four presets: **60 s, 300 s, 600 s, 900 s**. Real values, not compressed. Waiting for them is handled by speeding up simulated time, not by shortening them (owner direction; how is in I-123).
+- **Why:** The owner's choice. These are the common real values for records that may move (research/dns.md), and they give the outage (D042, D043) a range to compare against.
+- **Not decided yet:** the default preset, the outage duration (it should fall inside the range so some presets ride it out and some don't), and how time is accelerated (I-123).
+
+## D045: DNS TTL timers run 10× faster than the rest of the simulation; a slider sets the TTL (2026-12-06)
+
+- **Decision:**
+  - **DNS time is compressed 10×** (I-123, option C): TTL countdowns (cache expiry, D041's drain and ramp-up) advance 10 simulated seconds per simulated second. A 900 s TTL drains in 90 s at 1× speed. Packets, health checks and everything else keep real timings. The TTL is still shown and set in real seconds (D044).
+  - **The website's card has a TTL slider** whose stops are the D044 presets (60, 300, 600, 900 s).
+- **Why:** The owner's choice: the player shouldn't wait 15 minutes, and speeding up only the DNS timer keeps the rest of the diagram readable at 1×. Chosen over higher global game speeds (A) and a skip-ahead button (B). The factor starts at 10× and may be tuned.
+- **Default TTL: 300 s** (owner's choice, a common default).
+- **Not decided yet:** whether failover timers (automatic failover, health-check-based DNS) get the same compression later (owner's suggestion, in I-123), and the outage duration (later: 5 min, D043; built).
+- **Settled during implementation (to review):**
+  - Users are split into **20 resolver groups**, refreshing at staggered times; each request comes from a random group and picks a random cached record (D040 as amended).
+  - **No negative caching:** a group with nothing cached asks again on its next request, so a brand-new website's first wire gets traffic at once; only a change to existing records waits for the TTL.
+  - A TTL change reaches each group at its next refresh (real behavior), so lowering 900 s to 60 s still takes up to 90 s to fully apply.
+  - The ghost path's label reads **"cached · 270 s"**: the time left, in DNS seconds (it drops 10 per second at 1×). It can't be clicked or deleted. No marker shows a new wire ramping up.
+  - A cached record pointing at a **deleted** server: those requests fail at the website (`connectionFailed`), and no ghost path is drawn (there's nothing to draw to).
+- **Implementation details:** `src/sim/systems/dns.ts` (`expireDnsCaches` runs before traffic spawn, `resolveNextTarget`, `staleRecords` for the UI), `SIM_CONFIG.dns`, command `setWebsiteTtl`, `StaleEdge.tsx` in the diagram, the slider in the website's card. Saves keep version 4; websites from older saves get the default TTL and fresh caches.
+
+## D046: Apps read from the Postgres primary by default (2026-12-06)
+
+- **Decision:** An app server sends its Postgres reads (cache misses included) to the cluster's **primary**, like its writes. Replicas are hot standbys kept for failover; they serve no traffic. When the primary is down, reads fail too until the player promotes a replica.
+- **Why:** The owner's call: sending reads to replicas needs the application to be built for a read/write split (or a proxy in front), and it's a conscious decision with its own trade-offs (replication lag, stale reads). It belongs with the different Postgres setups (I-112 #3, #11), not in the basic scenario.
+- **Supersedes:** the "reads try a replica, then the primary" routing from D021/D031.
+
+## D047: Layer 4 and layer 7 load balancers, and choice popups in the palette (2026-12-06)
+
+- **Decision:**
+  - **Two load balancer kinds.** Layer 7 is today's load balancer: it reads HTTP and routes by Host (D021). Layer 4 forwards connections without reading them, like AWS NLB or HAProxy `mode tcp`: it can't see the website, so it round-robins over every backend, and a request that lands on another website's app server fails there (unknown host).
+  - **Layering** (extended by D048): a layer 4 load balancer may be wired to app servers, to layer 7 load balancers and to other layer 4 ones (DNS → L4 → L7 → apps, a common real setup). A layer 7 one forwards to app servers only. Wires that would make a loop are refused.
+  - **Palette popups:** a tile with several kinds opens a popup just above it when clicked, and the chosen kind is dragged from the popup onto the diagram. The load balancer tile always has two (Layer 4, then Layer 7). The app server tile has one per website: with a single website it's dragged directly. The website tile is called **"New website"**.
+- **Why:** The owner's request (2026-12-06), with the choices made in the conversation: blind spreading teaches why L7 exists; L4 in front of L4 and L7 matches real layering; dragging from the popup keeps the palette's drag gesture.
+- **Settled during implementation (to review):**
+  - Existing load balancers (saves, starter scenario) are layer 7.
+  - Nodes show an `L4` or `L7` badge; the default label stays "Load balancer N".
+  - A layer 4 load balancer health-checks its backends the same way (a TCP check: is it running).
+  - The popup closes on Escape, a click outside the bar, or after a drag.
+  - Simplification: the game's L4 balances each request; a real one balances each TCP connection.
+
+## D048: Any load balancer can front any other (2026-12-06)
+
+- **Decision:** A layer 7 load balancer can also be wired to load balancers, layer 4 or layer 7, not only to app servers. A load balancer behind a layer 7 one is a backend for **every website**: it joins the round robin next to the app servers that match the request's Host. Loops are still refused.
+- **Why:** The owner's request and choices (2026-12-06): chaining is a real setup (e.g. an nginx proxying to an NLB), and keeping the routing simple (no looking through the chain for the website) is enough for now.
+- **Supersedes:** D047's "a layer 7 one forwards to app servers only".
+
+## D049: Palette hints: a "drag it" tip on click, and the popup opens on drag (2026-12-06)
+
+- **Decision:** Clicking a tile that places something, or an entry of a choice popup, shows a small tip above it: "Drag it onto the diagram". Starting to drag a tile with several kinds (D047) opens its choice popup instead, so the player then drags the kind they want.
+- **Why:** The owner's request (2026-12-06): a click that does nothing isn't clear, and dragging a multi-choice tile was not intuitive.
+- **Settled during implementation (to review):** the tip lasts 2 seconds and has no arrow; the drag on a multi-choice tile is cancelled (nothing is carried) when the popup opens.
+
+## D050: "Auto" host: the picker's first option places on a random running VM (2026-12-06)
+
+- **Decision:** The host picker's first option is **Auto**, and it is preselected. It places the component on a random VM that is up, or on a new VM if none is up. The other VMs follow, then "New VM" last.
+- **Why:** The owner's request and choices (2026-12-06): a quick default that doesn't make the player think about hosts, while still putting components on existing machines.
+- **Supersedes:** D036's "preselect the VM used last". The UI no longer remembers the last used VM.
+- **Implementation details:** the draw happens in the engine (`host: 'auto'` in `addNode`) with the world's seeded RNG, so it stays deterministic.
+
+## D051: MySQL, and websites whose apps need a SQL engine and maybe Redis (2026-12-06)
+
+- **Decision:**
+  - **MySQL** is a new database. It works like Postgres (D031): nodes are linked into clusters, one source (the primary) serves the apps, replicas stand by, and the player promotes a replica by hand. MySQL's own words are used: "source" for the primary, `STOP REPLICA; RESET REPLICA ALL` for promote. Postgres and MySQL nodes can't be linked to each other.
+  - **App needs.** Each website's application needs **Postgres or MySQL**, and uses **Redis** in one of three ways:
+    - not at all;
+    - **as a cache**, which is optional: reads try Redis first, and a miss or a missing Redis falls back to SQL;
+    - **as a data store**, which is required: a share of the requests (sessions, carts, queues) has its data only in Redis, so those fail without it. The rest goes to SQL.
+  - All of a website's app servers run the same app, with the same needs.
+  - **Wiring:** a wire from an app server to the other SQL engine, or to Redis when the app doesn't use Redis, is refused with a message.
+  - **Random for now:** a new website's needs are drawn at random: MySQL or Postgres 50/50; Redis as a cache 50%, as a data store 25%, not used 25%. Later scenarios and a story mode will script apps with given needs.
+  - **Palette:** Postgres and MySQL share one **SQL** tile, with a popup (D047). Redis keeps its own tile, so future NoSQL stores (MongoDB...) aren't mixed with SQL.
+- **Why:** The owner's request and choices (2026-12-06): different apps have different needs, which gives each website something to get right. The Redis modes match real use: a cache can be lost, a session store can't.
+- **Settled during implementation (to review):**
+  - The share of requests whose data lives in Redis, for a data store app: 30% of reads and writes (`SIM_CONFIG.redis.storeShare`).
+  - A cache app skips a Redis that is down and reads from SQL. It doesn't wait for a timeout first.
+  - A data store app doesn't also use Redis as a cache.
+  - The starter website, and websites from older saves: a Postgres app with a Redis cache, so they behave as before.
+  - An app server shows only the outputs its app uses: its SQL engine, then Redis if the app uses it. Without a website, it shows all of them.
+  - A website's needs appear as its node's subtitle ("MySQL + Redis cache"), and as a sentence in its card and in its app servers' cards. The node is too narrow for the subtitle next to the domain, so it is usually cut off; hovering it shows it whole. An app server's output ports also show its app's needs.
+  - MySQL looks orange (tag `MY`); the SQL tile's tag is `SQL`.
+  - Cluster names are unique across both engines (cluster-1, cluster-2...).
+  - The status bar alert says "queries are failing", which is true since D046.
+
+## D052: Each website's data lives in its SQL cluster, created on first connection (2026-12-06)
+
+- **Decision:**
+  - Each website has **its own database** (named after the website) in one SQL cluster (Postgres or MySQL, D051). Replication copies it to every replica of that cluster.
+  - The database is **created on first connection**, as an app's migrations would do: the first cluster that the website's app servers reach becomes its **home**.
+  - Its **size grows with the website's writes**.
+  - Wiring the website's app servers to another cluster later doesn't move the data: requests sent there fail with the engine's real error (Postgres: `FATAL: database "shop_xyz" does not exist`; MySQL: `ERROR 1049 (42000): Unknown database 'shop_xyz'`).
+- **Why:** The owner's idea (2026-12-06): data belongs to an app and grows over time, so an app can't just be plugged into another database. It also prepares data loss, lost writes on failover and migration (I-126 to I-128). Option A of I-125 was chosen because it's how apps really behave and adds nothing to click.
+- **Still open (I-125):** several websites on one cluster, growth rate and unit, what the size affects, a database present in two clusters, and whether Redis used as a data store (D051) holds data the same way.
+- **Implemented (2026-12-06, with D053 to D060), settled during implementation (to review):**
+  - Each SQL node stores its own copy of its databases (`databases` on the node, `src/sim/databases.ts`). Every write grows the copy on every member of the cluster, even a member that's down: with no replication lag yet, it simply catches up.
+  - The database name comes from the website's domain: `shop-xyz.io` becomes `shop_xyz_io` (lowercase, digits, `_`, at most 63 characters, `db_` in front if it would start with a digit).
+  - "Created" is a flag on the website. An app rewired to a cluster that holds an **old copy** (left by a split, D060) works, on that old data: the data is there, so the real engine wouldn't complain.
+  - A deleted website's database stays on its cluster, listed as "deleted website".
+  - The website card shows its database name, the cluster it's on and its size, or "Not created yet". An app server's card warns when its cluster lacks its website's database and shows the engine's error line.
+  - The start size is drawn on a log scale, like the multipliers. Websites from older saves get the middle of the range (about 22.6 MB) and ×1 traits. The starter website has ×1 traits, so it behaves as before.
+
+## D053: Logical databases inside a SQL server, shared by several websites (2026-12-06)
+
+- **Decision:**
+  - A SQL cluster (Postgres or MySQL) holds **logical databases**, as a real server does. They are a concept of their own in the game, not just a property of the website.
+  - Each logical database belongs to one website (D052) and has its own size.
+  - **Several websites can share one cluster:** each has its own logical database in it. They share the cluster's nodes, so they go down together.
+- **Why:** The owner's choice (2026-12-06), answering I-125 question 2. Sharing a server is how small companies really run, and it gives a reason to split databases out later (migration, I-128). Logical databases match the real model (`CREATE DATABASE`, `\l`, `SHOW DATABASES`) and give later features one thing to act on: size, backup, restore, migrate, drop.
+- **Still open (I-125):** how logical databases are shown and what the player can do with them, the growth rate and unit, what the size affects, a database present in two clusters, and Redis as a data store.
+
+## D054: Logical databases are listed in the cluster's card (2026-12-06)
+
+- **Decision:** the card of a SQL node (Postgres or MySQL) lists its cluster's logical databases (D053), one line each: name, owning website, size. Nothing is added on the node itself.
+- **Why:** The owner's choice (2026-12-06), answering I-125 question 6 ("where"). The card is where a node's details already live (D018), and it keeps the diagram uncluttered.
+- **Still open (I-125 question 6):** whether the built-in system databases are listed too, and what the player can do with a database.
+
+## D055: The cluster card also lists the built-in system databases, greyed out (2026-12-06)
+
+- **Decision:** the database list (D054) also shows each engine's built-in databases, greyed out and owned by no website. Postgres: `postgres`, `template0`, `template1`. MySQL: `mysql`, `information_schema`, `performance_schema`, `sys`. They exist in every cluster from the start and never grow.
+- **Why:** The owner's choice (2026-12-06), from I-125 question 6. Realism: a DevOps engineer expects to see them in `\l` or `SHOW DATABASES`. Greyed out so the websites' databases stand out.
+- **Settled during implementation (to review):** they show no size, just "system" in the size column.
+
+## D056: No player actions on logical databases for now (2026-12-06)
+
+- **Decision:** the database list (D054, D055) is read-only. Databases appear on first connection (D052) and the player can't create, drop, dump, restore or migrate them yet.
+- **Why:** The owner's choice (2026-12-06), closing I-125 question 6. Actions come with the features that give them a purpose: backups and data loss (I-126), migration (I-128).
+
+## D057: Databases start small and grow 10× faster; each app has a data-size and a write-share multiplier (2026-12-06)
+
+- **Decision:**
+  - A website's database starts **small** when it's created (D052), then grows with each write.
+  - Data growth runs in **accelerated time, 10×**, like DNS timers (D045), and is shown as accelerated.
+  - Each website's app gets two **random traits**, drawn when the website is created (seeded RNG, like D051's needs):
+    - a **data-size multiplier**: how much data each of its writes adds;
+    - a **write-share multiplier**: scales the share of writes (30% today, `writeRatio`), so some apps are read-heavy and others write-heavy. A write-heavy app also grows its database faster.
+- **Why:** The owner's choice (2026-12-06), answering I-125 question 3. Real time is too slow to see growth in a session; 10× keeps it visible, as with DNS. Different apps having different data and traffic profiles gives each website its own character, as D051 does with needs.
+- **Still open (I-125 question 3):** the start size, the bytes per write, and the ranges of both multipliers.
+
+## D058: The numbers for database size and app traits (2026-12-06)
+
+- **Decision** (completes D057):
+  - **Start size:** 8 to 64 MB, times the app's data-size multiplier.
+  - **Data per write:** 2 KB, times the data-size multiplier _(2 KB is an estimate of a row plus index and WAL overhead, unverified)_.
+  - **Data-size multiplier:** ×0.25 to ×4, drawn on a log scale so ×1 is the middle.
+  - **Write-share multiplier:** ×0.33 to ×2 on the 30% base, so 10% to 60% writes, log scale.
+  - Websites from older saves get ×1 for both.
+  - Example: 2,000 users with ×1 and ×1 grow about 430 MB per real hour at 10×; ×2 writes and ×4 size about 3.4 GB per hour.
+- **Why:** The owner approved the proposed numbers (2026-12-06). Sizes start like a young app and visibly grow during a session; the ranges give clearly read-heavy and write-heavy apps without extremes.
+- **Settled during implementation (to review):** the traits appear as a sentence in the website card's Application section: "30% of its requests are writes (balanced); each write adds about 2.00 kB of data." 20% or less is called read-heavy, 40% or more write-heavy. Sizes use binary units, like `pg_size_pretty` ("41.0 MB").
+
+## D059: Database size is only a number for now (2026-12-06)
+
+- **Decision:** a database's size (D057, D058) is shown in the cluster card and has no effect on the simulation yet. Effects come later, each with its own feature: disk full (I-112), backup and restore time (I-126), time to clone a new replica (I-119), migration time (I-128).
+- **Why:** The owner's choice (2026-12-06), answering I-125 question 4. Data first exists and grows; its consequences are added one at a time.
+
+## D060: Databases on cluster splits and joins (2026-12-06)
+
+- **Decision:**
+  - **Split** (unlinking nodes, D031): each side keeps a full copy of every database as it was at the split. The copies then grow apart. A website keeps its home cluster (D052); the other copy is a stale leftover, listed in that cluster's card.
+  - **Join** (linking a node into a cluster, D031): the node takes the cluster's data and loses its own, as if re-cloned with `pg_basebackup`. A database that existed only on that node is gone.
+- **Why:** The owner accepted the proposal (2026-12-06), answering I-125 question 5. It's what real Postgres and MySQL do: a replica holds every database, and re-cloning replaces a node's data.
+- **Settled during implementation (to review):** the joining node copies the cluster's primary, or its first other member when it has none. A website's copy that its app servers don't use is marked "not in use" in the list.
+
+## D061: Floating cards can be moved, and node cards pinned (2026-12-06)
+
+- **Decision:** the player can drag a component's card (D018), a VM's card (D038) and the "How to play" card (D017) by their header to move them. Component and VM cards also have a pin button: a pinned card stays open when the selection changes, so several cards can be open at once. Its × closes it.
+- **Details** (settled during implementation, kept by the owner on 2026-12-06): a moved card stays where it was dropped on screen instead of following its node when panning; an unmoved card still follows its node. Unpinning a card that isn't the selected one closes it. Moved positions and pins aren't saved: switching views forgets positions, and loading a world (D029) closes pinned cards. The last card clicked is drawn on top.
+- **Why:** The owner asked for it (2026-12-06): cards could hide the part of the diagram the player wants to watch, and comparing two components meant clicking back and forth.
+
+## D062: Clicking a wire shows its requests per second and a "Delete link" button (2026-12-06)
+
+- **Decision:** clicking a wire opens a small popup next to the cursor with the requests per second sent over that wire in the last metrics window ("3 req/s") with a "Delete link" text button under it. It replaces D026's round "×"; the rest of D026 stays (Escape or clicking elsewhere hides it, Delete/Backspace still works).
+- **Settled during implementation (to review):** the rate counts requests going from the wire's source to its target, so a cache miss going back from Redis to its app server isn't counted. A replication link shows only the button, since no requests travel on it. Per-wire rates aren't saved: they restart at zero after loading a world.
+- **Why:** The owner asked for it (2026-12-06): to see how traffic splits across wires, and a labeled button is clearer than an "×".
+
+## D063: Groups in the logical view are a view only, for now (2026-12-06)
+
+- **Decision:** the player can group components in the logical view (I-129). A group is a **view abstraction**: it is kept in the save and drawn by the UI, but the simulation doesn't know about it. Members keep their own wires, VMs, state and failures; grouping changes what is drawn, not what happens.
+- **Why:** The owner's choice (2026-12-06), answering I-129 point 1. It gives the abstraction without touching the engine. A group that is a real simulation object with a replica count (like an Auto Scaling group or a Kubernetes Deployment) stays for autoscaling or Kubernetes later (I-118).
+- **Still open (I-129):** SQL clusters as groups (later). Decided since: D064 to D075.
+- **Settled during the implementation of D063 to D075 (to review):**
+  - Wiring or unwiring **one member** of an expanded group does it for every member, like the group's wire (keeps D064 true). Wiring a member to another member of the same group is refused.
+  - The stack is drawn at the members' top-left corner; moving the stack, or dragging the expanded frame by its header, moves every member and keeps their layout.
+  - A node joining a group (or a group merging into another) is placed under the lowest member, so the expanded frame reads as a column.
+  - Grouping by selection also lets unwired nodes adopt the others' wires, like a drop (D069).
+  - Feedback while dragging (D068's open point): the target gets a green outline with "Group with App 1", "Join …" or "Merge into …", or a red dashed one with the refusal reason; a member dragged outside its frame shows a red outline on the frame with "Leave …". A refused drop just moves the node.
+  - A member dragged out of its frame only leaves, even when dropped onto something else; joining another group takes a second drag.
+  - Over 10 members, the dots become a count like "8/12 up" (D066's open point). The front card has a ▸ chevron to expand; the frame header has a ▾ chevron at its top right, same place as the expand chevron (owner request), and double-clicking the header collapses. Double-clicking a stack expands it (on a node, double-click still kills or repairs).
+  - Delete/Backspace doesn't delete a selected group; Ungroup is in its card. The card lists members with Repair (or Repair VM) for those down, but has no Kill: expand to kill one member.
+  - The Group button appears in a bar at the top of the diagram while two or more items are selected; a refusal shows its reason there.
+  - Default names: `<website> app`, `Layer 7 load balancer` or `Layer 4 load balancer`, `Redis`. Names are 1 to 40 characters.
+
+## D064: Only identical components can be grouped, for now (2026-12-06)
+
+- **Decision:** a group (D063) can only hold interchangeable members: the same component kind, the same settings (for app servers, the same website, D021) and the same wires in and out. Grouping components that differ is refused, with the reason (e.g. "app-2 isn't wired to Redis"). The group's ports then mean exactly what each member's ports mean.
+- **Amended by D069:** a node with no wires at all can join and adopts the group's wires.
+- **Why:** The owner's choice (2026-12-06), answering I-129 point 2: start strict. The owner plans to try something different later, such as allowing members that differ with a warning on the group (kept in I-129).
+
+## D065: Wiring a group wires every member (2026-12-06)
+
+- **Decision:** drawing a wire to or from a group (D063) adds that wire to each member; deleting the group's wire removes it from all of them. The group's wire is drawn once, with a "×N" label, and its popup (D062) shows the sum of the members' requests per second.
+- **Why:** The owner accepted the proposal (2026-12-06), answering I-129 point 3. It keeps D064 true over time: the members stay identical, so the group's wires tell the whole story. In the simulation these are ordinary wires, one per member (D063).
+
+## D066: A collapsed group looks like a stack of offset cards (2026-12-06)
+
+- **Decision:** a collapsed group (D063) is drawn as its member's card with at most 2 offset copies behind it, whatever the member count, and a **×N** badge. Each member has a small health dot (green up, red down). When some members are down, one back card turns red; the front card turns red only when every member is down. Packets travel to the group node, and the failure flash (D016) plays on the stack.
+- **Why:** The owner accepted the proposal (2026-12-06), answering I-129 point 4. The stack says "several replicas" at a glance without growing with the count, and the dots show partial outages.
+- **Not decided yet:** how the dots read with many members (around 10 or more), for example a count like "8/12 up" instead. To settle when implementing.
+
+## D067: A group expands in place, and its card lists the members (2026-12-06)
+
+- **Decision:** a chevron on the stack (D066), or a double-click, expands the group in place into a dashed frame with the group's name, showing the real member nodes and each member's own wires. Collapsing folds it back into the stack. The group's card (D018) lists the members, each with its host VM and a Repair button, so common actions don't need expanding.
+- **Why:** The owner accepted the proposal (2026-12-06), answering I-129 point 5. The player can always see what the abstraction hides, without leaving the logical view.
+
+## D068: Creating a group: drag a node onto an identical one, or select and group (2026-12-06)
+
+- **Decision:** the player creates a group in two ways:
+  - **Drag and drop** (the owner's addition): dragging a node onto an identical node (D064), for example an app server onto another app server of the same website, groups them.
+  - **Selection:** select several nodes (shift-drag a box or ctrl-click), then click the **Group** button that appears, or press Ctrl+G.
+  - Either way, components that aren't identical are refused, with the reason (D064).
+- **Why:** The owner accepted the selection proposal and added drag and drop (2026-12-06), answering I-129 point 6: dropping a thing onto the similar thing you want to group with is the most direct gesture.
+- **Not decided yet:** the feedback while dragging (e.g. the target lighting up, like D025, or showing the refusal reason on hover). To settle when implementing.
+
+## D069: An unwired node joins a group by adopting its wires (2026-12-06)
+
+- **Decision:** dropping a node onto a group joins it. Dropping a node onto an identical node creates a group (D068). In both cases, a node of the same kind and settings that has **no wires at all** adopts the group's (or the target node's) wires and joins. A node that already has different wires is still refused, with the reason (D064), so nothing is silently rewired.
+- **Why:** The owner's choice (2026-12-06), answering I-129 point 6. The most common case is a freshly placed app server dropped onto its website's group; refusing it would make the most natural gesture fail. It's like registering a new instance in a target group: it gets the same traffic and connections as its peers.
+
+## D070: Ungrouping and leaving a group (2026-12-06)
+
+- **Decision:** an **Ungroup** button in the group's card puts the members back on the diagram where they were, each keeping its wires. Dragging a member out of the expanded frame (D067) takes it out of the group, and it keeps its wires. When only one member is left, the group dissolves into a plain node.
+- **Why:** The owner accepted the proposal (2026-12-06), answering I-129 point 6. A group is only a view (D063), so leaving it changes nothing in the simulation; a group of one means nothing.
+
+## D071: A group has an editable name (2026-12-06)
+
+- **Decision:** a new group gets a default name from its content, such as `shop-xyz app` (the ×N badge, D066, already shows the count). The player can edit it in the group's card, like a cluster name (D031). The name is shown on the stack and at the top of the expanded frame (D067).
+- **Why:** The owner accepted the proposal (2026-12-06), answering I-129 point 7. Naming is what makes a group an abstraction the player can talk about.
+
+## D072: Groups don't appear in the infrastructure view (2026-12-06)
+
+- **Decision:** groups (D063) exist only in the logical view. The infrastructure view (D033) is unchanged: each member stays a chip on its own VM. Grouping components that share a VM is allowed.
+- **Why:** The owner accepted the proposal (2026-12-06), answering I-129 point 8. A stack of three app servers on one VM looks redundant but dies with that VM; discovering it in the infrastructure view is the same kind of hidden trap as the shared Postgres VM (D039).
+
+## D073: Any component kind can be grouped, under the same rules (2026-12-06)
+
+- **Decision:** groups (D063) aren't limited to app servers: load balancers, Redis and app servers can all be grouped, as long as the members are identical (D064). Websites can't be grouped, since each one is unique. Postgres and MySQL nodes aren't grouped this way: they belong to clusters (D031, D051), whose grouping comes later as its own version.
+- **Why:** The owner's choice (2026-12-06), answering an I-129 open question. D064's rule doesn't depend on the kind, and some groups are natural, such as two load balancers fronting the same app servers.
+
+## D074: Groups don't nest, for now (2026-12-06)
+
+- **Decision:** a group (D063) holds plain nodes only, never another group. Dropping a group onto an identical group (D064) merges them into one bigger group.
+- **Why:** The owner's choice (2026-12-06), answering an I-129 open question. Nothing in the sandbox needs more than one level yet. Useful nesting (e.g. a region holding an app group and a load balancer group) would mix different members, so it belongs with the looser grouping the owner plans to try later (D064).
+
+## D075: The save remembers whether each group is expanded (2026-12-06)
+
+- **Decision:** groups (D063), with their members, name (D071) and whether each one is expanded or collapsed (D067), are kept in the save. After a refresh or a load, the diagram looks as the player left it.
+- **Why:** The owner's choice (2026-12-06), answering the last I-129 open question. It fits the silent autosave and resume (D028), and node positions are already saved the same way.

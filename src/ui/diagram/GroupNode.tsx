@@ -1,0 +1,156 @@
+import type { NodeProps } from '@xyflow/react';
+import { memo, type CSSProperties, type MouseEvent } from 'react';
+import { getDefinition, nodeOutputs } from '../../sim';
+import { cx } from '../classNames';
+import { COMPONENT_STYLE } from '../presenters/componentStyle';
+import { MAX_HEALTH_DOTS, presentGroup } from '../presenters/groupPresenter';
+import { useSimulation } from '../simulation/hooks';
+import type { FrameFlowNode, GroupFlowNode } from './flowMapping';
+import { INPUT_OFFSET, NODE_HEIGHT, NODE_WIDTH, outputOffset } from './geometry';
+import { STACK_BACK_CARDS, STACK_OFFSET } from './groupLayout';
+import { Port } from './InfraNode';
+import nodeStyles from './InfraNode.module.css';
+import styles from './GroupNode.module.css';
+
+/**
+ * A collapsed group (D066): its member's card with up to two offset cards behind it, a ×N badge
+ * and a health dot per member. A back card turns red when some members are down; the front card
+ * when all are. Its ports stand for every member: a wire drawn here goes to all of them (D065).
+ */
+function GroupNodeView({ data, selected }: NodeProps<GroupFlowNode>) {
+  const simulation = useSimulation();
+  const state = simulation.getState();
+  const group = state.groups.get(data.groupId);
+  const first = group && state.nodes.get(group.members[0] ?? '');
+  if (!group || !first) return null;
+
+  const view = presentGroup(state, group);
+  const definition = getDefinition(first.type);
+  const outputs = nodeOutputs(state, first);
+  const { tag, accent } = COMPONENT_STYLE[first.type];
+  const count = view.members.length;
+  const backCards = Math.min(STACK_BACK_CARDS, count - 1);
+  const style = { width: NODE_WIDTH, height: NODE_HEIGHT, '--accent': accent } as CSSProperties;
+  const expand = (event: MouseEvent) => {
+    event.stopPropagation();
+    simulation.dispatch({ type: 'setGroupExpanded', groupId: group.id, expanded: true });
+  };
+
+  return (
+    <div className={styles.stack} style={style}>
+      {Array.from({ length: backCards }, (_, i) => backCards - i).map((depth) => (
+        <div
+          key={depth}
+          className={cx(styles.backCard, depth === 1 && view.tone === 'warning' && styles.backCardDown)}
+          style={{ transform: `translate(${depth * STACK_OFFSET}px, ${-depth * STACK_OFFSET}px)` }}
+          aria-hidden="true"
+        />
+      ))}
+      <div
+        className={cx(
+          nodeStyles.node,
+          styles.front,
+          view.tone === 'down' && nodeStyles.down,
+          selected && nodeStyles.selected,
+        )}
+        style={{ '--accent': accent } as CSSProperties}
+      >
+        {definition.input !== null && (
+          <Port nodeId={group.id} type="target" protocol={definition.input} offset={INPUT_OFFSET} />
+        )}
+        <div className={nodeStyles.header}>
+          <span className={nodeStyles.tag}>{tag}</span>
+          <span className={cx(nodeStyles.title, styles.title)} title={view.name}>
+            {view.name}
+          </span>
+          <button
+            type="button"
+            className={cx(styles.chevron, 'nodrag', 'nopan')}
+            title="Expand: show the members"
+            aria-label={`Expand ${view.name}`}
+            onClick={expand}
+            onDoubleClick={(event) => event.stopPropagation()}
+          >
+            ▸
+          </button>
+        </div>
+        <div className={nodeStyles.footer}>
+          <Health running={view.running} members={view.members.map((member) => member.view.running)} />
+          <span className={nodeStyles.stats}>{view.stats}</span>
+        </div>
+        {outputs.map((protocol) => (
+          <Port
+            key={protocol}
+            nodeId={group.id}
+            type="source"
+            protocol={protocol}
+            offset={outputOffset(outputs, protocol)}
+          />
+        ))}
+      </div>
+      <span className={styles.badge} title={`${count} members`}>
+        ×{count}
+      </span>
+    </div>
+  );
+}
+
+export const GroupNode = memo(GroupNodeView);
+
+/** One dot per member (green up, red down), or a count when there are many (D066). */
+function Health({ running, members }: { running: number; members: readonly boolean[] }) {
+  const label = `${running}/${members.length} up`;
+  if (members.length > MAX_HEALTH_DOTS) {
+    return <span className={running < members.length ? styles.countDown : undefined}>{label}</span>;
+  }
+  return (
+    <span className={styles.dots} role="img" aria-label={label} title={label}>
+      {members.map((up, i) => (
+        <span key={i} className={cx(styles.dot, !up && styles.dotDown)} />
+      ))}
+    </span>
+  );
+}
+
+/**
+ * An expanded group (D067): a dashed frame behind its members, with the group's name and a
+ * chevron to collapse it. Only the header takes the mouse, so wires inside stay clickable; drag
+ * the header to move the whole group.
+ */
+function GroupFrameView({ data, selected }: NodeProps<FrameFlowNode>) {
+  const simulation = useSimulation();
+  const state = simulation.getState();
+  const group = state.groups.get(data.groupId);
+  const first = group && state.nodes.get(group.members[0] ?? '');
+  if (!group || !first) return null;
+  const collapse = (event: MouseEvent) => {
+    event.stopPropagation();
+    simulation.dispatch({ type: 'setGroupExpanded', groupId: group.id, expanded: false });
+  };
+  const style = {
+    width: data.width,
+    height: data.height,
+    '--accent': COMPONENT_STYLE[first.type].accent,
+  } as CSSProperties;
+  return (
+    <div className={cx(styles.frame, selected && styles.frameSelected)} style={style}>
+      <div className={styles.frameHeader} onDoubleClick={collapse}>
+        <span className={styles.frameName}>{group.name}</span>
+        <span className={styles.frameCount}>×{group.members.length}</span>
+        {/* Top right, where the stack's expand chevron is. */}
+        <button
+          type="button"
+          className={cx(styles.chevron, 'nodrag', 'nopan')}
+          title="Collapse into a stack"
+          aria-label={`Collapse ${group.name}`}
+          onClick={collapse}
+          onDoubleClick={(event) => event.stopPropagation()}
+        >
+          ▾
+        </button>
+      </div>
+    </div>
+  );
+}
+
+export const GroupFrame = memo(GroupFrameView);

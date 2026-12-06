@@ -1,0 +1,104 @@
+import { useState } from 'react';
+import type { NodeId, VmId } from '../sim';
+import styles from './App.module.css';
+import { DiagramView } from './diagram/DiagramView';
+import { InfraView } from './diagram/InfraView';
+import { ControlBar } from './panels/ControlBar';
+import { HelpPopup } from './panels/HelpPopup';
+import { Inspector } from './panels/Inspector';
+import { Palette } from './panels/Palette';
+import { NewVmButton } from './panels/NewVmButton';
+import { StatusBar } from './panels/StatusBar';
+import { VmCard } from './panels/VmCard';
+import { useOnWorldLoaded } from './simulation/hooks';
+import { SimulationProvider } from './simulation/SimulationProvider';
+
+/** The logical view (components and wires) or the infrastructure view (VMs), toggled (D033). */
+export type WorldView = 'logical' | 'infrastructure';
+
+export function App() {
+  return (
+    <SimulationProvider>
+      <Game />
+    </SimulationProvider>
+  );
+}
+
+function Game() {
+  const [view, setView] = useState<WorldView>('logical');
+  const [selectedNodeId, setSelectedNodeId] = useState<NodeId | null>(null);
+  const [selectedVmId, setSelectedVmId] = useState<VmId | null>(null);
+  const nodePins = usePins<NodeId>();
+  const vmPins = usePins<VmId>();
+  // A loaded world (save, Reset, Clear) closes the cards of the previous one (D029).
+  useOnWorldLoaded(() => {
+    setSelectedNodeId(null);
+    setSelectedVmId(null);
+    nodePins.clear();
+    vmPins.clear();
+  });
+
+  return (
+    <div className={styles.layout}>
+      <div className={styles.top}>
+        <ControlBar view={view} onViewChange={setView} />
+      </div>
+      <main className={styles.diagram}>
+        {view === 'logical' ? (
+          <DiagramView
+            selectedNodeId={selectedNodeId}
+            onSelectNode={setSelectedNodeId}
+            pinnedNodeIds={nodePins.ids}
+            renderCard={(nodeId) => (
+              <Inspector
+                selectedNodeId={nodeId}
+                pinned={nodePins.ids.includes(nodeId)}
+                onTogglePin={() => nodePins.toggle(nodeId)}
+                onClose={() => {
+                  nodePins.unpin(nodeId);
+                  if (selectedNodeId === nodeId) setSelectedNodeId(null);
+                }}
+              />
+            )}
+          />
+        ) : (
+          <InfraView
+            selectedVmId={selectedVmId}
+            onSelectVm={setSelectedVmId}
+            pinnedVmIds={vmPins.ids}
+            renderCard={(vmId) => (
+              <VmCard
+                selectedVmId={vmId}
+                pinned={vmPins.ids.includes(vmId)}
+                onTogglePin={() => vmPins.toggle(vmId)}
+                onClose={() => {
+                  vmPins.unpin(vmId);
+                  if (selectedVmId === vmId) setSelectedVmId(null);
+                }}
+              />
+            )}
+          />
+        )}
+        <div className={styles.helpDock}>
+          <HelpPopup />
+        </div>
+        <div className={styles.paletteDock}>{view === 'logical' ? <Palette /> : <NewVmButton />}</div>
+      </main>
+      <div className={styles.status}>
+        <StatusBar />
+      </div>
+    </div>
+  );
+}
+
+/** Ids whose card is pinned open (D061). Ids are never reused within a world. */
+function usePins<Id>() {
+  const [ids, setIds] = useState<readonly Id[]>([]);
+  return {
+    ids,
+    toggle: (id: Id) =>
+      setIds((previous) => (previous.includes(id) ? previous.filter((p) => p !== id) : [...previous, id])),
+    unpin: (id: Id) => setIds((previous) => previous.filter((p) => p !== id)),
+    clear: () => setIds([]),
+  };
+}

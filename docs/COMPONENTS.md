@@ -1,0 +1,24 @@
+# Components
+
+Approved content and what's implemented. Detailed behavior proposals for later are in [IDEAS.md](IDEAS.md) (I-050 to I-058).
+
+## Principle
+
+Components are realistic: they reproduce the real behavior and algorithms of the systems they represent, for example master election ([D003](DECISIONS.md)). How each real system is actually used is written down in [research/](research/README.md) (D030).
+
+Components the owner mentioned: domain name, load balancer, server, database, Redis, Elasticsearch.
+
+## Implemented (first iteration, D014)
+
+Code: `src/sim/components/<name>.ts`.
+
+| Component     | Wires to                  | Behavior                                                                                                                                                                                                                                                                                      | Simplifications                                                                                                                                                                                  |
+| ------------- | ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Website       | Load balancer, App server | Traffic source (D019): random domain name; its users send 0.01 req/s each, spread at random across the records its users' resolvers cached; TTL 60/300/600/900 s, DNS time 10× faster (D040, D041, D045)                                                                                      | No client retry (a dead target still gets its share); no negative caching or serve-stale; one DNS provider per website, outage started by the player (D043); steady traffic (no daily curve yet) |
+| Load balancer | App server, Load balancer | Layer 7 or layer 4 (D047). L7: Host routing (D021), to the website's own app servers and to any LB behind it. L4: blind, to every backend. Either can front other LBs (D048). Round-robin across healthy ones                                                                                 | Fixed timings (1 s interval, 3 failures to mark down, 2 successes to mark up)                                                                                                                    |
+| App server    | Postgres or MySQL, Redis  | Runs one website (D021), with its app's needs (D051): its SQL engine, and Redis as a cache (optional), a data store (required, 30% of requests) or not at all. SQL queries go to the primary (D031, D046)                                                                                     | No capacity or latency yet                                                                                                                                                                       |
+| Redis         | (none)                    | As a cache: 80% of reads are hits; a miss goes back to the app server, then to SQL. As a data store (D051): serves every request sent to it                                                                                                                                                   | No memory, eviction or TTL                                                                                                                                                                       |
+| Postgres      | Postgres (link)           | Linking forms clusters, drawn primary → replicas (D031): one primary serves reads and writes, replicas are hot standbys (D046); the player promotes a replica. Holds logical databases, one per website, created on first connection, growing with writes; the card lists them (D052 to D060) | No replication lag, no data loss, no automatic failover yet                                                                                                                                      |
+| MySQL         | MySQL (link)              | Same as Postgres (D051), in MySQL's words: one source, replicas through binlog replication, manual promote. Can't be linked to Postgres                                                                                                                                                       | No replication lag (real MySQL replication is asynchronous), no data loss, no automatic failover yet                                                                                             |
+
+Elasticsearch is not implemented yet.

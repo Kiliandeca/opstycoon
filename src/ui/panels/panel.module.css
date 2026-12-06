@@ -1,0 +1,77 @@
+/* Shared panel typography, reused through CSS Modules `composes`. */
+.heading {
+  margin: 0;
+  color: var(--color-muted);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* Floating rounded card over the diagram (D017, D018). */
+.card {
+  width: 300px;
+  padding: 10px 12px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--color-panel) 92%, transparent);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 45%);
+  backdrop-filter: blur(6px);
+}
+
+.cardHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.close {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-small);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.close:hover {
+  background: var(--color-surface-hover);
+}
+
+.close:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+/* A card header that can be grabbed to move the card (D061). */
+.cardHeader[data-drag-handle] {
+  cursor: grab;
+  user-select: none;
+}
+
+.cardHeader[data-drag-handle]:active {
+  cursor: grabbing;
+}
+
+.headerButtons {
+  display: flex;
+  flex: none;
+  gap: 4px;
+}
+
+.pin {
+  composes: close;
+}
+
+.pin[aria-pressed='true'] {
+  border-color: var(--color-focus);
+  color: var(--color-focus);
+}

@@ -1,0 +1,37 @@
+// Public API of the simulation engine. UI code imports from here only.
+export { Simulation, type SimulationOptions } from './simulation';
+export type { Command, CommandResult } from './commands';
+export { SIM_CONFIG } from './config';
+export { COMPONENT_TYPES, getDefinition, outputProtocols } from './components/registry';
+export { lbLayerName } from './components/loadBalancer';
+export { canConnect, canLink, canUnlink, hasEdge } from './topology';
+export { canGroup, canWire, GROUPABLE_TYPES, groupOrigin, wireEnds } from './groups';
+export { groupOfNode } from './groupMembership';
+export { isSql, replicationLinks, SQL_TYPES, type ReplicationLink } from './clusters';
+export { websiteRequestRate } from './systems/traffic';
+export {
+  bytesPerWrite,
+  databaseList,
+  missingDatabase,
+  missingDatabaseError,
+  websiteDatabaseLocations,
+  writeRatioOf,
+  type DatabaseListEntry,
+  type MissingDatabase,
+  type WebsiteDatabaseLocation,
+} from './databases';
+export { staleRecords, type StaleRecord } from './systems/dns';
+export { canRemoveVm, canSetHost, isRunning, VM_GRID } from './vms';
+export {
+  availability,
+  databaseClusterStatus,
+  databaseClusters,
+  findNode,
+  isMarkedUnhealthy,
+  nodeOutputs,
+} from './selectors';
+export type { DatabaseClusterStatus, NamedClusterStatus } from './selectors';
+export type { Scenario, ScenarioNode } from './scenarios/scenario';
+export { emptyScenario, starterScenario } from './scenarios/starter';
+export { SAVE_VERSION, parseSave, type ParseResult, type SaveFile } from './save';
+export type * from './types';

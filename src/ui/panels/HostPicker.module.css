@@ -1,0 +1,69 @@
+.picker {
+  composes: card from './panel.module.css';
+  width: 240px;
+  padding: 8px;
+}
+
+.heading {
+  composes: heading from './panel.module.css';
+  padding: 2px 4px 6px;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 260px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  outline: none;
+}
+
+.option {
+  display: flex;
+  flex-direction: column;
+  padding: 5px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-small);
+  cursor: pointer;
+}
+
+.active {
+  border-color: var(--color-focus);
+  background: color-mix(in srgb, var(--color-focus) 18%, var(--color-surface));
+}
+
+.name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+}
+
+.contents {
+  overflow: hidden;
+  color: var(--color-muted);
+  font-size: 11px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.down .name {
+  color: var(--color-danger);
+}
+
+.downTag {
+  padding: 0 4px;
+  border-radius: 3px;
+  background: var(--color-danger-surface);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.hint {
+  margin: 6px 4px 0;
+  color: var(--color-muted);
+  font-size: 10px;
+}

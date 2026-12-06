@@ -1,0 +1,176 @@
+.inspector {
+  composes: card from './panel.module.css';
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 60vh;
+  overflow-y: auto;
+}
+
+.header {
+  composes: cardHeader from './panel.module.css';
+}
+
+.close {
+  composes: close from './panel.module.css';
+}
+
+.headerButtons {
+  composes: headerButtons from './panel.module.css';
+}
+
+.heading {
+  composes: heading from './panel.module.css';
+}
+
+.title {
+  margin: -8px 0 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.status {
+  margin: 0;
+}
+
+.ok {
+  color: var(--color-success);
+}
+
+.warning {
+  color: var(--color-warning);
+}
+
+.down {
+  color: var(--color-danger);
+}
+
+.danger {
+  color: var(--color-danger);
+}
+
+.muted {
+  margin: 0;
+  color: var(--color-muted);
+}
+
+.metrics {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 12px;
+  margin: 0;
+}
+
+.metrics dt {
+  color: var(--color-muted);
+}
+
+.metrics dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.backends {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.backends li {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.button {
+  composes: button from '../controls.module.css';
+}
+
+.dangerButton {
+  composes: danger from '../controls.module.css';
+}
+
+.slider {
+  width: 100%;
+  accent-color: var(--color-focus);
+}
+
+.warningText {
+  margin: 0;
+  color: var(--color-warning);
+}
+
+.textInput {
+  width: 100%;
+  padding: 4px 8px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-small);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-family: ui-monospace, monospace;
+}
+
+.textInput:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.databases {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.databases li {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.databaseName {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.databaseSize {
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Built-in databases, greyed out (D055). */
+.systemDatabase {
+  color: var(--color-muted);
+  opacity: 0.7;
+}
+
+.errorLine {
+  padding: 4px 6px;
+  border-radius: var(--radius-small);
+  background: var(--color-surface);
+  color: var(--color-danger);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
