@@ -104,7 +104,7 @@ export function hopEndpoints(
   state: ReadonlySimState,
   fromId: string,
   toId: string,
-): { start: Point; end: Point } | null {
+): { start: Point; end: Point; protocol: Protocol } | null {
   const from = state.nodes.get(fromId);
   const to = state.nodes.get(toId);
   if (!from || !to) return null;
@@ -119,12 +119,14 @@ export function hopEndpoints(
     return {
       start: outputPoint(drawnAt(from), nodeOutputs(state, from), protocol),
       end: inputPoint(drawnAt(to)),
+      protocol,
     };
   }
   const protocol = getDefinition(from.type).input ?? 'http';
   return {
     start: inputPoint(drawnAt(from)),
     end: outputPoint(drawnAt(to), nodeOutputs(state, to), protocol),
+    protocol,
   };
 }
 

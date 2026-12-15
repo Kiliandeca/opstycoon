@@ -1,7 +1,20 @@
 import { SIM_CONFIG, type NodeId, type ReadonlySimState } from '../../sim';
 import { TRAFFIC_COLORS } from '../presenters/trafficColors';
 import { FlowTracker, flowLineWidths, lineDrawOrder, type HopFlow } from './flowLines';
-import { hopEndpoints, NODE_HEIGHT, NODE_RADIUS, NODE_WIDTH, packetPoint } from './geometry';
+import { PROTOCOL_STYLE, type PortShape } from '../presenters/componentStyle';
+import {
+  hopEndpoints,
+  NODE_HEIGHT,
+  NODE_RADIUS,
+  NODE_WIDTH,
+  packetPoint,
+  PORT_CIRCLE_DIAMETER,
+  PORT_SQUARE_SIDE,
+  PORT_TRIANGLE_CENTROID_SHIFT,
+  PORT_TRIANGLE_HEIGHT,
+  PORT_TRIANGLE_SIDE,
+  type Point,
+} from './geometry';
 import { displayIdOf, displayIndex } from './groupLayout';
 
 export interface Viewport {
@@ -71,7 +84,10 @@ function drawFlowLines(
   flows: ReadonlyMap<string, HopFlow>,
   packetDiameter: number,
 ): void {
-  ctx.lineCap = 'butt';
+  // Round ends: a pill that ends on the port, not a square cut across it.
+  ctx.lineCap = 'round';
+  /** Ports at the ends of the lines, redrawn on top so a wide line doesn't swallow them. */
+  const ports: { point: Point; shape: PortShape; color: string }[] = [];
   for (const flow of flows.values()) {
     if (!flow.asLines) continue;
     const hop = hopEndpoints(state, flow.from, flow.to);
@@ -80,6 +96,8 @@ function drawFlowLines(
     const dy = hop.end.y - hop.start.y;
     const length = Math.hypot(dx, dy);
     if (length === 0) continue;
+    const { shape, color } = PROTOCOL_STYLE[hop.protocol];
+    ports.push({ point: hop.start, shape, color }, { point: hop.end, shape, color });
     const firstDot = ((state.time * length) / SIM_CONFIG.hopSeconds) % FLOW_DOT_SPACING;
     const widths = flowLineWidths(flow.rates, packetDiameter);
     for (const kind of lineDrawOrder(flow.rates)) {
@@ -106,6 +124,28 @@ function drawFlowLines(
     }
   }
   ctx.globalAlpha = 1;
+  ctx.lineCap = 'butt';
+  for (const port of ports) drawPort(ctx, port.point, port.shape, port.color);
+}
+
+/** A port shape (D023, D024, D032) centered on `point`, same sizes as the node handles. */
+function drawPort(ctx: CanvasRenderingContext2D, point: Point, shape: PortShape, color: string): void {
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  if (shape === 'circle') {
+    ctx.arc(point.x, point.y, PORT_CIRCLE_DIAMETER / 2, 0, Math.PI * 2);
+  } else if (shape === 'square') {
+    const half = PORT_SQUARE_SIDE / 2;
+    ctx.roundRect(point.x - half, point.y - half, PORT_SQUARE_SIDE, PORT_SQUARE_SIDE, 1);
+  } else {
+    // Centered on its centroid, pointing up, like the handle.
+    const top = point.y - PORT_TRIANGLE_HEIGHT / 2 - PORT_TRIANGLE_CENTROID_SHIFT;
+    ctx.moveTo(point.x, top);
+    ctx.lineTo(point.x + PORT_TRIANGLE_SIDE / 2, top + PORT_TRIANGLE_HEIGHT);
+    ctx.lineTo(point.x - PORT_TRIANGLE_SIDE / 2, top + PORT_TRIANGLE_HEIGHT);
+    ctx.closePath();
+  }
+  ctx.fill();
 }
 
 function drawPackets(
