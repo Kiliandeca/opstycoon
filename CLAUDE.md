@@ -54,6 +54,15 @@ npm run format       # auto-format
 npm run build        # production build
 ```
 
+## Commits
+
+Always use [Conventional Commits](https://www.conventionalcommits.org/): `<type>(<optional scope>): <summary>`, for example `feat(sim): add Redis eviction` or `fix(ui): redraw ports above flow lines`.
+
+- Pick the type that matches the change: `feat` (new behavior), `fix` (bug fix), `docs` (docs only), `refactor` (no behavior change), `perf`, `test`, `style` (formatting only), `build` (dependencies, build tooling), `ci`, `chore` (other maintenance).
+- Scope is optional. When the change sits in one area, use it: `sim`, `ui`, `diagram`, `docs`, `research`, or a component name.
+- Summary: imperative mood, lowercase, no trailing period.
+- Mark a breaking change with `!` after the type or scope (for example `feat(sim)!: ...`), and add a `BREAKING CHANGE:` footer.
+
 ## Code rules
 
 See `docs/ARCHITECTURE.md`. In short:
