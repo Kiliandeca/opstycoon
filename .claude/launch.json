@@ -3,8 +3,11 @@
   "configurations": [
     {
       "name": "game",
-      "runtimeExecutable": "npm",
+      "runtimeExecutable": "bash",
       "runtimeArgs": [
+        "-c",
+        ". \"$HOME/.nvm/nvm.sh\" && nvm use --silent && exec npm \"$@\"",
+        "npm",
         "run",
         "dev",
         "--",
@@ -16,8 +19,11 @@
     },
     {
       "name": "renderer-comparison",
-      "runtimeExecutable": "npm",
+      "runtimeExecutable": "bash",
       "runtimeArgs": [
+        "-c",
+        ". \"$HOME/.nvm/nvm.sh\" && nvm use --silent && exec npm \"$@\"",
+        "npm",
         "--prefix",
         "prototypes/renderer-comparison",
         "run",
@@ -31,8 +37,11 @@
     },
     {
       "name": "game-alt",
-      "runtimeExecutable": "npm",
+      "runtimeExecutable": "bash",
       "runtimeArgs": [
+        "-c",
+        ". \"$HOME/.nvm/nvm.sh\" && nvm use --silent && exec npm \"$@\"",
+        "npm",
         "run",
         "dev",
         "--",
