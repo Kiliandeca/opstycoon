@@ -1,7 +1,7 @@
 import { SIM_CONFIG, type NodeId, type ReadonlySimState } from '../../sim';
 import { TRAFFIC_COLORS } from '../presenters/trafficColors';
 import { FlowTracker, flowLineWidths, lineDrawOrder, type HopFlow } from './flowLines';
-import { PROTOCOL_STYLE, type PortShape } from '../presenters/componentStyle';
+import { PROTOCOL_STYLE, replicationColor, type PortShape } from '../presenters/componentStyle';
 import {
   hopEndpoints,
   NODE_HEIGHT,
@@ -9,6 +9,7 @@ import {
   NODE_WIDTH,
   packetPoint,
   PORT_CIRCLE_DIAMETER,
+  replicationPoint,
   PORT_SQUARE_SIDE,
   PORT_TRIANGLE_CENTROID_SHIFT,
   PORT_TRIANGLE_HEIGHT,
@@ -16,6 +17,7 @@ import {
   type Point,
 } from './geometry';
 import { displayIdOf, displayIndex } from './groupLayout';
+import { wireCurve } from './wireCurve';
 
 export interface Viewport {
   x: number;
@@ -46,6 +48,8 @@ export function drawTraffic(
   viewport: Viewport,
   pixelRatio: number,
   flowTracker?: FlowTracker,
+  /** Wires are drawn as curves (D078): packets and busy-hop lines follow them. */
+  curved = false,
 ): void {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
@@ -61,8 +65,9 @@ export function drawTraffic(
 
   const flows = flowTracker?.update(state) ?? new Map<string, HopFlow>();
   drawFailurePulses(ctx, state);
-  drawFlowLines(ctx, state, flows, packetRadius(zoom) * 2);
-  drawPackets(ctx, state, zoom, flows);
+  drawFlowLines(ctx, state, flows, packetRadius(zoom) * 2, curved);
+  drawPackets(ctx, state, zoom, flows, curved);
+  drawReplication(ctx, state, zoom);
   ctx.globalAlpha = 1;
 }
 
@@ -83,6 +88,7 @@ function drawFlowLines(
   state: ReadonlySimState,
   flows: ReadonlyMap<string, HopFlow>,
   packetDiameter: number,
+  curved: boolean,
 ): void {
   // Round ends: a pill that ends on the port, not a square cut across it.
   ctx.lineCap = 'round';
@@ -92,9 +98,8 @@ function drawFlowLines(
     if (!flow.asLines) continue;
     const hop = hopEndpoints(state, flow.from, flow.to);
     if (!hop) continue;
-    const dx = hop.end.x - hop.start.x;
-    const dy = hop.end.y - hop.start.y;
-    const length = Math.hypot(dx, dy);
+    const curve = wireCurve(hop.start, hop.end, curved && !hop.straight, hop.reversed);
+    const length = curve.length;
     if (length === 0) continue;
     const { shape, color } = PROTOCOL_STYLE[hop.protocol];
     ports.push({ point: hop.start, shape, color }, { point: hop.end, shape, color });
@@ -106,8 +111,9 @@ function drawFlowLines(
       ctx.strokeStyle = TRAFFIC_COLORS[kind];
       ctx.lineWidth = widths[kind];
       ctx.beginPath();
-      ctx.moveTo(hop.start.x, hop.start.y);
-      ctx.lineTo(hop.end.x, hop.end.y);
+      curve.points.forEach((point, i) =>
+        i === 0 ? ctx.moveTo(point.x, point.y) : ctx.lineTo(point.x, point.y),
+      );
       ctx.stroke();
 
       const radius = Math.max(FLOW_DOT_MIN_RADIUS, widths[kind] * FLOW_DOT_SIZE);
@@ -115,8 +121,7 @@ function drawFlowLines(
       ctx.fillStyle = FLOW_DOT_COLOR;
       ctx.beginPath();
       for (let d = firstDot; d < length; d += FLOW_DOT_SPACING) {
-        const x = hop.start.x + (dx * d) / length;
-        const y = hop.start.y + (dy * d) / length;
+        const { x, y } = curve.at(d / length);
         ctx.moveTo(x + radius, y);
         ctx.arc(x, y, radius, 0, Math.PI * 2);
       }
@@ -153,13 +158,37 @@ function drawPackets(
   state: ReadonlySimState,
   zoom: number,
   flows: ReadonlyMap<string, HopFlow>,
+  curved: boolean,
 ): void {
   const radius = packetRadius(zoom);
   for (const packet of state.packets) {
     if (FlowTracker.isLineHop(flows, state, packet.from, packet.to)) continue;
-    const point = packetPoint(state, packet);
+    const point = packetPoint(state, packet, curved);
     if (!point) continue;
     ctx.fillStyle = TRAFFIC_COLORS[packet.kind];
+    ctx.beginPath();
+    ctx.arc(point.x, point.y, radius, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+/** WAL or binlog records riding the replication lines (D095), in their engine's color (D081). */
+function drawReplication(ctx: CanvasRenderingContext2D, state: ReadonlySimState, zoom: number): void {
+  const radius = packetRadius(zoom);
+  // Inside Elasticsearch clusters (D088): writes to replicas and their acks, recovery chunks.
+  ctx.fillStyle = replicationColor('elasticsearch');
+  for (const packet of state.searchPackets) {
+    const point = replicationPoint(state, packet);
+    if (!point) continue;
+    ctx.beginPath();
+    ctx.arc(point.x, point.y, packet.kind === 'ack' ? radius * 0.6 : radius, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  for (const packet of state.replicationPackets) {
+    const point = replicationPoint(state, packet);
+    const engine = state.nodes.get(packet.from)?.type;
+    if (!point || (engine !== 'postgres' && engine !== 'mysql')) continue;
+    ctx.fillStyle = replicationColor(engine);
     ctx.beginPath();
     ctx.arc(point.x, point.y, radius, 0, Math.PI * 2);
     ctx.fill();

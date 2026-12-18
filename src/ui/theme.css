@@ -58,3 +58,37 @@ body,
 .react-flow__node:focus-visible {
   outline: none;
 }
+
+/* Scrollbars in the game's style: a thin rounded thumb on a transparent track, so a long card
+   doesn't show the browser's default bar. Chrome and Safari use the ::-webkit-scrollbar parts
+   (they ignore them once scrollbar-color is set, hence the @supports for Firefox). */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--color-handle) 55%, transparent) padding-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--color-handle) padding-box;
+}
+
+::-webkit-scrollbar-button {
+  display: none;
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--color-handle) 55%, transparent) transparent;
+  }
+}

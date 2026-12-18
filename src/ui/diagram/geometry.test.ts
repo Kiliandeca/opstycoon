@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { starterScenario, Simulation } from '../../sim';
+import { basicScenario, Simulation } from '../../sim';
 import { NODE_HEIGHT, NODE_WIDTH, borderPoint, hopEndpoints, outputOffset } from './geometry';
 
 describe('port geometry (D023)', () => {
@@ -11,7 +11,7 @@ describe('port geometry (D023)', () => {
   });
 
   it('starts packets at the output of the wire protocol, and cache misses back at it', () => {
-    const state = new Simulation({ seed: 1, scenario: starterScenario }).getState();
+    const state = new Simulation({ seed: 1, scenario: basicScenario }).getState();
     const app = state.nodes.get('app-1');
     const pg = state.nodes.get('pg-1');
     const redis = state.nodes.get('redis');

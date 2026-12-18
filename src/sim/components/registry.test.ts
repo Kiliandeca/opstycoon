@@ -7,7 +7,7 @@ describe('ports (D023)', () => {
     expect(outputProtocols('website')).toEqual(['http']);
     expect(getDefinition('loadBalancer').input).toBe('http');
     expect(outputProtocols('loadBalancer')).toEqual(['http']);
-    expect(outputProtocols('appServer')).toEqual(['postgres', 'mysql', 'redis']);
+    expect(outputProtocols('appServer')).toEqual(['postgres', 'mysql', 'redis', 'elasticsearch']);
     expect(getDefinition('postgres').input).toBe('postgres');
     expect(outputProtocols('postgres')).toEqual([]);
   });

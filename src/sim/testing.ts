@@ -1,7 +1,7 @@
 // Test helpers for simulation scenario tests. Not part of the public API.
 import { SIM_CONFIG } from './config';
 import type { Scenario } from './scenarios/scenario';
-import { starterScenario } from './scenarios/starter';
+import { basicScenario } from './scenarios/starter';
 import { Simulation } from './simulation';
 import type { Outcome } from './types';
 
@@ -9,11 +9,11 @@ export const TEST_SEED = 42;
 
 /** The starter world with a second load balancer: the website is wired to both (D040). */
 export const twoLbScenario: Scenario = {
-  ...starterScenario,
+  ...basicScenario,
   name: 'Two load balancers',
-  nodes: [...starterScenario.nodes, { id: 'lb-2', type: 'loadBalancer', position: { x: 200, y: 320 } }],
+  nodes: [...basicScenario.nodes, { id: 'lb-2', type: 'loadBalancer', position: { x: 200, y: 320 } }],
   edges: [
-    ...starterScenario.edges,
+    ...basicScenario.edges,
     ['website', 'lb-2'],
     ['lb-2', 'app-1'],
     ['lb-2', 'app-2'],
@@ -22,7 +22,7 @@ export const twoLbScenario: Scenario = {
 };
 
 export function starterSim(seed = TEST_SEED): Simulation {
-  return new Simulation({ seed, scenario: starterScenario });
+  return new Simulation({ seed, scenario: basicScenario });
 }
 
 /** Run the simulation for `seconds` and return every outcome that happened, in order. */
@@ -60,3 +60,15 @@ export function firstHops(sim: Simulation, seconds: number, websiteId = 'website
   }
   return counts;
 }
+
+/**
+ * Where a request was handled: the node that answered it when served (the outcome itself is at the
+ * website, I-130), or the node where it failed.
+ */
+export const handledBy = (outcome: Outcome): string => outcome.answeredBy ?? outcome.nodeId;
+
+/**
+ * Longest round trip in the starter world (I-130): website → LB → app → Redis → app (a miss) →
+ * Postgres, then back through the app and the LB: 8 hops.
+ */
+export const ROUND_TRIP_SECONDS = 8 * SIM_CONFIG.hopSeconds;

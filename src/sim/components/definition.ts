@@ -26,7 +26,7 @@ export interface RoutingContext {
 }
 
 /** Packet fields a component may update when forwarding. */
-export type PacketUpdate = Partial<Pick<Packet, 'cacheOrigin' | 'cacheMissed'>>;
+export type PacketUpdate = Partial<Pick<Packet, 'cacheOrigin' | 'cacheMissed' | 'searchIndex' | 'searchOp'>>;
 
 export type RoutingDecision =
   | { readonly action: 'forward'; readonly to: NodeId; readonly update?: PacketUpdate }

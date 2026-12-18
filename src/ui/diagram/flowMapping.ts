@@ -115,7 +115,8 @@ export function syncFlowNodes(
 export type WireEdgeData = { edgeIds: readonly EdgeId[] };
 
 /** A replication line's React Flow data: which replica deleting it detaches (D031). */
-export type LinkEdgeData = { replica: NodeId };
+/** `engine` colors the line (D081). */
+export type LinkEdgeData = { replica: NodeId; engine: 'postgres' | 'mysql' | 'elasticsearch' };
 
 /**
  * Same idea for wires, plus the replication lines derived from Postgres roles (D031). Edges never
@@ -159,7 +160,9 @@ export function syncFlowEdges(previous: Edge[], state: ReadonlySimState): Edge[]
     });
   }
   for (const link of replicationLinks(state)) {
-    const data: LinkEdgeData = { replica: link.replica };
+    const type = state.nodes.get(link.replica)?.type;
+    const engine = type === 'mysql' || type === 'elasticsearch' ? type : 'postgres';
+    const data: LinkEdgeData = { replica: link.replica, engine };
     next.push(
       byId.get(link.id) ?? {
         id: link.id,

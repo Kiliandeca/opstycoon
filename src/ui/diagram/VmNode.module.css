@@ -1,4 +1,5 @@
 .vm {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -65,17 +66,8 @@
   font-size: 11px;
 }
 
-.repair {
-  margin-left: auto;
-  padding: 1px 8px;
-  border: 1px solid var(--color-danger);
-  border-radius: var(--radius-small);
-  background: var(--color-danger);
-  color: var(--color-text);
-  font: inherit;
-  font-size: 11px;
-  font-weight: 600;
-  cursor: pointer;
+.stateDown {
+  color: var(--color-danger);
 }
 
 .empty {
@@ -138,4 +130,17 @@
   margin-left: auto;
   color: var(--color-danger);
   font-size: 10px;
+}
+
+/* A repair just brought it back: the outline flashes green, then fades to normal (D095). */
+.repaired {
+  animation: repaired 1100ms ease-out;
+}
+
+@keyframes repaired {
+  0%,
+  40% {
+    border-color: var(--color-success);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-success) 55%, transparent);
+  }
 }

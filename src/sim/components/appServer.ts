@@ -1,6 +1,6 @@
 import { isSql } from '../clusters';
 import { SIM_CONFIG } from '../config';
-import type { SimNode } from '../types';
+import type { AppServerNode, SimNode, SimState } from '../types';
 import { isRunning } from '../vms';
 import { fail, forward, type ComponentDefinition } from './definition';
 
@@ -16,21 +16,35 @@ import { fail, forward, type ComponentDefinition } from './definition';
  * - Redis as a cache: reads try a running Redis first; a miss, or no running Redis, falls back to SQL.
  * - Redis as a data store: a share of reads and writes (sessions, carts, queues) is data kept only
  *   in Redis, so it goes there and fails without it; the rest goes to SQL.
+ * - Search (D083): a share of reads are searches sent to Elasticsearch. A write SQL has answered is
+ *   then indexed into Elasticsearch too (`searchTarget`, used by traffic.ts), before the response
+ *   goes on to the user. The app spreads its Elasticsearch requests over the nodes it's wired to,
+ *   round robin, skipping the ones that don't answer, like the official clients (D088).
  */
 export const appServer: ComponentDefinition<'appServer'> = {
   type: 'appServer',
   displayName: 'App server',
   description: "Runs your website's application. Queries its SQL database, and Redis if the app uses it.",
   // Order = order of the outputs on the node, most important to the app first (D023).
-  connectsTo: ['postgres', 'mysql', 'redis'],
+  connectsTo: ['postgres', 'mysql', 'redis', 'elasticsearch'],
   input: 'http',
-  init: (base, _state, params) => ({ ...base, websiteId: params.websiteId ?? null }),
+  init: (base, _state, params) => ({ ...base, websiteId: params.websiteId ?? null, searchCursor: 0 }),
   route: (node, packet, ctx) => {
     if (packet.websiteId !== node.websiteId) return fail('unknownHost');
     const website = ctx.state.nodes.get(packet.websiteId);
     if (website?.type !== 'website') return fail('unknownHost');
     const targets = ctx.outgoing(node.id);
     const cache = targets.find((target) => target.type === 'redis');
+
+    if (
+      website.app.search &&
+      packet.kind === 'read' &&
+      !packet.cacheMissed &&
+      ctx.rng.chance(SIM_CONFIG.search.searchShare)
+    ) {
+      const target = searchTarget(ctx.state, node);
+      return target === null ? fail('noRoute') : forward(target, { searchOp: 'query' });
+    }
 
     if (website.app.redis === 'store' && !packet.cacheMissed && ctx.rng.chance(SIM_CONFIG.redis.storeShare)) {
       return cache ? forward(cache.id) : fail('noRoute');
@@ -46,3 +60,20 @@ export const appServer: ComponentDefinition<'appServer'> = {
     return primary ? forward(primary.id) : fail('noRoute');
   },
 };
+
+/**
+ * The Elasticsearch node an app server sends its next search or indexed write to (D088): round
+ * robin over the nodes it's wired to that answer, or over all of them if none does (the request then
+ * fails there). Null without any.
+ */
+export function searchTarget(state: SimState, app: AppServerNode): string | null {
+  const wired = (state.outgoing.get(app.id) ?? [])
+    .map((id) => state.nodes.get(id))
+    .filter((node): node is SimNode => node?.type === 'elasticsearch');
+  if (wired.length === 0) return null;
+  const running = wired.filter((node) => isRunning(state, node));
+  const pool = running.length > 0 ? running : wired;
+  const target = pool[app.searchCursor % pool.length];
+  app.searchCursor = (app.searchCursor + 1) % 1_000_000;
+  return target?.id ?? null;
+}

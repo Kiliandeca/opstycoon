@@ -4,7 +4,19 @@ import { SIM_CONFIG } from './config';
 import { MIDDLE_START_BYTES, NEUTRAL_TRAITS, newWebsiteDatabase } from './databases';
 import { initialResolvers } from './systems/dns';
 import { VM_GRID } from './vms';
-import type { Edge, GlobalMetrics, Group, Outcome, Packet, SimNode, SimState, Vm } from './types';
+import type {
+  Edge,
+  GlobalMetrics,
+  Group,
+  Outcome,
+  Packet,
+  ReplicationPacket,
+  SearchCluster,
+  SearchStreamPacket,
+  SimNode,
+  SimState,
+  Vm,
+} from './types';
 
 /**
  * Save files (D028): the whole world, so resuming continues exactly where it stopped, including
@@ -36,6 +48,11 @@ export interface SavedWorld {
   /** Groups of the logical view, with whether each is expanded (D063, D075). */
   readonly groups: readonly Group[];
   readonly packets: readonly Packet[];
+  /** Change records streaming to replicas (D079). Saves from before it have none. */
+  readonly replicationPackets: readonly ReplicationPacket[];
+  /** Elasticsearch clusters (D084) and the messages inside them (D088). Saves from before have none. */
+  readonly searchClusters: readonly SearchCluster[];
+  readonly searchPackets: readonly SearchStreamPacket[];
   readonly outcomes: readonly Outcome[];
   readonly metrics: GlobalMetrics;
   readonly metricsWindow: SimState['metricsWindow'];
@@ -58,6 +75,9 @@ export function createSave(state: SimState): SaveFile {
     vms: [...state.vms.values()].map((vm) => ({ ...vm, rev: 0 })),
     groups: [...state.groups.values()].map((group) => ({ ...group, rev: 0 })),
     packets: state.packets,
+    replicationPackets: state.replicationPackets,
+    searchClusters: [...state.searchClusters.values()],
+    searchPackets: state.searchPackets,
     outcomes: state.outcomes,
     metrics: state.metrics,
     metricsWindow: state.metricsWindow,
@@ -95,10 +115,52 @@ export function parseSave(text: string): ParseResult {
   world = fillAppNeeds(world);
   world = fillDatabases(world);
   world = fillGroups(world);
+  world = fillPacketPaths(world);
+  if (world.replicationPackets === undefined) world = { ...world, replicationPackets: [] };
+  world = fillSearch(world);
   return {
     ok: true,
     save: { format: SAVE_FORMAT, version: SAVE_VERSION, world: world as unknown as SavedWorld },
   };
+}
+
+/**
+ * Saves from before Elasticsearch (D083, same format version): apps without search, app servers
+ * with a fresh round-robin cursor, no clusters or messages.
+ */
+function fillSearch(world: Record<string, unknown>): Record<string, unknown> {
+  const nodes = (world.nodes as Record<string, unknown>[]).map((node) => {
+    if (node.type === 'website') {
+      const app = node.app as Record<string, unknown>;
+      return {
+        ...node,
+        app: typeof app.search === 'boolean' ? app : { ...app, search: false },
+        searchIndices: Array.isArray(node.searchIndices) ? node.searchIndices : [],
+      };
+    }
+    if (node.type === 'appServer' && !isNumber(node.searchCursor)) return { ...node, searchCursor: 0 };
+    return node;
+  });
+  const ids = world.ids as Record<string, unknown>;
+  return {
+    ...world,
+    nodes,
+    searchClusters: Array.isArray(world.searchClusters) ? world.searchClusters : [],
+    searchPackets: Array.isArray(world.searchPackets) ? world.searchPackets : [],
+    ids: { ...ids, nextSearchPacket: isNumber(ids.nextSearchPacket) ? ids.nextSearchPacket : 1 },
+  };
+}
+
+/**
+ * Saves from before I-130 (same format version) have packets without a return path. Their path
+ * starts where they are: the response comes back as far as the node the packet was heading to
+ * when saved, and is served there (or where it is answered, if that is the same node).
+ */
+function fillPacketPaths(world: Record<string, unknown>): Record<string, unknown> {
+  const packets = (world.packets as Record<string, unknown>[]).map((packet) =>
+    Array.isArray(packet.returnPath) ? packet : { ...packet, returnPath: [], response: false },
+  );
+  return { ...world, packets };
 }
 
 /**
@@ -108,7 +170,7 @@ export function parseSave(text: string): ParseResult {
 function fillAppNeeds(world: Record<string, unknown>): Record<string, unknown> {
   const nodes = (world.nodes as Record<string, unknown>[]).map((node) =>
     node.type === 'website' && !isRecord(node.app)
-      ? { ...node, app: { sql: 'postgres', redis: 'cache' } }
+      ? { ...node, app: { sql: 'postgres', redis: 'cache', search: false } }
       : node,
   );
   const ids = world.ids as Record<string, unknown>;
@@ -251,11 +313,18 @@ export function restoreSave(state: SimState, save: SaveFile): void {
     state.outgoing.set(edge.source, [...(state.outgoing.get(edge.source) ?? []), edge.target]);
   }
   state.packets = [...world.packets];
+  state.replicationPackets = [...world.replicationPackets];
+  state.searchClusters = new Map(world.searchClusters.map((cluster) => [cluster.name, cluster]));
+  state.searchPackets = [...world.searchPackets];
   state.outcomes = [...world.outcomes];
   state.metrics = world.metrics;
   state.metricsWindow = world.metricsWindow;
   state.edgeRates = new Map();
   state.edgeCounters = new Map();
+  state.edgeResponseRates = new Map();
+  state.edgeResponseCounters = new Map();
+  state.replicationRates = new Map();
+  state.replicationCounters = new Map();
   state.ids = world.ids;
   // Every node must re-render: bump each node's rev past anything the UI has seen.
   for (const node of state.nodes.values()) node.rev = state.revision + 1;
@@ -325,6 +394,54 @@ function checkWorld(world: unknown): string | null {
   for (const packet of world.packets as unknown[]) {
     if (!isRecord(packet) || !ids.has(String(packet.from)) || !ids.has(String(packet.to))) {
       return 'a packet is between unknown nodes';
+    }
+    if (packet.returnPath !== undefined) {
+      if (!Array.isArray(packet.returnPath) || !packet.returnPath.every((id) => ids.has(String(id)))) {
+        return 'a packet returns through unknown nodes';
+      }
+    }
+  }
+  if (world.replicationPackets !== undefined) {
+    if (!Array.isArray(world.replicationPackets)) return 'bad replicationPackets';
+    for (const packet of world.replicationPackets as unknown[]) {
+      if (
+        !isRecord(packet) ||
+        !ids.has(String(packet.from)) ||
+        !ids.has(String(packet.to)) ||
+        !isNumber(packet.progress)
+      ) {
+        return 'a replication packet is between unknown nodes';
+      }
+    }
+  }
+  if (world.searchClusters !== undefined) {
+    if (!Array.isArray(world.searchClusters)) return 'bad searchClusters';
+    for (const cluster of world.searchClusters as unknown[]) {
+      if (
+        !isRecord(cluster) ||
+        typeof cluster.name !== 'string' ||
+        !Array.isArray(cluster.members) ||
+        !Array.isArray(cluster.votingConfig) ||
+        !Array.isArray(cluster.indices)
+      ) {
+        return 'an Elasticsearch cluster is damaged';
+      }
+      for (const index of cluster.indices as unknown[]) {
+        if (!isRecord(index) || typeof index.name !== 'string' || !Array.isArray(index.copies)) {
+          return `an index of cluster ${cluster.name} is damaged`;
+        }
+        if (!Array.isArray(index.staleCopies) || !isNumber(index.bytes) || !isNumber(index.replicas)) {
+          return `index ${index.name} is damaged`;
+        }
+      }
+    }
+  }
+  if (world.searchPackets !== undefined) {
+    if (!Array.isArray(world.searchPackets)) return 'bad searchPackets';
+    for (const packet of world.searchPackets as unknown[]) {
+      if (!isRecord(packet) || !ids.has(String(packet.from)) || !ids.has(String(packet.to))) {
+        return 'an Elasticsearch message is between unknown nodes';
+      }
     }
   }
   return null;

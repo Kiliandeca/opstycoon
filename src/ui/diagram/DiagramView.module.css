@@ -14,11 +14,13 @@
   pointer-events: none;
 }
 
-/* Above the packet layer; positioned by SelectionCard.tsx. */
+/* Above the packet layer and the floating docks (palette and help card, z-index 10), so an open
+   card is never hidden behind the component bar; below the host picker and dropdowns (20).
+   Positioned by SelectionCard.tsx. */
 .cardLayer {
   position: absolute;
   inset: 0;
-  z-index: 5;
+  z-index: 15;
   isolation: isolate;
   pointer-events: none;
 }
@@ -94,7 +96,6 @@
 }
 
 .linkDrag line {
-  stroke: #a78bfa;
   stroke-width: 2;
   stroke-dasharray: 5 4;
 }

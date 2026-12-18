@@ -41,6 +41,89 @@ Light humor from ops culture ("it's always DNS", Friday deploys, the intern's `D
 Status: Proposed, owner's idea, to be validated with the prototypes
 Moving packets make timing visible. For example, during a failover you see packets still going to the dead node, failing, until the health check or election switches traffic over. Sampled, not one packet per request (D008).
 
+### I-130: Responses travel back along the path (owner idea, 2026-12-16)
+
+Status: Proposed. The owner answered the points (2026-12-16) and asked for an experiment to try before deciding whether to keep it.
+**Owner's idea:** a packet is a request that goes to the components and comes back as a response, like a Redis cache miss today (the miss goes back to the app server that asked). If it costs too much, keep tracking responses only at low rates, and stop once a hop is drawn as a continuous line.
+
+**Today:** a request ends where it's served (Redis on a hit, the SQL primary, D046) and disappears there (D016). Only a cache miss makes a hop backwards, along the wire in reverse (`hopEndpoints` already draws reverse hops).
+
+**Performance (estimate, not measured):** the engine moves every packet every tick (60 ticks per simulated second) and the canvas draws one arc per packet not on a line hop. Responses double the hops per request (website → LB → app → Postgres and back: 3 → 6 hops at 0.45 s each, so 1.35 s → 2.7 s in flight). Packets in flight = rate × hop count × 0.45 s, so responses about double it: a 20 req/s website goes from about 27 to about 54 packets; a website at the 20,000-user cap (200 req/s) goes from about 270 to about 540. That's a few hundred small objects updated by a simple loop and a few hundred arcs per frame, far below what a browser handles (thousands of arcs per frame are fine). Each packet also needs its return path (a short list of node ids), and saves grow by the same factor. The cost becomes a concern only with many busy websites or high game speeds (I-123 option A), and then for requests as much as responses. The answer to that is sampling, one packet for N requests, which D008 already allows.
+
+**LLM recommendation: the simulation tracks every response, not only at low rates.** The engine can't depend on how the UI draws a hop: the line/dots switch (flowLines.ts) is a UI choice that depends on zoom and groups, while the engine must stay deterministic and its saves independent of the view (ARCHITECTURE.md). The owner's fallback still applies on the drawing side: on a line hop, response dots are not drawn individually, only a response line. If the packet count grows too large later, sampling lowers it everywhere, in both modes.
+
+**Points to settle:**
+
+1. **Where a request is served.** Today a request counts as served where it ends (D016). With responses, a request is served only when its response reaches the website (the user). Effect on play: a response can be lost on the way back. For example, the app server dies while waiting for Postgres, so the load balancer returns a 502 and the request fails there. That's realistic and gives I-005 its timing. The alternative is responses as pure decoration, with the request counted served at the database as today.
+2. **Look of a response.** Same dot as the request, going back along the wire, in the same read/write color but hollow or lighter, so a request and its response can be told apart.
+3. **Two directions on one wire.** Requests and responses cross on the same wire. Options: draw them on the same line, or offset each direction slightly to its own side (two lanes, like a road). Lanes also matter on line hops: a request line and a response line side by side.
+4. **Wire counters (D062).** The rate popup counts requests. Responses are either not counted, or shown as their own rate.
+5. **Failure at the website.** When the response reaches the website, the request is served and the dot disappears (D016). A failure on the way back flashes the node that reports it (the load balancer for a 502), and from there an error response goes back too. Alternatively it fails silently where it happened, as today.
+
+**Owner's answers (2026-12-16), built as an experiment to try:**
+
+1. Yes: a request is served only when its response reaches the website, so a response can fail on the way back.
+2. A response is the same dot as a request.
+3. Requests and responses share the same line on a wire.
+4. Yes: the wire popup counts responses.
+5. A failure on the way back flashes the component where it fails.
+
+### I-131: Where DNS and TLS certificates live on the diagram (owner question, 2026-12-18)
+
+Status: **Accepted (D076)** for DNS staying in the website, with a DNS tab in its card. B and C rejected. The DNS provider as a setting and TLS are still proposed.
+**Owner's question:** a realistic DNS would be its own component, but users query DNS, get an answer, then connect to the target, which is awkward for links and request paths. And where do TLS certificates go, since the app or a layer 7 load balancer can hold them?
+
+**DNS options discussed:**
+
+- **A. As today:** the website holds the resolvers and its wire is the record (D041). Kept, D076.
+- **B. A DNS provider node beside the websites**, with an NS link carrying lookups (cache misses) while requests stay website → LB. **Rejected** by the owner: users query their own resolver, not your provider, so drawing users → provider misdraws the path.
+- **C. DNS inline on the path** (website → DNS → LB). **Rejected:** it teaches that DNS proxies traffic. A CDN or "proxied DNS" (Cloudflare's orange cloud) really is inline, and could be its own node later.
+
+**Still proposed:**
+
+- **DNS provider as a named setting** on the website (a fixed list of made-up providers), not a node. An outage hits the provider, so every website using it loses DNS as caches expire (the Dyn 2016 shape, I-122). A secondary provider setting is the fix. Ties to I-124 (provider limits and costs).
+- **Records shown in the DNS tab** (and the wire popup) as real records, for example `pixelcart.io. 300 IN A 10.0.1.4`, with how many resolver groups currently cache each one.
+- **TLS:** the first component on a website's path that reads HTTP must hold a valid certificate for its domain. A layer 7 LB terminates TLS (one cert per website there); behind a layer 4 LB or with no LB, TLS passes through and every app server needs the cert; re-encrypt needs both. Shown as a badge on the holding node (`🔒 pixelcart.io · 23 d`); an expired cert fails requests there (`tlsError`). Renewal progression: manual Renew button, then automated ACME: HTTP-01 needs the record to point at the node answering the challenge, DNS-01 writes a TXT record at the DNS provider (so a provider outage blocks renewals; required for wildcards). Shrinking public cert lifetimes could be a scenario _(47 days by 2029 per the CA/Browser Forum, unverified)_. Cert time would need a compressed clock like D045.
+
+### I-132: Curved wires (owner idea, 2026-12-18)
+
+Status: **Accepted (D078)** as a display setting: straight or curved.
+**Owner's idea:** draw wires as curves, like React Flow's preview while dragging a new wire, instead of straight lines.
+
+**Experiment:** wires, ghost paths (D041), packets and busy-hop lines all follow the same S-shaped Bézier curve (React Flow's default: it leaves an output going right and enters an input from the left). Packets move along it at a steady speed, and a cache miss going back rides the same curve. Replication links between SQL nodes (D031) stay straight. Code: `src/ui/diagram/wireCurve.ts`. The owner kept it as an option (D078).
+
+### I-133: Replication packets on the replication lines (owner idea, 2026-12-18)
+
+Status: **Accepted (D079)** for option A. B and C are still proposed. Facts in [research/postgres.md](research/postgres.md) and [research/mysql.md](research/mysql.md) ("message flow" sections).
+**Owner's idea:** show replication as packets, like the WAL (Postgres) or binlog (MySQL) stream, on the dashed lines from a cluster's primary to its replicas (D031).
+
+**What reality says:** the replica opens the connection, but then the change stream flows **primary → replica**, record by record as commits happen (Postgres walsender pushes WAL; MySQL's binlog dump thread sends events the replica's I/O thread asked for). **Only writes** produce WAL or binlog events: reads produce none. Async replication (the default in both) has no per-commit answer; Postgres standbys send a status update (written, flushed, applied positions) when their position changes and at least every 10 s; MySQL replicas send nothing back unless semi-sync is on, where they ack each transaction. Idle links carry only keepalives or heartbeats (MySQL: every 30 s when idle).
+
+**Proposal (LLM recommendation: A now, B with I-127):**
+
+- **A. One replication packet per write, primary → every running replica.** When the primary serves a write, a packet leaves its replication port (the diamond) and rides the dashed line to each replica. Reads send nothing, so the stream shows the write load and a read-heavy app's lines stay quiet. Its own look: the replication line's purple, so it isn't mistaken for app traffic. It isn't counted as served or failed. A down replica gets nothing (its walreceiver is disconnected). Clicking the line shows the stream rate in the engine's words: `WAL 6/s` or `binlog 6/s` (like D062).
+- **B. Lag and catch-up** (with I-127, writes lost on async failover): packets take time to arrive; a replica that was down catches up with a burst when it returns; promoting a replica loses the writes still in flight. Makes the packets matter, not just decoration.
+- **C. Acknowledgements back to the primary**: only with synchronous (Postgres) or semi-synchronous (MySQL) replication, a later setting; then each write waits for the ack, which shows the latency cost of zero data loss.
+
+**Points to settle:** the packet's color and shape (purple dot, or a small diamond like the port); whether packets live in the engine (deterministic, needed for B) or are drawn by the UI only from write rates (simpler, enough for A). LLM recommendation: in the engine, so B builds on it.
+
+### I-134: App server technologies with different behavior (owner idea, 2026-12-18)
+
+Status: Proposed. Later: needs a capacity model (CPU, memory, connections), which the game doesn't have yet (SIMULATION.md, known simplifications). Extends I-053.
+**Owner's idea:** different server technologies (Node.js, PHP, Rust, ...) with variations in resource consumption or similar traits. It must fit the gameplay.
+
+**What could make each one play differently** (real traits, to research into `docs/research/` before modeling; nothing here is verified):
+
+- **PHP (PHP-FPM):** a fixed pool of worker processes (`pm.max_children`), one request each; each worker uses tens of MB of RAM. Classic apps open a database connection per request, so many PHP servers exhaust Postgres `max_connections` and call for a pooler (PgBouncer, already in research/postgres.md). Cheap to start with, scales by adding workers and RAM.
+- **Node.js:** one event loop per process: very good at many concurrent I/O-bound requests, but one CPU-heavy request blocks all the others (latency spike for everyone). Runs one process per core (cluster mode or PM2) to use the whole VM.
+- **Rust / Go:** low memory and CPU per request, high throughput per VM; the trade-off would be elsewhere (cost to build features, fewer apps available, longer builds or deploys if deploys exist).
+- **Java / JVM:** high baseline memory and a slow start (JIT warm-up: a new instance is slow for its first minutes), then fast; occasional garbage collection pauses.
+- **Python (Gunicorn workers):** one request per worker process (the GIL limits threads), moderate memory per worker, like PHP-FPM in shape.
+
+**How it could fit the gameplay:** the technology is a trait of the website's app (like its needs, D051, and its profile, D057), so the player doesn't pick it but must host it well: how many requests one VM size handles, how much RAM it needs, how many database connections it opens, how it fails under load (PHP: requests queue when all workers are busy; Node.js: everything slows when one request hogs the CPU; JVM: a fresh instance after a deploy or a scale-out is slow). Alternatively, in a later mode, the player chooses the stack for a new service and pays its trade-offs.
+
+**Depends on:** I-053 (server sizes, latency rising with utilization), a capacity and latency model, and for PHP the database connection limit (Postgres `max_connections`, pooling).
+
 ---
 
 ## Gameplay and economy
@@ -228,6 +311,47 @@ Standalone → primary plus replicas → Sentinel (SDOWN/ODOWN quorum, then a ma
 
 Status: Proposed
 Master-eligible and data roles, majority master election (two master-eligible nodes is a trap), green/yellow/red health, shard relocation after node loss, disk watermark makes indices read-only, legacy `minimum_master_nodes` split-brain event. It could also be the backend of an unlockable log stack.
+
+### I-135: Elasticsearch in the game, first version (owner request, 2026-12-18)
+
+Status: **Accepted (D083 to D088)**, all six topics. Built; implementation choices to review in D089. Facts in [research/elasticsearch.md](research/elasticsearch.md). Builds on I-056.
+**Owner's request:** add Elasticsearch as a new database, with its real replication and leader election.
+
+**What makes it different from Postgres and MySQL in the game** (all from the research): the master is **elected automatically by a majority** of master-eligible nodes (the SQL clusters fail over by hand, D031); data is split into **shards**, each a primary plus replicas, spread so a copy never sits on the same node as its primary; a write is copied to the replicas **synchronously** before it's acknowledged (SQL replication is async, D079); **replicas serve searches too** (SQL standbys don't, D046); and the cluster has a **health color**: green, yellow (a replica is missing), red (a primary is missing).
+
+**Topics to settle, one at a time** (LLM recommendation in each):
+
+1. **How apps use it.** **Accepted (D083).** Recommendation was: search is a new app need, like Redis (D051): some websites need Elasticsearch, drawn at random. A share of their reads become **searches** sent to Elasticsearch; their writes still go to SQL and are then **indexed** into Elasticsearch by the app (dual write). Elasticsearch is not the source of truth, which matches how it's used.
+2. **Nodes and clusters.** **Accepted (D084)**, with the lines drawn from the master to every other node; changed to a line between every pair (D090). Recommendation was: an Elasticsearch node joins a cluster by the same diamond link as SQL (D031). Every node has the default roles (master-eligible and data); dedicated master or data nodes come later. One node is the **elected master**, shown with a badge.
+3. **Master election.** **Accepted (D085).** Recommendation, refined with the research:
+   - **Voting configuration, as real:** the master-eligible nodes that vote, always an odd number. With an even number of nodes, one is left out (shown as "not voting"). When a node leaves, the configuration shrinks, but never below 3 (`cluster.auto_shrink_voting_configuration`).
+   - **Election:** when the master is gone, the remaining nodes elect a new one if they hold **more than half of the voting configuration**. The election itself takes well under a second.
+   - **Detection depends on how the node died, as real:** killing the Elasticsearch process closes its connections, so the others notice **at once**; killing its VM leaves them waiting on timeouts, so it's noticed after **3 failed checks of 10 s, about 30 s** (like the load balancer's health checks, which already run in real time).
+   - **No master** (not enough votes): indexing is rejected (`cluster.no_master_block = write`), searches still answer from the last known state. No split brain, ever.
+   - **The 2-node trap falls out of the rules:** with 2 nodes only one votes; losing the other is fine, losing the voter leaves no master. 3 nodes survive one loss, not two.
+4. **Shards.** **Accepted (D086).** **Owner's input (2026-12-18): a website has several indices**, not one (for example `products`, `orders`, `users`). Recommendation for the rest:
+   - **Which indices:** a website that needs search gets **2 or 3 indices**, drawn at random from common names (`products`, `orders`, `users`, `articles`, `reviews`, `comments`, `listings`), prefixed with its name so websites sharing a cluster don't collide: `pixelcart-products`. Each search or indexed write targets one of them at random.
+   - **Shards:** each index has **1 primary shard and 1 replica**, the real defaults. The number of replicas can be changed per index in the cluster's card (0, 1, 2...); the number of primary shards stays 1 at first (in reality it's fixed at creation and changing it means a reindex, a later topic).
+   - **Placement by the master, as real:** a replica is never on the node holding its primary, and shards are spread so each node holds about the same number of copies. A new node joining makes the master move some copies onto it (rebalancing).
+   - **Created on first use,** like the SQL databases (D052): an index appears on the cluster when the app first indexes or searches it.
+   - **Shown in the details, not on the diagram** (owner's input, 2026-12-18): a node's card lists the shard copies it holds, each with the index name and **P** or **R** (for example `pixelcart-products P`). The standard view stays as it is. A missing replica (nowhere to put it, like a single node) is listed as **unassigned** in the cluster card.
+   - **Health per index** (green, yellow, red), the cluster's health being the worst; shown on the master's node and in the card.
+   - **Size:** each indexed write grows the index, in data time like the SQL databases (D057), so copying a shard to a new node takes longer as it grows (topic 5).
+5. **Node loss and recovery.** **Accepted (D087).** Recommendation, as real:
+   - **Promotion at once:** when the master removes a dead node (D085 timing), every primary it held is replaced by promoting an in-sync replica elsewhere. Those indices turn **yellow**: all data still there, one copy short.
+   - **Delayed allocation, 1 min** (`index.unassigned.node_left.delayed_timeout`): the missing replicas wait, in case the node comes back. If it's back within the minute (a restart), its copies are reused and only catch up on the writes they missed: quick.
+   - **After the minute, rebuild elsewhere:** the master picks another node, and the new replica copies the **whole shard over the network**, taking time that grows with the index size (D086). It's shown as **initializing** in the card; the index turns green when it's done. If no node can take it (the replica would sit beside its primary), it stays **unassigned** and the index stays yellow.
+   - **Red:** an index whose primary is lost with no in-sync replica left is **red**: its searches and indexed writes fail. If the node comes back, its copy on disk becomes primary again; if the node is deleted, that data is gone: the index is recreated empty (the app's database still has the rows, so a later reindex topic could rebuild it).
+   - **Master node dying:** election first (D085), then the same steps run under the new master.
+6. **Packets.** **Accepted (D088).** How it really works: the app can send any request to **any node** (the coordinating node; clients usually round-robin over all nodes). For a write, that node forwards it to the **primary of the shard that holds the document**, and the primary forwards it to its replicas in parallel and waits. So every write of one shard goes through that shard's primary, but with several indices (and later several shards) the primaries are **spread across nodes**, so writes are spread too, unlike a SQL cluster where every write hits one primary node. A search goes to one copy (primary or replica) of each shard it needs, picked by adaptive replica selection, and the coordinating node merges the answers. Recommendation:
+   - **The app is wired to Elasticsearch nodes** like to SQL, and spreads its requests round robin over the nodes it's wired to (the receiving node is the coordinating node).
+   - **Hops inside the cluster are drawn as straight node-to-node packets,** like the SQL replication packets (D079), without needing a wire between every pair of nodes; a hop is skipped when the receiving node already holds the right copy.
+   - **Indexing:** app → receiving node → the index's primary → its in-sync replicas in parallel; the app's request is answered only once every replica has it (synchronous, unlike D079), so a slow or distant replica slows indexing.
+   - **Search:** app → receiving node → one copy of the index (1 shard for now, so one copy and no merge), preferring the receiving node's own copy, otherwise the least busy copy (a simple stand-in for adaptive replica selection).
+   - **Rebuilding a replica** (D087) shows as a stream of packets from the primary to the new copy while it's initializing.
+   - Capped like the replication packets (D080), so dots stay apart.
+
+Later: dedicated master nodes, disk watermarks (flood stage makes indices read-only), oversharding, the 6.x `minimum_master_nodes` split brain as a historical scenario, logs (ELK) as a second use.
 
 ### I-057: Other components
 
@@ -506,8 +630,8 @@ Open questions for the owner (one at a time):
 
 ### I-119: Player actions take time (owner direction, 2026-12-06)
 
-Status: Proposed. The owner wants it later (D037); the details are to decide.
-Today every action is instant: Repair, moving a component to another VM (D037), promoting a replica. In reality they take time, and that time is what makes redundancy worth it. Things to decide:
+Status: Proposed. The owner wants it later (D037); the details are to decide. **Repairs: Accepted (D095)**, 5 s of real time, not cancellable, a fill-bar button.
+Today every other action is instant: moving a component to another VM (D037), promoting a replica. In reality they take time, and that time is what makes redundancy worth it. Things to decide:
 
 - **Which actions take time** and roughly how long, matched to reality: a move is a stop, a setup and a start (seconds to minutes); repairing a dead VM is a reboot (a minute or two) or a replacement (several minutes); a Postgres promotion is seconds; a new replica needs a base backup first (depends on the data size). Real numbers go in `docs/research/` first.
 - **What the component does meanwhile:** down (requests fail), or a visible "moving / repairing / cloning" state with a progress bar.

@@ -16,6 +16,7 @@ import type {
   VmId,
 } from './types';
 import { copyClusterData } from './databases';
+import { isElasticsearch, newSearchClusterName } from './search';
 import { dropFromGroup } from './groupMembership';
 import { createVm, demoteIfOtherPrimary, isRunning } from './vms';
 
@@ -119,6 +120,19 @@ export function canConnect(state: WiringView, source: NodeId, target: NodeId): R
       return error(`${website?.label}'s app doesn't use Redis`);
     }
   }
+  if (from.type === 'appServer' && to.type === 'elasticsearch') {
+    const website = from.websiteId === null ? undefined : state.nodes.get(from.websiteId);
+    if (website?.type === 'website' && !website.app.search) {
+      return error(`${website.label}'s app doesn't use search`);
+    }
+    // Like SQL, an app uses one Elasticsearch cluster (D084): its wires are the client's node list.
+    const other = (state.outgoing.get(source) ?? [])
+      .map((id) => state.nodes.get(id))
+      .find((node) => node !== undefined && isElasticsearch(node) && node.cluster !== to.cluster);
+    if (other && isElasticsearch(other)) {
+      return error(`${from.label} uses cluster ${other.cluster}: link this node to it first`);
+    }
+  }
   // An app server talks to one SQL cluster (D022). Its wires are its connection string's
   // host list (D031); joining clusters is done by linking.
   if (from.type === 'appServer' && isSql(to)) {
@@ -167,6 +181,12 @@ export function canLink(state: WiringView, source: NodeId, target: NodeId): Resu
   const from = state.nodes.get(source);
   const to = state.nodes.get(target);
   if (!from || !to) return error('Unknown node');
+  if (isElasticsearch(from) || isElasticsearch(to)) {
+    if (!isElasticsearch(from) || !isElasticsearch(to))
+      return error('Only Elasticsearch nodes join its clusters');
+    if (from.cluster === to.cluster) return error('Already in the same cluster');
+    return appsKeepOneSearchCluster(state, to.id, to.cluster);
+  }
   if (!isSql(from) || !isSql(to)) return error('Only SQL databases replicate');
   if (from.type !== to.type) return error('Postgres and MySQL nodes cannot replicate to each other');
   if (from.cluster === to.cluster) return error('Already in the same cluster');
@@ -184,6 +204,13 @@ export function link(state: SimState, source: NodeId, target: NodeId): Result {
   if (!check.ok) return check;
   const from = state.nodes.get(source);
   const to = state.nodes.get(target);
+  if (from && to && isElasticsearch(from) && isElasticsearch(to)) {
+    // It leaves its own cluster (its copies there are lost to it) and asks to join this one (D084).
+    to.cluster = from.cluster;
+    markChanged(state, to);
+    markTopologyChanged(state);
+    return OK;
+  }
   if (!from || !to || !isSql(from) || !isSql(to)) return check;
   joinCluster(state, to, from.cluster);
   // It takes the cluster's data and loses its own (D060).
@@ -198,6 +225,13 @@ export function link(state: SimState, source: NodeId, target: NodeId): Result {
  */
 export function canUnlink(state: WiringView, nodeId: NodeId): Result {
   const node = state.nodes.get(nodeId);
+  if (node && isElasticsearch(node)) {
+    const alone = ![...state.nodes.values()].some(
+      (other) => other.id !== nodeId && isElasticsearch(other) && other.cluster === node.cluster,
+    );
+    if (alone) return error(`${node.label} is not linked to anything`);
+    return appsKeepOneSearchCluster(state, nodeId, node.cluster);
+  }
   if (!node || !isSql(node)) return error('Only a SQL database is in a cluster');
   const alone = ![...state.nodes.values()].some(
     (other) => other.id !== nodeId && isSql(other) && other.cluster === node.cluster,
@@ -215,6 +249,13 @@ export function unlink(state: SimState, nodeId: NodeId): Result {
   const check = canUnlink(state, nodeId);
   if (!check.ok) return check;
   const node = state.nodes.get(nodeId);
+  if (node && isElasticsearch(node)) {
+    // It leaves and forms a new single-node cluster of its own, empty.
+    node.cluster = newSearchClusterName(state);
+    markChanged(state, node);
+    markTopologyChanged(state);
+    return OK;
+  }
   if (!node || !isSql(node)) return check;
   node.cluster = newClusterName(state);
   markChanged(state, node);
@@ -235,6 +276,46 @@ function appsKeepOneCluster(state: WiringView, nodeId: NodeId, cluster: string):
     if (usesOther)
       return error(`${app.label} is wired to it and to cluster ${cluster}: remove one wire first`);
   }
+  return OK;
+}
+
+/** Like `appsKeepOneCluster`, for Elasticsearch clusters (D084). */
+function appsKeepOneSearchCluster(state: WiringView, nodeId: NodeId, cluster: string): Result {
+  for (const app of state.nodes.values()) {
+    if (app.type !== 'appServer') continue;
+    const targets = state.outgoing.get(app.id) ?? [];
+    if (!targets.includes(nodeId)) continue;
+    const usesOther = targets.some((id) => {
+      const other = state.nodes.get(id);
+      return id !== nodeId && other !== undefined && isElasticsearch(other) && other.cluster === cluster;
+    });
+    if (usesOther)
+      return error(`${app.label} is wired to it and to cluster ${cluster}: remove one wire first`);
+  }
+  return OK;
+}
+
+/** Set an Elasticsearch index's `number_of_replicas` (D086), changeable any time like the real setting. */
+export function setIndexReplicas(
+  state: SimState,
+  nodeId: NodeId,
+  indexName: string,
+  replicas: number,
+): Result {
+  const node = state.nodes.get(nodeId);
+  if (!node || !isElasticsearch(node)) return error('Only an Elasticsearch node has indices');
+  const cluster = state.searchClusters.get(node.cluster);
+  const index = cluster?.indices.find((candidate) => candidate.name === indexName);
+  if (!cluster || !index) return error(`No index ${indexName}`);
+  if (cluster.master === null) return error('The cluster has no master: settings cannot change');
+  if (!Number.isInteger(replicas) || replicas < 0 || replicas > SIM_CONFIG.search.maxReplicas) {
+    return error(`Use 0 to ${SIM_CONFIG.search.maxReplicas} replicas`);
+  }
+  if (index.replicas === replicas) return OK;
+  index.replicas = replicas;
+  // Raising it allocates new replicas at once; only replicas lost with a node wait (D087).
+  index.delayedUntil = 0;
+  markChanged(state, node);
   return OK;
 }
 
@@ -265,7 +346,9 @@ export function removeNode(state: SimState, nodeId: NodeId): Result {
   for (const edge of [...state.edges.values()]) {
     if (edge.source === nodeId || edge.target === nodeId) disconnect(state, edge.id);
   }
+  // Packets at the node are lost; responses due to come back through it fail on the way (I-130).
   state.packets = state.packets.filter((p) => p.from !== nodeId && p.to !== nodeId);
+  state.searchPackets = state.searchPackets.filter((p) => p.from !== nodeId && p.to !== nodeId);
   state.outcomes = state.outcomes.filter((o) => o.nodeId !== nodeId);
   state.nodes.delete(nodeId);
   dropFromGroup(state, nodeId);

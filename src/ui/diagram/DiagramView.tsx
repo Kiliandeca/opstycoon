@@ -44,7 +44,7 @@ import {
 } from '../../sim';
 import { isComponentDrag, readComponentDrag, type ComponentDrag } from '../dragAndDrop';
 import { HostPicker } from '../panels/HostPicker';
-import { useOnWorldLoaded, useSimRevision, useSimulation } from '../simulation/hooks';
+import { useOnWorldLoaded, useRepairs, useSimRevision, useSimulation } from '../simulation/hooks';
 import { cx } from '../classNames';
 import controls from '../controls.module.css';
 import styles from './DiagramView.module.css';
@@ -102,6 +102,7 @@ export function DiagramView(props: DiagramViewProps) {
 
 function Diagram({ selectedNodeId, onSelectNode, pinnedNodeIds, renderCard }: DiagramViewProps) {
   const simulation = useSimulation();
+  const repairs = useRepairs();
   const revision = useSimRevision();
   const { screenToFlowPosition } = useReactFlow();
   const containerRef = useRef<HTMLDivElement>(null);
@@ -267,10 +268,22 @@ function Diagram({ selectedNodeId, onSelectNode, pinnedNodeIds, renderCard }: Di
   const wireExists = clickedWire !== null && edges.some((edge) => edge.id === clickedWire.edgeId);
   const clickedEdge = clickedWire && edges.find((edge) => edge.id === clickedWire.edgeId);
   // A group's wire shows the members' summed rate (D065).
-  const wireRequestRate =
+  const wireRate = (rates: ReadonlyMap<string, number>) =>
     clickedEdge?.type === 'wire'
-      ? wireEdgeIds(clickedEdge).reduce((sum, id) => sum + (simulation.getState().edgeRates.get(id) ?? 0), 0)
+      ? wireEdgeIds(clickedEdge).reduce((sum, id) => sum + (rates.get(id) ?? 0), 0)
       : null;
+  const wireRequestRate = wireRate(simulation.getState().edgeRates);
+  // EXPERIMENT (I-130): responses coming back over the wire.
+  const wireResponseRate = wireRate(simulation.getState().edgeResponseRates);
+  // A replication line's stream (D095): WAL for Postgres, the binlog for MySQL.
+  const streamText = (() => {
+    const replica = linkReplica(clickedEdge ?? undefined);
+    if (replica === null) return null;
+    const state = simulation.getState();
+    if (state.nodes.get(replica)?.type === 'elasticsearch') return 'Cluster transport (port 9300)';
+    const log = state.nodes.get(replica)?.type === 'mysql' ? 'Replication Binlog' : 'Replication WAL';
+    return `${log} ${Math.round(state.replicationRates.get(replica) ?? 0)}/s`;
+  })();
   const wireRefusal = (() => {
     const replica = linkReplica(edges.find((edge) => edge.id === clickedWire?.edgeId));
     if (replica === null) return null;
@@ -278,7 +291,7 @@ function Diagram({ selectedNodeId, onSelectNode, pinnedNodeIds, renderCard }: Di
     return check.ok ? null : check.error;
   })();
 
-  // Double-click kills or repairs a node, and expands a stack (D067).
+  // Double-click kills a node or starts its 5 s repair (D095), and expands a stack (D067).
   const onNodeDoubleClick = useCallback<NodeMouseHandler<DiagramFlowNode>>(
     (_event, flowNode) => {
       if (flowNode.type === 'groupStack') {
@@ -287,9 +300,11 @@ function Diagram({ selectedNodeId, onSelectNode, pinnedNodeIds, renderCard }: Di
       }
       if (flowNode.type !== 'infra') return;
       const node = simulation.getState().nodes.get(flowNode.id);
-      if (node) simulation.dispatch({ type: 'setNodeUp', nodeId: node.id, up: !node.up });
+      if (!node) return;
+      if (node.up) simulation.dispatch({ type: 'setNodeUp', nodeId: node.id, up: false });
+      else if (node.type !== 'website') repairs.start({ kind: 'node', id: node.id });
     },
-    [simulation],
+    [simulation, repairs],
   );
 
   const onSelectionChange = useCallback<OnSelectionChangeFunc>(
@@ -461,6 +476,8 @@ function Diagram({ selectedNodeId, onSelectNode, pinnedNodeIds, renderCard }: Di
         <WirePopup
           point={clickedWire.point}
           requestRate={wireRequestRate}
+          responseRate={wireResponseRate}
+          streamText={streamText}
           onDelete={deleteClickedWire}
           refusal={wireRefusal}
         />

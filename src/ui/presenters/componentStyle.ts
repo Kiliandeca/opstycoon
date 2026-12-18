@@ -5,15 +5,30 @@ export const COMPONENT_STYLE: Readonly<Record<ComponentType, { tag: string; acce
   website: { tag: 'WEB', accent: '#2dd4bf' },
   loadBalancer: { tag: 'LB', accent: '#60a5fa' },
   appServer: { tag: 'APP', accent: '#a3e635' },
-  redis: { tag: 'RDS', accent: '#f87171' },
-  postgres: { tag: 'PG', accent: '#a78bfa' },
+  /** Redis's logo red (2024 brand). */
+  redis: { tag: 'RDS', accent: '#ff4438' },
+  /** PostgreSQL's logo blue. */
+  postgres: { tag: 'PG', accent: '#336791' },
   mysql: { tag: 'MY', accent: '#fb923c' },
+  /** Elastic's yellow, from the Elasticsearch logo. */
+  elasticsearch: { tag: 'ES', accent: '#fec514' },
 };
 
-/** The bottom bar's SQL tile, which offers every SQL engine (D051). */
-export const SQL_TILE_STYLE = { tag: 'SQL', accent: '#c084fc' } as const;
+/** The bottom bar's Database tile, which offers every data store: SQL engines, Redis, Elasticsearch (D093). */
+export const DATABASE_TILE_STYLE = { tag: 'DB', accent: '#c084fc' } as const;
+
+/** Data stores on the Database tile (D093), in its popup's order. */
+export const DATABASE_TYPES = ['postgres', 'mysql', 'redis', 'elasticsearch'] as const;
 
 export type PortShape = 'circle' | 'square' | 'triangle';
+
+/**
+ * Color of a cluster's lines, the diamond that starts them and the packets on them: SQL replication
+ * (D095, D081: Postgres blue, MySQL orange) and Elasticsearch's cluster (D084): each one's accent.
+ */
+export function replicationColor(engine: 'postgres' | 'mysql' | 'elasticsearch'): string {
+  return COMPONENT_STYLE[engine].accent;
+}
 
 /**
  * Port shapes are shared by family, not one per protocol (D032): there won't be a shape for every
@@ -53,5 +68,11 @@ export const PROTOCOL_STYLE: Readonly<
     shape: FAMILY_SHAPE.dataStore,
     color: COMPONENT_STYLE.redis.accent,
     label: 'Redis',
+  },
+  elasticsearch: {
+    family: 'dataStore',
+    shape: FAMILY_SHAPE.dataStore,
+    color: COMPONENT_STYLE.elasticsearch.accent,
+    label: 'Elasticsearch REST API',
   },
 };

@@ -12,16 +12,32 @@ export function createEmptyState(seed: number): SimState {
     groups: new Map(),
     outgoing: new Map(),
     packets: [],
+    replicationPackets: [],
     outcomes: [],
     metrics: { servedPerSecond: 0, failedPerSecond: 0 },
     metricsWindow: { elapsed: 0, served: 0, failed: 0 },
     edgeRates: new Map(),
     edgeCounters: new Map(),
+    edgeResponseRates: new Map(),
+    edgeResponseCounters: new Map(),
+    replicationRates: new Map(),
+    replicationCounters: new Map(),
+    searchClusters: new Map(),
+    searchPackets: [],
     ids: {
       nextPacket: 1,
       nextVm: 0,
       nextGroup: 0,
-      perType: { website: 0, loadBalancer: 0, appServer: 0, redis: 0, postgres: 0, mysql: 0 },
+      nextSearchPacket: 1,
+      perType: {
+        website: 0,
+        loadBalancer: 0,
+        appServer: 0,
+        redis: 0,
+        postgres: 0,
+        mysql: 0,
+        elasticsearch: 0,
+      },
     },
     revision: 0,
     topologyRevision: 0,
@@ -39,11 +55,18 @@ export function clearWorld(state: SimState): void {
   state.ids.nextGroup = 0;
   state.outgoing.clear();
   state.packets = [];
+  state.replicationPackets = [];
   state.outcomes = [];
   state.metrics = { servedPerSecond: 0, failedPerSecond: 0 };
   state.metricsWindow = { elapsed: 0, served: 0, failed: 0 };
   state.edgeRates = new Map();
   state.edgeCounters = new Map();
+  state.edgeResponseRates = new Map();
+  state.edgeResponseCounters = new Map();
+  state.replicationRates = new Map();
+  state.replicationCounters = new Map();
+  state.searchClusters = new Map();
+  state.searchPackets = [];
   for (const type of Object.keys(state.ids.perType) as (keyof typeof state.ids.perType)[]) {
     state.ids.perType[type] = 0;
   }

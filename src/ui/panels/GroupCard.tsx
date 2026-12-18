@@ -7,6 +7,7 @@ import { useSimulation } from '../simulation/hooks';
 import styles from './Inspector.module.css';
 import { PinButton } from './PinButton';
 import { DRAG_HANDLE } from './useDraggableCard';
+import { RepairActionButton } from './RepairActionButton';
 
 type GroupView = Readonly<Omit<Group, 'members'>> & { readonly members: readonly string[] };
 
@@ -65,18 +66,16 @@ export function GroupCard({ state, group, onClose, pinned, onTogglePin }: Props)
               {member.running ? (
                 <span className={styles.ok}>running</span>
               ) : (
-                <button
-                  type="button"
+                <RepairActionButton
                   className={styles.button}
-                  title={member.hostDown && member.host ? `Repair VM ${member.host.name}` : undefined}
-                  onClick={() =>
+                  target={
                     member.hostDown && member.host
-                      ? simulation.dispatch({ type: 'setVmUp', vmId: member.host.id, up: true })
-                      : simulation.dispatch({ type: 'setNodeUp', nodeId: node.id, up: true })
+                      ? { kind: 'vm', id: member.host.id }
+                      : { kind: 'node', id: node.id }
                   }
-                >
-                  {member.hostDown ? 'Repair VM' : 'Repair'}
-                </button>
+                  label={member.hostDown ? 'Repair VM' : 'Repair'}
+                  title={member.hostDown && member.host ? `Repair VM ${member.host.name}` : undefined}
+                />
               )}
             </li>
           ))}

@@ -1,12 +1,20 @@
 import type { RngState } from './rng';
 
-export type ComponentType = 'website' | 'loadBalancer' | 'appServer' | 'redis' | 'postgres' | 'mysql';
+export type ComponentType =
+  | 'website'
+  | 'loadBalancer'
+  | 'appServer'
+  | 'redis'
+  | 'postgres'
+  | 'mysql'
+  | 'elasticsearch';
 
 /**
- * What travels over a wire (D023): HTTP requests, the Postgres and MySQL wire protocols, Redis' RESP.
+ * What travels over a wire (D023): HTTP requests, the Postgres and MySQL wire protocols, Redis' RESP,
+ * and Elasticsearch's REST API (JSON over HTTP on port 9200, its own port color for readability).
  * Each input and output of a node speaks one protocol.
  */
-export type Protocol = 'http' | 'postgres' | 'mysql' | 'redis';
+export type Protocol = 'http' | 'postgres' | 'mysql' | 'redis' | 'elasticsearch';
 
 export type NodeId = string;
 export type EdgeId = string;
@@ -76,6 +84,11 @@ export type RedisUse = 'none' | 'cache' | 'store';
 export interface AppNeeds {
   sql: SqlEngine;
   redis: RedisUse;
+  /**
+   * True if the app has a search feature backed by Elasticsearch (D083): a share of its reads are
+   * searches, and its writes are indexed into Elasticsearch after SQL (a dual write).
+   */
+  search: boolean;
 }
 
 /**
@@ -117,6 +130,11 @@ export type WebsiteNode = NodeBase<'website'> & {
   traits: AppTraits;
   /** Its logical database (D052). Copies live in SQL nodes (`SqlFields.databases`). */
   database: WebsiteDatabase;
+  /**
+   * Its Elasticsearch indices (D086), full names like `pixelcart-products`, drawn when it's created.
+   * Empty when its app doesn't use search. Each index is created on a cluster on first use.
+   */
+  searchIndices: string[];
 };
 
 /**
@@ -145,6 +163,8 @@ export type LoadBalancerNode = NodeBase<'loadBalancer'> & {
 export type AppServerNode = NodeBase<'appServer'> & {
   /** Website whose application runs here (D021); null once that website is deleted. */
   websiteId: NodeId | null;
+  /** Round-robin position over its Elasticsearch nodes (D088). */
+  searchCursor: number;
 };
 export type RedisNode = NodeBase<'redis'>;
 interface SqlFields {
@@ -174,11 +194,84 @@ export interface SqlDatabase {
 }
 
 export type PostgresNode = NodeBase<'postgres'> & SqlFields;
+/**
+ * An Elasticsearch node (D084): master-eligible and data, the default roles. Its cluster's shared
+ * state (elected master, voting configuration, indices and shard copies) lives in
+ * `SimState.searchClusters`, like the cluster state the elected master publishes.
+ */
+export type ElasticsearchNode = NodeBase<'elasticsearch'> & {
+  /** Its cluster's name (`cluster.name`), set by linking like SQL (D084). */
+  cluster: string;
+  /**
+   * Simulation time it stopped answering, or null while it runs. The others notice at once when its
+   * process dies, after the fault-detection timeouts when its VM dies (D085).
+   */
+  downSince: number | null;
+};
 export type MysqlNode = NodeBase<'mysql'> & SqlFields;
 /** A node of either SQL engine (D051). */
 export type SqlNode = PostgresNode | MysqlNode;
 
-export type SimNode = WebsiteNode | LoadBalancerNode | AppServerNode | RedisNode | PostgresNode | MysqlNode;
+export type SimNode =
+  | WebsiteNode
+  | LoadBalancerNode
+  | AppServerNode
+  | RedisNode
+  | PostgresNode
+  | MysqlNode
+  | ElasticsearchNode;
+
+/** One copy of an index's single shard on a node (D086). */
+export interface ShardCopy {
+  readonly nodeId: NodeId;
+  primary: boolean;
+  /** `initializing`: being copied from the primary (peer recovery); `started`: in sync, serves requests. */
+  state: 'initializing' | 'started';
+  /** Bytes copied so far while initializing. */
+  recoveredBytes: number;
+  /** Set when this copy is a relocation target: the copy it replaces once started (rebalancing). */
+  relocatingFrom?: NodeId;
+}
+
+/**
+ * A copy left on the disk of a node that left the cluster (D087). If the node comes back, the copy
+ * is reused: as the primary if it was in sync and nothing better is left, or as a replica that only
+ * catches up on what it missed.
+ */
+export interface StaleCopy {
+  readonly nodeId: NodeId;
+  /** Index size when the node left: what it already holds. */
+  readonly bytes: number;
+  /** True if it was a started copy, so it can become the primary again. */
+  readonly inSync: boolean;
+}
+
+/** An Elasticsearch index (D086): one primary shard and its replicas. */
+export interface SearchIndex {
+  readonly name: string;
+  /** Website that owns it. It may have been deleted since: the data stays. */
+  readonly websiteId: NodeId;
+  /** `index.number_of_replicas`: wanted replicas of its shard (default 1). */
+  replicas: number;
+  /** Size of the shard, in bytes; grows with the website's indexed writes, in data time (D057). */
+  bytes: number;
+  copies: ShardCopy[];
+  staleCopies: StaleCopy[];
+  /** Until this time, replicas lost with a node wait for it to come back (D087, `delayed_timeout`). */
+  delayedUntil: number;
+}
+
+/** An Elasticsearch cluster's state (D084 to D087), as its elected master holds it. */
+export interface SearchCluster {
+  readonly name: string;
+  /** Elected master, or null while there is none (D085). */
+  master: NodeId | null;
+  /** Nodes the master has accepted into the cluster, in join order. */
+  members: NodeId[];
+  /** Master-eligible nodes that vote (D085): an odd number. Empty until the cluster bootstraps. */
+  votingConfig: NodeId[];
+  indices: SearchIndex[];
+}
 
 export type NodeOfType<T extends ComponentType> = Extract<SimNode, { type: T }>;
 
@@ -221,6 +314,20 @@ export interface Group {
 
 export type RequestKind = 'read' | 'write';
 
+/**
+ * A message inside an Elasticsearch cluster (D088): an indexed write sent by a primary to a replica,
+ * the replica's acknowledgement back, or a chunk of a shard copied to a new replica (recovery).
+ * Each `replicate` packet may carry several writes (D080 spacing): the writes waiting on it go on
+ * once its `ack` is back.
+ */
+export interface SearchStreamPacket {
+  readonly id: number;
+  kind: 'replicate' | 'ack' | 'recovery';
+  from: NodeId;
+  to: NodeId;
+  progress: number;
+}
+
 /** A sampled request travelling one hop at a time (D008). */
 export interface Packet {
   readonly id: number;
@@ -234,6 +341,42 @@ export interface Packet {
   /** App server that sent this read to the cache, so a miss can go back to it. */
   cacheOrigin?: NodeId;
   cacheMissed: boolean;
+  /**
+   * EXPERIMENT (I-130): the nodes the response goes back through, the website first. Each hop
+   * forward pushes the node it leaves; a hop back to the last of them (a cache miss) pops it.
+   */
+  returnPath: NodeId[];
+  /** EXPERIMENT (I-130): true once served: the packet is the response travelling back to the website. */
+  response: boolean;
+  /** Node that answered the request (a database or Redis), set when it turns into a response. */
+  answeredBy?: NodeId;
+  /**
+   * Elasticsearch (D088): `query` for a search, `index` for indexing a write (sent by the app once
+   * SQL answered, D083). Unset for other requests.
+   */
+  searchOp?: 'query' | 'index';
+  /** Elasticsearch index the request targets, chosen by the node that coordinates it. */
+  searchIndex?: string;
+  /** True once the app has sent this write on to Elasticsearch, so its response goes on to the website. */
+  indexed?: boolean;
+  /**
+   * An indexed write at its primary waits for these replicate packets' acknowledgements before its
+   * response leaves (D088: synchronous replication).
+   */
+  waitingFor?: number[];
+}
+
+/**
+ * A change record streaming from a SQL primary to one replica (D079): a WAL record (Postgres) or
+ * a binlog event (MySQL). Only shown and counted: it doesn't route, fail or change data.
+ */
+export interface ReplicationPacket {
+  /** The primary. */
+  readonly from: NodeId;
+  /** The replica. */
+  readonly to: NodeId;
+  /** Progress along the replication line, 0..1. */
+  progress: number;
 }
 
 export type FailureReason =
@@ -247,7 +390,11 @@ export type FailureReason =
   /** The resolver's cache expired during a DNS provider outage: the name doesn't resolve (D042). */
   | 'dnsFailure'
   /** The app reached a SQL cluster that doesn't hold its database (D052). */
-  | 'unknownDatabase';
+  | 'unknownDatabase'
+  /** Elasticsearch has no elected master: writes are rejected (`no_master_block`, D085). */
+  | 'noMaster'
+  /** No copy of the Elasticsearch index can serve it: the index is red (D087). */
+  | 'shardUnavailable';
 
 /** The end of a packet's life, kept briefly so the UI can show it. */
 export interface Outcome {
@@ -256,6 +403,8 @@ export interface Outcome {
   readonly kind: RequestKind;
   readonly result: 'served' | 'failed';
   readonly reason?: FailureReason;
+  /** For a served request: the node that answered it. The outcome itself is at the website (I-130). */
+  readonly answeredBy?: NodeId;
   /** Simulation time at which it happened. */
   readonly time: number;
 }
@@ -278,6 +427,8 @@ export interface SimState {
   /** Adjacency index kept in sync with `edges`: source -> targets, in insertion order. */
   outgoing: Map<NodeId, NodeId[]>;
   packets: Packet[];
+  /** Change records streaming from primaries to replicas (D079). */
+  replicationPackets: ReplicationPacket[];
   outcomes: Outcome[];
   metrics: GlobalMetrics;
   metricsWindow: { elapsed: number; served: number; failed: number };
@@ -288,7 +439,32 @@ export interface SimState {
   edgeRates: Map<EdgeId, number>;
   /** Requests sent over each wire in the current metrics window. Not saved. */
   edgeCounters: Map<EdgeId, number>;
-  ids: { nextPacket: number; nextVm: number; nextGroup: number; perType: Record<ComponentType, number> };
+  /**
+   * EXPERIMENT (I-130): responses per second sent back over each wire (target to source) in the
+   * last metrics window, by edge id. Like `edgeRates`: not saved.
+   */
+  edgeResponseRates: Map<EdgeId, number>;
+  /** Responses sent back over each wire in the current metrics window. Not saved. */
+  edgeResponseCounters: Map<EdgeId, number>;
+  /**
+   * Change records per second streamed to each replica in the last metrics window, by replica id
+   * (D079): the rate on its replication line. Like `edgeRates`: not saved.
+   */
+  replicationRates: Map<NodeId, number>;
+  /** Change records streamed to each replica in the current metrics window. Not saved. */
+  replicationCounters: Map<NodeId, number>;
+  /** Elasticsearch clusters by name (D084). */
+  searchClusters: Map<string, SearchCluster>;
+  /** Messages inside Elasticsearch clusters (D088). */
+  searchPackets: SearchStreamPacket[];
+  ids: {
+    nextPacket: number;
+    nextVm: number;
+    nextGroup: number;
+    /** Next id of a `SearchStreamPacket`. */
+    nextSearchPacket: number;
+    perType: Record<ComponentType, number>;
+  };
   /** Bumped on any change the UI should re-render for. */
   revision: number;
   /** Bumped only when nodes or edges are added or removed. */

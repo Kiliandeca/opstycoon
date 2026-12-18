@@ -7,6 +7,7 @@ import { useSimState, useSimulation } from '../simulation/hooks';
 import styles from './Inspector.module.css';
 import { PinButton } from './PinButton';
 import { DRAG_HANDLE } from './useDraggableCard';
+import { RepairActionButton } from './RepairActionButton';
 
 interface Props {
   readonly selectedVmId: VmId | null;
@@ -64,13 +65,17 @@ export function VmCard({ selectedVmId, onClose, pinned, onTogglePin }: Props) {
       </section>
 
       <div className={styles.actions}>
-        <button
-          type="button"
-          className={styles.button}
-          onClick={() => simulation.dispatch({ type: 'setVmUp', vmId: vm.id, up: !vm.up })}
-        >
-          {vm.up ? 'Kill' : 'Repair'}
-        </button>
+        {vm.up ? (
+          <button
+            type="button"
+            className={styles.button}
+            onClick={() => simulation.dispatch({ type: 'setVmUp', vmId: vm.id, up: false })}
+          >
+            Kill
+          </button>
+        ) : (
+          <RepairActionButton className={styles.button} target={{ kind: 'vm', id: vm.id }} label="Repair" />
+        )}
         <button
           type="button"
           className={cx(styles.button, styles.dangerButton)}

@@ -6,7 +6,7 @@ import { parseSave } from './save';
 import type { Scenario } from './scenarios/scenario';
 import { nodeOutputs } from './selectors';
 import { Simulation } from './simulation';
-import { run, runAndCollect, TEST_SEED } from './testing';
+import { run, runAndCollect, TEST_SEED, handledBy } from './testing';
 import type { AppNeeds } from './types';
 
 /**
@@ -43,7 +43,7 @@ describe('app needs (D051)', () => {
   });
 
   it('gives a new website random needs', () => {
-    const sim = world({ sql: 'postgres', redis: 'none' });
+    const sim = world({ sql: 'postgres', redis: 'none', search: false });
     for (let i = 0; i < 20; i++) {
       sim.dispatch({ type: 'addNode', componentType: 'website', position: { x: 0, y: 0 } });
     }
@@ -53,13 +53,13 @@ describe('app needs (D051)', () => {
   });
 
   it('serves a MySQL app from its MySQL source', () => {
-    const outcomes = runAndCollect(world({ sql: 'mysql', redis: 'none' }), 10);
+    const outcomes = runAndCollect(world({ sql: 'mysql', redis: 'none', search: false }), 10);
     expect(outcomes.length).toBeGreaterThan(100);
-    expect(outcomes.every((o) => o.result === 'served' && o.nodeId === 'db')).toBe(true);
+    expect(outcomes.every((o) => o.result === 'served' && handledBy(o) === 'db')).toBe(true);
   });
 
   it('refuses wires to an engine or a Redis the app does not use', () => {
-    const sim = world({ sql: 'mysql', redis: 'none' }, true);
+    const sim = world({ sql: 'mysql', redis: 'none', search: false }, true);
     expect(sim.getState().edges.has('app->redis')).toBe(false);
     sim.dispatch({ type: 'addNode', componentType: 'postgres', position: { x: 0, y: 0 }, host: 'new' });
     const pg = [...sim.getState().nodes.values()].find((n) => n.type === 'postgres');
@@ -78,38 +78,38 @@ describe('app needs (D051)', () => {
       if (!app) throw new Error('missing app');
       return nodeOutputs(s, app);
     };
-    expect(outputs({ sql: 'mysql', redis: 'none' })).toEqual(['mysql']);
-    expect(outputs({ sql: 'postgres', redis: 'store' })).toEqual(['postgres', 'redis']);
+    expect(outputs({ sql: 'mysql', redis: 'none', search: false })).toEqual(['mysql']);
+    expect(outputs({ sql: 'postgres', redis: 'store', search: false })).toEqual(['postgres', 'redis']);
   });
 
   it('with Redis as a cache: serves reads from it, and falls back to SQL without it or while it is down', () => {
     const reads = (sim: Simulation) => runAndCollect(sim, 10).filter((o) => o.kind === 'read');
-    const cached = reads(world({ sql: 'postgres', redis: 'cache' }));
-    expect(cached.filter((o) => o.nodeId === 'redis').length / cached.length).toBeGreaterThan(0.7);
+    const cached = reads(world({ sql: 'postgres', redis: 'cache', search: false }));
+    expect(cached.filter((o) => handledBy(o) === 'redis').length / cached.length).toBeGreaterThan(0.7);
 
-    const without = reads(world({ sql: 'postgres', redis: 'cache' }, false));
-    expect(without.every((o) => o.result === 'served' && o.nodeId === 'db')).toBe(true);
+    const without = reads(world({ sql: 'postgres', redis: 'cache', search: false }, false));
+    expect(without.every((o) => o.result === 'served' && handledBy(o) === 'db')).toBe(true);
 
-    const down = world({ sql: 'postgres', redis: 'cache' });
+    const down = world({ sql: 'postgres', redis: 'cache', search: false });
     down.dispatch({ type: 'setNodeUp', nodeId: 'redis', up: false });
     run(down, 2);
-    expect(reads(down).every((o) => o.result === 'served' && o.nodeId === 'db')).toBe(true);
+    expect(reads(down).every((o) => o.result === 'served' && handledBy(o) === 'db')).toBe(true);
   });
 
   it('with Redis as a data store: serves its share of reads and writes there, which fail without it', () => {
-    const outcomes = runAndCollect(world({ sql: 'postgres', redis: 'store' }), 20);
+    const outcomes = runAndCollect(world({ sql: 'postgres', redis: 'store', search: false }), 20);
     expect(outcomes.every((o) => o.result === 'served')).toBe(true);
-    const share = outcomes.filter((o) => o.nodeId === 'redis').length / outcomes.length;
+    const share = outcomes.filter((o) => handledBy(o) === 'redis').length / outcomes.length;
     expect(share).toBeGreaterThan(SIM_CONFIG.redis.storeShare - 0.07);
     expect(share).toBeLessThan(SIM_CONFIG.redis.storeShare + 0.07);
-    expect(outcomes.some((o) => o.nodeId === 'redis' && o.kind === 'write')).toBe(true);
+    expect(outcomes.some((o) => handledBy(o) === 'redis' && o.kind === 'write')).toBe(true);
 
-    const without = runAndCollect(world({ sql: 'postgres', redis: 'store' }, false), 20);
+    const without = runAndCollect(world({ sql: 'postgres', redis: 'store', search: false }, false), 20);
     const failed = without.filter((o) => o.result === 'failed');
     expect(failed.every((o) => o.nodeId === 'app' && o.reason === 'noRoute')).toBe(true);
     expect(failed.length / without.length).toBeGreaterThan(SIM_CONFIG.redis.storeShare - 0.07);
 
-    const down = world({ sql: 'postgres', redis: 'store' });
+    const down = world({ sql: 'postgres', redis: 'store', search: false });
     down.dispatch({ type: 'setNodeUp', nodeId: 'redis', up: false });
     run(down, 2);
     const downFailed = runAndCollect(down, 10).filter((o) => o.result === 'failed');
@@ -118,7 +118,7 @@ describe('app needs (D051)', () => {
   });
 
   it('loads saves from before app needs as a Postgres app with a Redis cache', () => {
-    const save = world({ sql: 'mysql', redis: 'store' }).save();
+    const save = world({ sql: 'mysql', redis: 'store', search: false }).save();
     const old = JSON.parse(JSON.stringify(save)) as {
       world: { nodes: Record<string, unknown>[]; ids: { perType: Record<string, unknown> } };
     };
@@ -127,7 +127,7 @@ describe('app needs (D051)', () => {
     const parsed = parseSave(JSON.stringify(old));
     if (!parsed.ok) throw new Error(parsed.error);
     const site = parsed.save.world.nodes.find((n) => n.type === 'website');
-    expect(site?.type === 'website' && site.app).toEqual({ sql: 'postgres', redis: 'cache' });
+    expect(site?.type === 'website' && site.app).toEqual({ sql: 'postgres', redis: 'cache', search: false });
     expect(parsed.save.world.ids.perType.mysql).toBe(0);
   });
 });
@@ -142,7 +142,7 @@ describe('MySQL clusters (D051)', () => {
   };
 
   it('links MySQL nodes into a cluster, never with Postgres, and promotes a replica by hand', () => {
-    const sim = world({ sql: 'mysql', redis: 'none' });
+    const sim = world({ sql: 'mysql', redis: 'none', search: false });
     const replica = addDb(sim, 'mysql');
     const pg = addDb(sim, 'postgres');
     expect(sim.dispatch({ type: 'link', source: 'db', target: pg }).ok).toBe(false);
@@ -156,6 +156,6 @@ describe('MySQL clusters (D051)', () => {
     run(sim, 2);
     const outcomes = runAndCollect(sim, 5);
     expect(outcomes.length).toBeGreaterThan(0);
-    expect(outcomes.every((o) => o.result === 'served' && o.nodeId === replica)).toBe(true);
+    expect(outcomes.every((o) => o.result === 'served' && handledBy(o) === replica)).toBe(true);
   });
 });

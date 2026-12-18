@@ -1,33 +1,30 @@
 import type { NodeProps } from '@xyflow/react';
-import { memo, useState, type CSSProperties, type DragEvent, type MouseEvent } from 'react';
+import { memo, useState, type CSSProperties, type DragEvent } from 'react';
 import { canSetHost } from '../../sim';
 import { cx } from '../classNames';
 import { isHostDrag, readHostDrag, startHostDrag } from '../dragAndDrop';
 import { COMPONENT_STYLE } from '../presenters/componentStyle';
 import { presentNode } from '../presenters/nodePresenter';
 import { nodesOnVm } from '../presenters/vmPresenter';
-import { useSimulation } from '../simulation/hooks';
+import { useJustRepaired, useSimulation } from '../simulation/hooks';
 import { VM_BOX_WIDTH } from './geometry';
+import { RepairButton } from './RepairButton';
 import styles from './VmNode.module.css';
 import type { VmFlowNode } from './vmFlowMapping';
 
 /**
  * A VM box in the infrastructure view (D039): its name and state, and a chip per component running
  * on it. Drag a chip onto another box to move that component there (instant, D037). A down VM
- * shows a Repair button, like a broken node (D018).
+ * shows a large Repair button over it, like a broken node (D018, D095).
  */
 function VmNodeView({ data, selected }: NodeProps<VmFlowNode>) {
   const simulation = useSimulation();
   const state = simulation.getState();
   const [dropping, setDropping] = useState(false);
+  const justRepaired = useJustRepaired([{ kind: 'vm', id: data.vmId }]);
   const vm = state.vms.get(data.vmId);
   if (!vm) return null;
   const nodes = nodesOnVm(state, vm.id);
-
-  const repair = (event: MouseEvent) => {
-    event.stopPropagation();
-    simulation.dispatch({ type: 'setVmUp', vmId: vm.id, up: true });
-  };
 
   const onDragOver = (event: DragEvent) => {
     if (!isHostDrag(event)) return;
@@ -50,6 +47,7 @@ function VmNodeView({ data, selected }: NodeProps<VmFlowNode>) {
         !vm.up && styles.down,
         selected && styles.selected,
         dropping && styles.dropping,
+        justRepaired && styles.repaired,
       )}
       style={{ width: VM_BOX_WIDTH }}
       onDragOver={onDragOver}
@@ -59,18 +57,7 @@ function VmNodeView({ data, selected }: NodeProps<VmFlowNode>) {
       <div className={styles.header}>
         <span className={styles.tag}>VM</span>
         <span className={styles.name}>{vm.name}</span>
-        {vm.up ? (
-          <span className={styles.state}>running</span>
-        ) : (
-          <button
-            type="button"
-            className={cx(styles.repair, 'nodrag', 'nopan')}
-            onClick={repair}
-            title="Repair the VM: everything on it comes back"
-          >
-            Repair
-          </button>
-        )}
+        <span className={cx(styles.state, !vm.up && styles.stateDown)}>{vm.up ? 'running' : 'down'}</span>
       </div>
       {nodes.length === 0 ? (
         <p className={styles.empty}>Empty: drag components here</p>
@@ -95,6 +82,13 @@ function VmNodeView({ data, selected }: NodeProps<VmFlowNode>) {
             );
           })}
         </ul>
+      )}
+      {!vm.up && (
+        <RepairButton
+          target={{ kind: 'vm', id: vm.id }}
+          label="Repair"
+          title="Repair the VM: everything on it comes back"
+        />
       )}
     </div>
   );

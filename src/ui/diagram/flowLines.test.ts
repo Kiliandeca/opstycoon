@@ -18,6 +18,8 @@ const packets = (count: number, kind: RequestKind): Packet[] =>
     to: 'b',
     progress: 0.5,
     cacheMissed: false,
+    returnPath: [],
+    response: false,
   }));
 
 const stateAt = (time: number, list: Packet[]) =>

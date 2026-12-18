@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { SIM_CONFIG } from '../config';
 import { Simulation } from '../simulation';
-import { firstHops, run, runAndCollect, starterSim, TEST_SEED, twoLbScenario } from '../testing';
+import {
+  firstHops,
+  ROUND_TRIP_SECONDS,
+  run,
+  runAndCollect,
+  starterSim,
+  TEST_SEED,
+  twoLbScenario,
+} from '../testing';
 import { staleRecords } from './dns';
 
 /** Real seconds (simulated, at 1×) for a TTL to run out, given the DNS clock speed-up (D045). */
@@ -57,6 +65,9 @@ describe('DNS caching (D041, D045)', () => {
   it('fails cached requests at the website when the target server was deleted', () => {
     const sim = twoLbSim();
     sim.dispatch({ type: 'removeNode', nodeId: 'lb-2' });
+    // Responses on their way back through lb-2 are lost where they are (I-130).
+    const inFlight = runAndCollect(sim, ROUND_TRIP_SECONDS).filter((o) => o.result === 'failed');
+    expect(inFlight.some((o) => o.nodeId !== 'website' && o.reason === 'noRoute')).toBe(true);
     const outcomes = runAndCollect(sim, 2);
     const failed = outcomes.filter((o) => o.result === 'failed');
     expect(failed.length).toBeGreaterThan(10);
@@ -116,7 +127,7 @@ describe('DNS provider outage (D042, D043)', () => {
   it('takes the site down quickly with a short TTL', () => {
     const sim = withTtl(60);
     expect(sim.dispatch({ type: 'startDnsOutage', nodeId: 'website' }).ok).toBe(true);
-    run(sim, drainSeconds(60) + 3); // plus the requests already in flight
+    run(sim, drainSeconds(60) + ROUND_TRIP_SECONDS); // plus the requests already in flight
     expect(failedShare(sim, 5)).toBe(1);
   });
 
@@ -133,7 +144,8 @@ describe('DNS provider outage (D042, D043)', () => {
     const middle = failedShare(sim, 2);
     expect(middle).toBeGreaterThan(0.35);
     expect(middle).toBeLessThan(0.65);
-    run(sim, outage / 2 - 3);
+    // Served outcomes lag by a round trip (I-130): measure at the very end of the outage.
+    run(sim, outage / 2 - 2);
     expect(failedShare(sim, 1)).toBeGreaterThan(0.9);
   });
 

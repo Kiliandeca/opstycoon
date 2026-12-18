@@ -1,6 +1,7 @@
 import { useStore, type ReactFlowState } from '@xyflow/react';
 import { useEffect, type RefObject } from 'react';
 import { canLink, type NodeId } from '../../sim';
+import { replicationColor } from '../presenters/componentStyle';
 import { useSimulation } from '../simulation/hooks';
 import styles from './DiagramView.module.css';
 import { NODE_HEIGHT, NODE_WIDTH } from './geometry';
@@ -54,7 +55,15 @@ export function LinkDragLayer({ containerRef }: { containerRef: RefObject<HTMLDi
   const startY = (from.position.y + NODE_HEIGHT / 2) * zoom + y;
   return (
     <svg className={styles.linkDrag} aria-hidden="true">
-      <line x1={startX} y1={startY} x2={drag.clientX - container.left} y2={drag.clientY - container.top} />
+      <line
+        x1={startX}
+        y1={startY}
+        x2={drag.clientX - container.left}
+        y2={drag.clientY - container.top}
+        stroke={replicationColor(
+          from.type === 'mysql' || from.type === 'elasticsearch' ? from.type : 'postgres',
+        )}
+      />
     </svg>
   );
 }

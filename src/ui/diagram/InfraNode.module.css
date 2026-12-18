@@ -1,5 +1,6 @@
 .node {
   --accent: var(--color-muted);
+  position: relative;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -89,29 +90,6 @@
   border-radius: 999px;
   color: var(--color-text);
   font-size: 10px;
-}
-
-.repair {
-  flex: none;
-  padding: 0 7px;
-  border: 1px solid var(--color-danger);
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--color-danger) 18%, transparent);
-  color: var(--color-text);
-  font: inherit;
-  font-size: 10px;
-  font-weight: 600;
-  line-height: 16px;
-  cursor: pointer;
-}
-
-.repair:hover {
-  background: color-mix(in srgb, var(--color-danger) 35%, transparent);
-}
-
-.repair:focus-visible {
-  outline: 2px solid var(--color-focus);
-  outline-offset: 1px;
 }
 
 .stats {
@@ -228,5 +206,39 @@
   .portHalo {
     animation: none;
     transform: translate(-50%, -50%);
+  }
+}
+
+/* An Elasticsearch cluster's health, on each of its nodes: a dot in its color (D094). */
+.health {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentcolor;
+}
+
+.health.green {
+  color: var(--color-success);
+}
+
+.health.yellow {
+  color: var(--color-warning);
+}
+
+.health.red {
+  color: var(--color-danger);
+}
+
+/* A repair just brought it back: the outline flashes green, then fades to normal (D095). */
+.repaired {
+  animation: repaired 1100ms ease-out;
+}
+
+@keyframes repaired {
+  0%,
+  40% {
+    border-color: var(--color-success);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-success) 55%, transparent);
   }
 }

@@ -11,6 +11,10 @@ interface Props {
   readonly point: XYPosition;
   /** Requests per second sent over this wire (D062), or null for a replication link. */
   readonly requestRate: number | null;
+  /** EXPERIMENT (I-130): responses per second coming back over this wire, or null for a replication link. */
+  readonly responseRate?: number | null;
+  /** For a replication line: its stream rate in the engine's words, "WAL 6/s" or "binlog 6/s" (D095). */
+  readonly streamText?: string | null;
   readonly onDelete: () => void;
   /** Why this wire can't be removed right now (e.g. a replication link an app needs), or null. */
   readonly refusal?: string | null;
@@ -21,7 +25,14 @@ interface Props {
  * "Delete link" button (D026, D062). Lives outside React Flow's layers so it stays above the
  * packet canvas.
  */
-export function WirePopup({ point, requestRate, onDelete, refusal = null }: Props) {
+export function WirePopup({
+  point,
+  requestRate,
+  responseRate = null,
+  streamText = null,
+  onDelete,
+  refusal = null,
+}: Props) {
   const [x, y, zoom] = useStore(selectTransform);
   const left = point.x * zoom + x + CURSOR_OFFSET;
   const top = point.y * zoom + y - CURSOR_OFFSET;
@@ -33,7 +44,13 @@ export function WirePopup({ point, requestRate, onDelete, refusal = null }: Prop
       role="dialog"
       aria-label="Link"
     >
-      {requestRate !== null && <span className={styles.wireRate}>{Math.round(requestRate)} req/s</span>}
+      {requestRate !== null && (
+        <span className={styles.wireRate}>
+          {Math.round(requestRate)} req/s
+          {responseRate !== null && ` · ${Math.round(responseRate)} resp/s`}
+        </span>
+      )}
+      {streamText !== null && <span className={styles.wireRate}>{streamText}</span>}
       <button
         type="button"
         className={styles.wireDelete}

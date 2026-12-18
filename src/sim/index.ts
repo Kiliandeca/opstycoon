@@ -21,6 +21,17 @@ export {
   type WebsiteDatabaseLocation,
 } from './databases';
 export { staleRecords, type StaleRecord } from './systems/dns';
+export {
+  isElasticsearch,
+  searchClusterView,
+  searchNodeRole,
+  shardCopiesOn,
+  type IndexHealth,
+  type SearchClusterView,
+  type SearchIndexEntry,
+  type SearchNodeRole,
+  type ShardCopyEntry,
+} from './search';
 export { canRemoveVm, canSetHost, isRunning, VM_GRID } from './vms';
 export {
   availability,
@@ -32,6 +43,6 @@ export {
 } from './selectors';
 export type { DatabaseClusterStatus, NamedClusterStatus } from './selectors';
 export type { Scenario, ScenarioNode } from './scenarios/scenario';
-export { emptyScenario, starterScenario } from './scenarios/starter';
+export { basicScenario, emptyScenario, starterScenario } from './scenarios/starter';
 export { SAVE_VERSION, parseSave, type ParseResult, type SaveFile } from './save';
 export type * from './types';

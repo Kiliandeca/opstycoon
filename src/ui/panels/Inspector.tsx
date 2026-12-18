@@ -5,8 +5,11 @@ import {
   isSql,
   missingDatabase,
   missingDatabaseError,
-  websiteDatabaseLocations,
+  searchClusterView,
+  searchNodeRole,
+  shardCopiesOn,
   websiteRequestRate,
+  type IndexHealth,
   type NodeId,
   type ReadonlySimNode,
   type ReadonlySimState,
@@ -16,12 +19,14 @@ import { useEffect, useState } from 'react';
 import { cx } from '../classNames';
 import { nodesOnVm, sortedVms } from '../presenters/vmPresenter';
 import { formatBytes, formatRate, formatUsers } from '../presenters/format';
-import { appNeedsSentence, appTraitsSentence, presentNode } from '../presenters/nodePresenter';
+import { appProfile, appRequirements, presentNode } from '../presenters/nodePresenter';
 import { useSimState, useSimulation } from '../simulation/hooks';
+import { CardTabs, type CardTab } from './CardTabs';
 import { GroupCard } from './GroupCard';
 import styles from './Inspector.module.css';
 import { PinButton } from './PinButton';
 import { DRAG_HANDLE } from './useDraggableCard';
+import { RepairActionButton } from './RepairActionButton';
 
 interface Props {
   readonly selectedNodeId: NodeId | null;
@@ -51,7 +56,14 @@ export function Inspector({ selectedNodeId, onClose, pinned, onTogglePin }: Prop
 
   return (
     <aside className={styles.inspector} aria-label="Inspector">
-      <NodeDetails state={state} node={node} onClose={onClose} pinned={pinned} onTogglePin={onTogglePin} />
+      <NodeDetails
+        key={node.id}
+        state={state}
+        node={node}
+        onClose={onClose}
+        pinned={pinned}
+        onTogglePin={onTogglePin}
+      />
     </aside>
   );
 }
@@ -64,9 +76,30 @@ interface DetailsProps {
   readonly onTogglePin: () => void;
 }
 
+type WebsiteTab = 'overview' | 'dns';
+
+const WEBSITE_TABS: readonly CardTab<WebsiteTab>[] = [
+  { id: 'overview', label: 'Overview' },
+  { id: 'dns', label: 'DNS' },
+];
+
 function NodeDetails({ state, node, onClose, pinned, onTogglePin }: DetailsProps) {
   const simulation = useSimulation();
   const view = presentNode(state, node);
+  const [websiteTab, setWebsiteTab] = useState<WebsiteTab>('overview');
+
+  const metrics = (
+    <dl className={styles.metrics}>
+      <dt>Served</dt>
+      <dd>{formatRate(node.metrics.servedPerSecond)}</dd>
+      <dt>Forwarded</dt>
+      <dd>{formatRate(node.metrics.forwardedPerSecond)}</dd>
+      <dt>Failed</dt>
+      <dd className={node.metrics.failedPerSecond > 0 ? styles.danger : undefined}>
+        {formatRate(node.metrics.failedPerSecond)}
+      </dd>
+    </dl>
+  );
 
   return (
     <>
@@ -85,32 +118,33 @@ function NodeDetails({ state, node, onClose, pinned, onTogglePin }: DetailsProps
         {view.badges.filter((b) => b !== 'down').map((badge) => ` · ${badge}`)}
       </p>
 
-      <dl className={styles.metrics}>
-        <dt>Served</dt>
-        <dd>{formatRate(node.metrics.servedPerSecond)}</dd>
-        <dt>Forwarded</dt>
-        <dd>{formatRate(node.metrics.forwardedPerSecond)}</dd>
-        <dt>Failed</dt>
-        <dd className={node.metrics.failedPerSecond > 0 ? styles.danger : undefined}>
-          {formatRate(node.metrics.failedPerSecond)}
-        </dd>
-      </dl>
+      {node.type === 'website' ? (
+        <CardTabs tabs={WEBSITE_TABS} active={websiteTab} onChange={setWebsiteTab}>
+          {websiteTab === 'overview' ? (
+            <>
+              {metrics}
+              <ProfileSection node={node} />
+              <UsersControl node={node} />
+            </>
+          ) : (
+            <>
+              <TtlControl node={node} />
+              <DnsOutageControl node={node} />
+            </>
+          )}
+        </CardTabs>
+      ) : (
+        metrics
+      )}
 
       {view.host && <HostControl state={state} node={node} host={view.host} />}
-      {node.type === 'website' && (
-        <section className={styles.section}>
-          <h3 className={styles.heading}>Application</h3>
-          <p className={styles.muted}>{appNeedsSentence(node.app)}</p>
-          <p className={styles.muted}>{appTraitsSentence(node.traits)}</p>
-        </section>
-      )}
-      {node.type === 'website' && <WebsiteDatabaseSection state={state} node={node} />}
-      {node.type === 'website' && <UsersControl node={node} />}
-      {node.type === 'website' && <TtlControl node={node} />}
       {node.type === 'appServer' && <AppSection state={state} node={node} />}
       {isSql(node) && <ClusterControl key={node.id} node={node} />}
       {isSql(node) && <DatabaseList state={state} node={node} />}
       {node.type === 'loadBalancer' && <BackendList state={state} backends={node.backends} />}
+      {node.type === 'elasticsearch' && <SearchClusterSection state={state} nodeId={node.id} />}
+      {node.type === 'elasticsearch' && <ShardList state={state} nodeId={node.id} />}
+      {node.type === 'elasticsearch' && <IndexList state={state} nodeId={node.id} />}
 
       <div className={styles.actions}>
         {isSql(node) && node.role === 'replica' && (
@@ -130,15 +164,22 @@ function NodeDetails({ state, node, onClose, pinned, onTogglePin }: DetailsProps
             Promote
           </button>
         )}
-        {node.type !== 'website' && (
-          <button
-            type="button"
-            className={styles.button}
-            onClick={() => simulation.dispatch({ type: 'setNodeUp', nodeId: node.id, up: !node.up })}
-          >
-            {node.up ? 'Kill' : 'Repair'}
-          </button>
-        )}
+        {node.type !== 'website' &&
+          (node.up ? (
+            <button
+              type="button"
+              className={styles.button}
+              onClick={() => simulation.dispatch({ type: 'setNodeUp', nodeId: node.id, up: false })}
+            >
+              Kill
+            </button>
+          ) : (
+            <RepairActionButton
+              className={styles.button}
+              target={{ kind: 'node', id: node.id }}
+              label="Repair"
+            />
+          ))}
         <button
           type="button"
           className={cx(styles.button, styles.dangerButton)}
@@ -189,13 +230,11 @@ function HostControl({
       {!host.up ? (
         <p className={styles.danger}>
           {host.name} is down, so {node.label} is too.{' '}
-          <button
-            type="button"
+          <RepairActionButton
             className={styles.button}
-            onClick={() => simulation.dispatch({ type: 'setVmUp', vmId: host.id, up: true })}
-          >
-            Repair VM
-          </button>
+            target={{ kind: 'vm', id: host.id }}
+            label="Repair VM"
+          />
         </p>
       ) : (
         <p className={styles.muted}>
@@ -207,6 +246,18 @@ function HostControl({
 }
 
 type WebsiteView = Extract<ReadonlySimNode, { type: 'website' }>;
+
+/** Whether its app mostly reads or writes, and what that means (D057, D058). */
+function ProfileSection({ node }: { node: WebsiteView }) {
+  const profile = appProfile(node.traits);
+  return (
+    <section className={styles.section}>
+      <h3 className={styles.heading}>Profile</h3>
+      <p className={styles.status}>{profile.kind}</p>
+      <p className={styles.muted}>{profile.explanation}</p>
+    </section>
+  );
+}
 
 /** The website's number of users, which sets its traffic (D019). */
 function UsersControl({ node }: { node: WebsiteView }) {
@@ -268,7 +319,6 @@ function TtlControl({ node }: { node: WebsiteView }) {
         {node.ttlSeconds} s · DNS time runs {scale}× faster: record changes take up to{' '}
         {node.ttlSeconds / scale} s here
       </p>
-      <DnsOutageControl node={node} />
     </section>
   );
 }
@@ -282,7 +332,8 @@ function DnsOutageControl({ node }: { node: WebsiteView }) {
   const down = node.dnsOutageRemaining > 0;
   const scale = SIM_CONFIG.dns.timeScale;
   return (
-    <>
+    <section className={styles.section}>
+      <h3 className={styles.heading}>DNS provider</h3>
       <button
         type="button"
         className={cx(styles.button, styles.dangerButton)}
@@ -296,13 +347,16 @@ function DnsOutageControl({ node }: { node: WebsiteView }) {
           ? `Back in ${Math.ceil(node.dnsOutageRemaining)} s (${Math.ceil(node.dnsOutageRemaining / scale)} s here). Users whose cache expires can't resolve ${node.label}.`
           : `Lasts ${SIM_CONFIG.dns.outageSeconds} s (${SIM_CONFIG.dns.outageSeconds / scale} s here) and ends on its own.`}
       </p>
-    </>
+    </section>
   );
 }
 
 type AppServerView = Extract<ReadonlySimNode, { type: 'appServer' }>;
 
-/** The website whose application it runs (D021) and what that application needs (D051). */
+/**
+ * The website whose application it runs (D021), and each need of that application (D051) with
+ * whether this server's wires meet it. Optional needs (a Redis cache) say so.
+ */
 function AppSection({ state, node }: { state: ReadonlySimState; node: AppServerView }) {
   const website = node.websiteId === null ? undefined : state.nodes.get(node.websiteId);
   return (
@@ -311,7 +365,33 @@ function AppSection({ state, node }: { state: ReadonlySimState; node: AppServerV
       {website?.type === 'website' ? (
         <>
           <p className={styles.status}>{website.label}</p>
-          <p className={styles.muted}>{appNeedsSentence(website.app)}</p>
+          <h3 className={styles.heading}>Requirements</h3>
+          <ul className={styles.requirements}>
+            {appRequirements(state, node.id).map((requirement) => (
+              <li key={requirement.name}>
+                <span
+                  className={cx(
+                    styles.requirementMark,
+                    requirement.met ? styles.ok : requirement.required ? styles.danger : styles.muted,
+                  )}
+                  aria-label={requirement.met ? 'Met' : 'Not met'}
+                >
+                  {requirement.met ? '✓' : requirement.required ? '✕' : '–'}
+                </span>
+                <span className={styles.requirementText}>
+                  <span>
+                    {requirement.name}
+                    <span className={styles.muted}>
+                      {requirement.required ? ' · required' : ' · optional'}
+                    </span>
+                  </span>
+                  <span className={requirement.met || !requirement.required ? styles.muted : styles.danger}>
+                    {requirement.detail}
+                  </span>
+                </span>
+              </li>
+            ))}
+          </ul>
           <MissingDatabaseWarning state={state} appId={node.id} />
         </>
       ) : (
@@ -335,32 +415,6 @@ function MissingDatabaseWarning({ state, appId }: { state: ReadonlySimState; app
       </p>
       <code className={styles.errorLine}>{missingDatabaseError(missing.engine, missing.name)}</code>
     </>
-  );
-}
-
-/** Where the website's database lives and how big it is (D052, D057). */
-function WebsiteDatabaseSection({ state, node }: { state: ReadonlySimState; node: WebsiteView }) {
-  const locations = websiteDatabaseLocations(state, node.id);
-  return (
-    <section className={styles.section}>
-      <h3 className={styles.heading}>Database</h3>
-      <p className={styles.status}>
-        <code>{node.database.name}</code>
-      </p>
-      {!node.database.created ? (
-        <p className={styles.muted}>
-          Not created yet: it will be created on the first cluster its app servers reach.
-        </p>
-      ) : locations.length === 0 ? (
-        <p className={styles.warningText}>Its app servers reach no cluster that holds it.</p>
-      ) : (
-        locations.map((location) => (
-          <p key={location.cluster} className={styles.muted}>
-            On cluster {location.cluster} · {formatBytes(location.bytes)}
-          </p>
-        ))
-      )}
-    </section>
   );
 }
 
@@ -436,6 +490,168 @@ function ClusterControl({ node }: { node: SqlView }) {
           `Drag the ◆ on the right of a node onto another ${node.type === 'mysql' ? 'MySQL' : 'Postgres'} to make it a replica. Delete a dashed line to detach a replica. Type to rename the cluster.`}
       </p>
     </section>
+  );
+}
+
+const HEALTH_CLASS: Readonly<Record<IndexHealth, string | undefined>> = {
+  green: styles.ok,
+  yellow: styles.warning,
+  red: styles.danger,
+};
+
+/**
+ * The node's Elasticsearch cluster (D084, D085): its health, its elected master, and this node's
+ * place in the voting configuration.
+ */
+function SearchClusterSection({ state, nodeId }: { state: ReadonlySimState; nodeId: NodeId }) {
+  const cluster = searchClusterView(state, nodeId);
+  if (!cluster) return null;
+  const voters = cluster.votingConfig.length;
+  const quorum = Math.floor(voters / 2) + 1;
+  const role =
+    cluster.master === nodeId
+      ? 'Elected master: it holds the cluster state and decides where every copy goes.'
+      : !cluster.members.includes(nodeId)
+        ? cluster.master === null
+          ? 'Waiting to join: the cluster has no master to accept it.'
+          : 'Not in the cluster right now.'
+        : cluster.votingConfig.includes(nodeId)
+          ? 'Votes for the master.'
+          : 'Not voting: the number of voters is kept odd.';
+  return (
+    <section className={styles.section}>
+      <h3 className={styles.heading}>Cluster</h3>
+      <p className={styles.status}>
+        <code>{cluster.name}</code> · <span className={HEALTH_CLASS[cluster.health]}>{cluster.health}</span>
+      </p>
+      <p className={cluster.master === null ? styles.danger : styles.muted}>
+        {cluster.master === null
+          ? `No master: fewer than ${quorum} of its ${voters} voters are up. Indexing is rejected; searches still answer.`
+          : `Master: ${cluster.masterLabel ?? cluster.master}. ${voters} ${voters === 1 ? 'node votes' : 'nodes vote'}; a master needs ${quorum}.`}
+      </p>
+      <p className={styles.muted}>{role}</p>
+      <p className={styles.muted}>
+        Drag the ◆ on the right of a node onto another Elasticsearch node to make it join. Delete a dashed
+        line to make a node leave.
+      </p>
+    </section>
+  );
+}
+
+/** The shard copies this node holds (D086): primary (P) or replica (R), and recovery progress. */
+function ShardList({ state, nodeId }: { state: ReadonlySimState; nodeId: NodeId }) {
+  const copies = shardCopiesOn(state, nodeId);
+  const joined = searchNodeRole(state, nodeId)?.joined ?? false;
+  return (
+    <section className={styles.section}>
+      <h3 className={styles.heading}>Shards on this node</h3>
+      {copies.length === 0 ? (
+        <p className={styles.muted}>
+          {joined
+            ? 'None yet: indices are created when an app first uses them.'
+            : 'None: it is not in the cluster. Back within a minute, it gets its copies back.'}
+        </p>
+      ) : (
+        <ul className={styles.databases}>
+          {copies.map((copy) => (
+            <li key={copy.index}>
+              <span className={styles.databaseName}>
+                <code>
+                  {copy.index} {copy.primary ? 'P' : 'R'}
+                </code>
+                <span className={copy.state === 'initializing' ? styles.warningText : styles.muted}>
+                  {copy.primary ? 'primary' : 'replica'}
+                  {copy.state === 'initializing' && ` · initializing ${Math.floor(copy.progress * 100)}%`}
+                </span>
+              </span>
+              <span className={styles.databaseSize}>{formatBytes(copy.bytes)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+/**
+ * The cluster's indices (D086, D087): health, size and number of replicas, which the player can
+ * change. Copies with nowhere to go are unassigned; replicas lost with a node wait for it first.
+ */
+function IndexList({ state, nodeId }: { state: ReadonlySimState; nodeId: NodeId }) {
+  const simulation = useSimulation();
+  const cluster = searchClusterView(state, nodeId);
+  if (!cluster || cluster.indices.length === 0) return null;
+  return (
+    <section className={styles.section}>
+      <h3 className={styles.heading}>Indices</h3>
+      <ul className={styles.databases}>
+        {cluster.indices.map((index) => (
+          <li key={index.name}>
+            <span className={styles.databaseName}>
+              <code>{index.name}</code>
+              <span className={styles.muted}>
+                <span className={HEALTH_CLASS[index.health]}>{index.health}</span> ·{' '}
+                {formatBytes(index.bytes)}
+                {index.unassigned > 0 &&
+                  ` · ${index.unassigned} unassigned${index.delayed ? ' (waiting for its node, 1 min)' : ''}`}
+              </span>
+            </span>
+            <ReplicasStepper
+              index={index.name}
+              replicas={index.replicas}
+              disabled={cluster.master === null}
+              onChange={(replicas) =>
+                simulation.dispatch({ type: 'setIndexReplicas', nodeId, index: index.name, replicas })
+              }
+            />
+          </li>
+        ))}
+      </ul>
+      <p className={styles.muted}>
+        Green: every copy in place. Yellow: a replica is missing. Red: no primary, its requests fail.
+      </p>
+    </section>
+  );
+}
+
+/** An index's `number_of_replicas`: − and + around the number, 0 to the maximum (D086). */
+function ReplicasStepper({
+  index,
+  replicas,
+  disabled,
+  onChange,
+}: {
+  index: string;
+  replicas: number;
+  disabled: boolean;
+  onChange: (replicas: number) => void;
+}) {
+  const max = SIM_CONFIG.search.maxReplicas;
+  const title = disabled ? 'The cluster has no master: settings cannot change' : 'index.number_of_replicas';
+  return (
+    <span className={styles.stepper} role="group" aria-label={`Replicas of ${index}`} title={title}>
+      <button
+        type="button"
+        className={styles.stepButton}
+        aria-label={`One fewer replica of ${index}`}
+        disabled={disabled || replicas <= 0}
+        onClick={() => onChange(replicas - 1)}
+      >
+        −
+      </button>
+      <span className={styles.stepValue} aria-live="polite">
+        {replicas} {replicas === 1 ? 'replica' : 'replicas'}
+      </span>
+      <button
+        type="button"
+        className={styles.stepButton}
+        aria-label={`One more replica of ${index}`}
+        disabled={disabled || replicas >= max}
+        onClick={() => onChange(replicas + 1)}
+      >
+        +
+      </button>
+    </span>
   );
 }
 

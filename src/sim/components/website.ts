@@ -1,6 +1,7 @@
 import { SIM_CONFIG } from '../config';
 import { newWebsiteDatabase, randomAppTraits, randomStartBytes } from '../databases';
 import { generateDomainName } from '../names';
+import { randomSearchIndices } from '../search';
 import { Rng } from '../rng';
 import { initialResolvers } from '../systems/dns';
 import type { AppNeeds, RedisUse } from '../types';
@@ -8,12 +9,13 @@ import { fail, type ComponentDefinition } from './definition';
 
 /** Draw what a new website's application needs (D051): random for now, scripted by later scenarios. */
 export function randomAppNeeds(rng: Rng): AppNeeds {
-  const { mysqlChance, redisCacheChance, redisStoreChance } = SIM_CONFIG.app;
+  const { mysqlChance, redisCacheChance, redisStoreChance, searchChance } = SIM_CONFIG.app;
   const sql = rng.chance(mysqlChance) ? 'mysql' : 'postgres';
   const roll = rng.next();
   const redis: RedisUse =
     roll < redisCacheChance ? 'cache' : roll < redisCacheChance + redisStoreChance ? 'store' : 'none';
-  return { sql, redis };
+  const search = rng.chance(searchChance);
+  return { sql, redis, search };
 }
 
 /**
@@ -36,17 +38,22 @@ export const website: ComponentDefinition<'website'> = {
     for (const node of state.nodes.values()) if (node.type === 'website') taken.add(node.label);
     return generateDomainName(new Rng(state.rng), taken);
   },
-  init: (base, state, params) => ({
-    ...base,
-    app: params.app ? { ...params.app } : randomAppNeeds(new Rng(state.rng)),
-    traits: params.traits ? { ...params.traits } : randomAppTraits(new Rng(state.rng)),
-    // Its database is created on the first cluster its app servers reach (D052).
-    database: newWebsiteDatabase(base.label, randomStartBytes(new Rng(state.rng))),
-    users: SIM_CONFIG.website.defaultUsers,
-    spawnAccumulator: 0,
-    ttlSeconds: SIM_CONFIG.dns.defaultTtlSeconds,
-    resolvers: initialResolvers(SIM_CONFIG.dns.defaultTtlSeconds),
-    dnsOutageRemaining: 0,
-  }),
+  init: (base, state, params) => {
+    const app = params.app ? { ...params.app } : randomAppNeeds(new Rng(state.rng));
+    return {
+      ...base,
+      app,
+      traits: params.traits ? { ...params.traits } : randomAppTraits(new Rng(state.rng)),
+      // Its database is created on the first cluster its app servers reach (D052).
+      database: newWebsiteDatabase(base.label, randomStartBytes(new Rng(state.rng))),
+      users: SIM_CONFIG.website.defaultUsers,
+      spawnAccumulator: 0,
+      ttlSeconds: SIM_CONFIG.dns.defaultTtlSeconds,
+      resolvers: initialResolvers(SIM_CONFIG.dns.defaultTtlSeconds),
+      dnsOutageRemaining: 0,
+      // Its Elasticsearch indices (D086), if its app has search.
+      searchIndices: app.search ? randomSearchIndices(new Rng(state.rng), base.label) : [],
+    };
+  },
   route: () => fail('noRoute'),
 };

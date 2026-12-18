@@ -3,6 +3,7 @@ import { useRef } from 'react';
 import { useFrame, useSimulation } from '../simulation/hooks';
 import styles from './DiagramView.module.css';
 import { FlowTracker } from './flowLines';
+import { getWireStyle } from '../displaySettings';
 import { drawTraffic } from './trafficRenderer';
 
 /** Transparent canvas over the diagram that redraws packets every frame (D010). */
@@ -23,7 +24,14 @@ export function PacketLayer() {
       canvas.width = width;
       canvas.height = height;
     }
-    drawTraffic(ctx, simulation.getState(), getViewport(), pixelRatio, flowTrackerRef.current);
+    drawTraffic(
+      ctx,
+      simulation.getState(),
+      getViewport(),
+      pixelRatio,
+      flowTrackerRef.current,
+      getWireStyle() === 'curved',
+    );
   });
 
   return <canvas ref={canvasRef} className={styles.packetLayer} aria-hidden="true" />;

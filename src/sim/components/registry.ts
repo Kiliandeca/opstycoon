@@ -1,5 +1,6 @@
 import type { ComponentType, NodeOfType, Packet, Protocol, SimNode, SimState } from '../types';
 import { appServer } from './appServer';
+import { elasticsearch } from './elasticsearch';
 import type {
   ComponentDefinition,
   NodeBaseFields,
@@ -15,7 +16,7 @@ import { website } from './website';
 
 type Registry = { readonly [T in ComponentType]: ComponentDefinition<T> };
 
-const registry: Registry = { website, loadBalancer, appServer, redis, postgres, mysql };
+const registry: Registry = { website, loadBalancer, appServer, redis, postgres, mysql, elasticsearch };
 
 /** Component types in palette order. */
 export const COMPONENT_TYPES: readonly ComponentType[] = [
@@ -25,6 +26,7 @@ export const COMPONENT_TYPES: readonly ComponentType[] = [
   'redis',
   'postgres',
   'mysql',
+  'elasticsearch',
 ];
 
 /**

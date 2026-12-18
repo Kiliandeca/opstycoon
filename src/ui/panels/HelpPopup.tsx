@@ -55,7 +55,8 @@ export function HelpPopup() {
         <li>Drag components from the bar at the bottom onto the diagram.</li>
         <li>Wire them by dragging from a right handle to a left handle. Invalid wires are refused.</li>
         <li>
-          Click a node to inspect it. Double-click to kill or repair it, or use Repair on a broken node.
+          Click a node to inspect it. Double-click to kill or repair it, or use Repair on a broken node: a
+          repair takes 5 seconds.
         </li>
         <li>Press Delete or Backspace to remove the selection.</li>
         <li>Click your website to change its number of users, and so its traffic.</li>

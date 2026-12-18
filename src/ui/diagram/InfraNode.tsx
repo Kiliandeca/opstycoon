@@ -2,11 +2,12 @@ import {
   Handle,
   Position,
   useConnection,
+  useUpdateNodeInternals,
   type ConnectionState,
   type InternalNode,
   type NodeProps,
 } from '@xyflow/react';
-import { memo, type CSSProperties, type MouseEvent, type PointerEvent } from 'react';
+import { memo, useEffect, type CSSProperties, type PointerEvent } from 'react';
 import {
   canLink,
   canWire,
@@ -20,7 +21,8 @@ import {
 import { cx } from '../classNames';
 import { COMPONENT_STYLE, PROTOCOL_STYLE, type PortShape } from '../presenters/componentStyle';
 import { presentNode } from '../presenters/nodePresenter';
-import { useSimulation } from '../simulation/hooks';
+import { useJustRepaired, useSimulation } from '../simulation/hooks';
+import type { RepairTarget } from '../simulation/repairs';
 import type { InfraFlowNode } from './flowMapping';
 import {
   INPUT_OFFSET,
@@ -35,6 +37,7 @@ import {
   outputOffset,
 } from './geometry';
 import { setLinkDrag, useLinkDragSource } from './linkDrag';
+import { RepairButton } from './RepairButton';
 import styles from './InfraNode.module.css';
 
 /**
@@ -46,6 +49,18 @@ function InfraNodeView({ data, selected }: NodeProps<InfraFlowNode>) {
   const state = simulation.getState();
   const acceptsLink = useAcceptsLink(data.nodeId);
   const node = state.nodes.get(data.nodeId);
+  // React Flow measures ports once: re-measure when they change, e.g. a loaded save gives a node
+  // with the same id other outputs, so wires to the new ones can attach.
+  const updateNodeInternals = useUpdateNodeInternals();
+  const portsKey = node
+    ? `${getDefinition(node.type).input ?? ''}|${nodeOutputs(state, node).join(',')}`
+    : '';
+  useEffect(() => updateNodeInternals(data.nodeId), [portsKey, data.nodeId, updateNodeInternals]);
+  // Its own repair or its VM's: either brings it back, so either flashes it green (D095).
+  const justRepaired = useJustRepaired([
+    { kind: 'node', id: data.nodeId },
+    ...(node?.vmId ? [{ kind: 'vm', id: node.vmId } as const] : []),
+  ]);
   if (!node) return null;
 
   const view = presentNode(state, node);
@@ -58,12 +73,13 @@ function InfraNodeView({ data, selected }: NodeProps<InfraFlowNode>) {
   const repairable = !node.up && node.type !== 'website';
   const host = view.host;
 
-  const repair = (event: MouseEvent) => {
-    // Repairing must not also select the node or reach the double-click toggle.
-    event.stopPropagation();
-    if (!node.up) simulation.dispatch({ type: 'setNodeUp', nodeId: node.id, up: true });
-    else if (host && !host.up) simulation.dispatch({ type: 'setVmUp', vmId: host.id, up: true });
-  };
+  const repairTarget: RepairTarget | null = !node.up
+    ? repairable
+      ? { kind: 'node', id: node.id }
+      : null
+    : view.hostDown && host
+      ? { kind: 'vm', id: host.id }
+      : null;
 
   return (
     <div
@@ -72,6 +88,7 @@ function InfraNodeView({ data, selected }: NodeProps<InfraFlowNode>) {
         styles[view.tone],
         selected && styles.selected,
         acceptsLink && styles.linkTarget,
+        justRepaired && styles.repaired,
       )}
       style={style}
     >
@@ -86,19 +103,16 @@ function InfraNodeView({ data, selected }: NodeProps<InfraFlowNode>) {
             {view.subtitle}
           </span>
         )}
+        {view.clusterHealth !== null && (
+          <span
+            className={cx(styles.health, styles[view.clusterHealth])}
+            role="img"
+            aria-label={`Cluster health: ${view.clusterHealth}`}
+            title={`Cluster health: ${view.clusterHealth}`}
+          />
+        )}
       </div>
       <div className={styles.footer}>
-        {(repairable || view.hostDown) && (
-          <button
-            type="button"
-            className={cx(styles.repair, 'nodrag', 'nopan')}
-            onClick={repair}
-            onDoubleClick={(event) => event.stopPropagation()}
-            title={view.hostDown && host ? `Repair VM ${host.name}: everything on it comes back` : undefined}
-          >
-            {view.hostDown ? 'Repair VM' : 'Repair'}
-          </button>
-        )}
         {view.badges
           .filter((badge) => !(repairable && badge === 'down'))
           .map((badge) => (
@@ -117,7 +131,18 @@ function InfraNodeView({ data, selected }: NodeProps<InfraFlowNode>) {
           offset={outputOffset(outputs, protocol)}
         />
       ))}
-      {isSql(node) && (
+      {repairTarget && (
+        <RepairButton
+          target={repairTarget}
+          label={repairTarget.kind === 'vm' ? 'Repair VM' : 'Repair'}
+          title={
+            repairTarget.kind === 'vm' && host
+              ? `Repair VM ${host.name}: everything on it comes back`
+              : undefined
+          }
+        />
+      )}
+      {(isSql(node) || node.type === 'elasticsearch') && (
         <>
           <LinkAnchors />
           <LinkStarter nodeId={node.id} engine={node.type} />
@@ -134,7 +159,7 @@ export const InfraNode = memo(InfraNodeView);
  * same engine (anywhere on the node): that node joins this cluster as a replica. Not a React Flow
  * handle: the drag is handled by the diagram (LinkDragLayer), since the drop target is the whole node.
  */
-function LinkStarter({ nodeId, engine }: { nodeId: NodeId; engine: SqlEngine }) {
+function LinkStarter({ nodeId, engine }: { nodeId: NodeId; engine: SqlEngine | 'elasticsearch' }) {
   const dragging = useLinkDragSource() === nodeId;
   const start = (event: PointerEvent<HTMLSpanElement>) => {
     if (event.button !== 0) return;
@@ -152,7 +177,11 @@ function LinkStarter({ nodeId, engine }: { nodeId: NodeId; engine: SqlEngine }) 
           '--port-color': PROTOCOL_STYLE[engine].color,
         } as CSSProperties
       }
-      title={`Replication: drag onto another ${getDefinition(engine).displayName} to make it a replica of this cluster`}
+      title={
+        engine === 'elasticsearch'
+          ? 'Cluster: drag onto another Elasticsearch node to make it join this cluster'
+          : `Replication: drag onto another ${getDefinition(engine).displayName} to make it a replica of this cluster`
+      }
       onPointerDown={start}
     />
   );

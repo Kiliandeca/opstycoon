@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { SIM_CONFIG } from '../config';
 import { availability } from '../selectors';
 import { Simulation } from '../simulation';
-import { run, runAndCollect, starterSim, TEST_SEED, twoLbScenario } from '../testing';
+import { parseSave } from '../save';
+import { emptyScenario } from '../scenarios/starter';
+import type { Outcome } from '../types';
+import { run, runAndCollect, starterSim, TEST_SEED, twoLbScenario, handledBy } from '../testing';
 
 describe('traffic', () => {
   it('serves all traffic on a healthy starter topology', () => {
@@ -16,16 +19,16 @@ describe('traffic', () => {
   it('serves most reads from Redis and the rest from the primary, never a replica (D046)', () => {
     const outcomes = runAndCollect(starterSim(), 30);
     const reads = outcomes.filter((o) => o.kind === 'read');
-    const fromCache = reads.filter((o) => o.nodeId === 'redis').length / reads.length;
+    const fromCache = reads.filter((o) => handledBy(o) === 'redis').length / reads.length;
     expect(fromCache).toBeGreaterThan(SIM_CONFIG.redis.hitRatio - 0.05);
     expect(fromCache).toBeLessThan(SIM_CONFIG.redis.hitRatio + 0.05);
-    expect(reads.filter((o) => o.nodeId !== 'redis').every((o) => o.nodeId === 'pg-1')).toBe(true);
+    expect(reads.filter((o) => handledBy(o) !== 'redis').every((o) => handledBy(o) === 'pg-1')).toBe(true);
   });
 
   it('sends every write to the primary', () => {
     const writes = runAndCollect(starterSim(), 10).filter((o) => o.kind === 'write');
     expect(writes.length).toBeGreaterThan(0);
-    expect(writes.every((o) => o.nodeId === 'pg-1')).toBe(true);
+    expect(writes.every((o) => handledBy(o) === 'pg-1')).toBe(true);
   });
 
   it('fails database reads with writes while the primary is down: the replica serves none (D046)', () => {
@@ -33,10 +36,10 @@ describe('traffic', () => {
     sim.dispatch({ type: 'setNodeUp', nodeId: 'pg-1', up: false });
     run(sim, 2);
     const outcomes = runAndCollect(sim, 10);
-    const dbReads = outcomes.filter((o) => o.kind === 'read' && o.nodeId !== 'redis');
+    const dbReads = outcomes.filter((o) => o.kind === 'read' && handledBy(o) !== 'redis');
     expect(dbReads.length).toBeGreaterThan(0);
     expect(dbReads.every((o) => o.result === 'failed')).toBe(true);
-    expect(outcomes.some((o) => o.nodeId === 'pg-2')).toBe(false);
+    expect(outcomes.some((o) => handledBy(o) === 'pg-2')).toBe(false);
   });
 
   it('fails requests at the load balancer when no backend is healthy', () => {
@@ -101,9 +104,111 @@ describe('traffic', () => {
     expect(rate('website', 'lb')).toBeLessThan(23);
     const toApps = rate('lb', 'app-1') + rate('lb', 'app-2') + rate('lb', 'app-3');
     expect(toApps).toBeCloseTo(rate('website', 'lb'), 0);
-    // Apps send nothing to the replica (D046), and a cache miss going back isn't a wire hop.
+    // Apps send nothing to the replica (D046); a cache miss going back counts as a response (I-130).
     expect(rate('app-1', 'pg-2')).toBe(0);
     expect(rate('app-1', 'redis')).toBeGreaterThan(0);
     expect([...rates.keys()].every((id) => sim.getState().edges.has(id))).toBe(true);
   });
+});
+
+describe('responses travel back (I-130, experiment)', () => {
+  /** Run until the next packet `id` is in flight, then follow it hop by hop until it ends. */
+  function followNextPacket(sim: Simulation): { hops: string[]; outcome: Outcome | undefined } {
+    const id = sim.getState().ids.nextPacket;
+    const hops: string[] = [];
+    for (let i = 0; i < 20 * 60; i++) {
+      sim.step();
+      const packet = sim.getState().packets.find((p) => p.id === id);
+      const outcome = sim.getState().outcomes.find((o) => o.packetId === id);
+      if (outcome) return { hops, outcome };
+      if (!packet) continue;
+      const hop = `${packet.from}->${packet.to}${packet.response ? ' (response)' : ''}`;
+      if (hops.at(-1) !== hop) hops.push(hop);
+    }
+    return { hops, outcome: undefined };
+  }
+
+  it('serves a request only when its response is back at the website, along the same path', () => {
+    const sim = starterSim();
+    const { hops, outcome } = followNextPacket(sim);
+    expect(outcome).toMatchObject({ result: 'served', nodeId: 'website' });
+    const app = hops[1]?.split('->')[1] ?? '';
+    const answeredBy = outcome?.answeredBy ?? '';
+    expect(['redis', 'pg-1']).toContain(answeredBy);
+    // The way back is the way in, reversed, starting from the node that answered.
+    const forward = hops.filter((hop) => !hop.endsWith('(response)'));
+    const back = hops.filter((hop) => hop.endsWith('(response)'));
+    expect(back.at(-1)).toBe('lb->website (response)');
+    expect(back.at(-2)).toBe(`${app}->lb (response)`);
+    expect(back[0]).toBe(`${answeredBy}->${app} (response)`);
+    expect(forward[0]).toBe(`website->lb`);
+  });
+
+  it('takes a round trip: a request is served about twice its one-way time after it is sent', () => {
+    const sim = starterSim();
+    const sentAt = sim.getState().time;
+    const { outcome } = followNextPacket(sim);
+    // At least website → LB → app → database and back: 6 hops.
+    expect((outcome?.time ?? 0) - sentAt).toBeGreaterThanOrEqual(6 * SIM_CONFIG.hopSeconds - 0.1);
+  });
+
+  it('loses the response when the app server dies while waiting for the database', () => {
+    const sim = starterSim();
+    run(sim, 3);
+    // Responses already on their way back from Postgres to app-1.
+    const waiting = sim
+      .getState()
+      .packets.filter((p) => p.response && p.from === 'pg-1' && p.to === 'app-1')
+      .map((p) => p.id);
+    expect(waiting.length).toBeGreaterThan(0);
+    sim.dispatch({ type: 'setNodeUp', nodeId: 'app-1', up: false });
+    const outcomes = runAndCollect(sim, 1).filter((o) => waiting.includes(o.packetId));
+    expect(outcomes.length).toBe(waiting.length);
+    expect(
+      outcomes.every((o) => o.result === 'failed' && o.nodeId === 'app-1' && o.reason === 'nodeDown'),
+    ).toBe(true);
+  });
+
+  it('counts responses on each wire, going back from its target to its source', () => {
+    const sim = starterSim();
+    run(sim, 10);
+    const { edgeRates, edgeResponseRates } = sim.getState();
+    const requests = edgeRates.get('website->lb') ?? 0;
+    const responses = edgeResponseRates.get('website->lb') ?? 0;
+    // Same traffic both ways, a round trip apart, so one 1 s window can differ a little.
+    expect(responses).toBeGreaterThan(requests * 0.7);
+    expect(responses).toBeLessThan(requests * 1.3);
+    // Redis answers hits and sends misses back: every request to it gets a response.
+    expect(edgeResponseRates.get('app-1->redis') ?? 0).toBeGreaterThan(0);
+    expect([...edgeResponseRates.keys()].every((id) => sim.getState().edges.has(id))).toBe(true);
+  });
+
+  it('serves a packet from an older save, which has no way back yet, once its response is back where it was', () => {
+    const sim = starterSim();
+    run(sim, 1);
+    const save = JSON.parse(JSON.stringify(sim.save())) as {
+      world: { packets: Record<string, unknown>[] };
+    };
+    const packet = save.world.packets.find((p) => !p.response && p.to === 'lb');
+    if (!packet) throw new Error('no packet heading to the load balancer');
+    for (const old of save.world.packets) {
+      delete old.returnPath;
+      delete old.response;
+    }
+    const parsed = parseSave(JSON.stringify(save));
+    if (!parsed.ok) throw new Error(parsed.error);
+    const restored = new Simulation({ seed: TEST_SEED, scenario: emptyScenario });
+    expect(restored.dispatch({ type: 'loadSave', save: parsed.save }).ok).toBe(true);
+    const { outcome } = followNextPacketById(restored, Number(packet.id));
+    expect(outcome).toMatchObject({ result: 'served', nodeId: 'lb' });
+  });
+
+  function followNextPacketById(sim: Simulation, id: number): { outcome: Outcome | undefined } {
+    for (let i = 0; i < 20 * 60; i++) {
+      sim.step();
+      const outcome = sim.getState().outcomes.find((o) => o.packetId === id);
+      if (outcome) return { outcome };
+    }
+    return { outcome: undefined };
+  }
 });

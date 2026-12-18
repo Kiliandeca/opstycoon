@@ -594,3 +594,162 @@ Append-only. Each entry: date, decision, why, and alternatives considered. To re
 
 - **Decision:** groups (D063), with their members, name (D071) and whether each one is expanded or collapsed (D067), are kept in the save. After a refresh or a load, the diagram looks as the player left it.
 - **Why:** The owner's choice (2026-12-06), answering the last I-129 open question. It fits the silent autosave and resume (D028), and node positions are already saved the same way.
+
+## D076: DNS stays part of the website; the website card gets tabs, with a DNS tab (2026-12-18)
+
+- **Decision:** DNS is not a separate component. It stays in the website: the users' side holds the recursive resolvers and their caches (D041's resolver groups), and the website's wire to its first component is the DNS record (D041). In the website's card, the details are split by **tabs at the top of the card**: an **Overview** tab (metrics, application, database, users) and a **DNS** tab (the TTL slider, D044, D045, and the DNS provider outage button, D043). The card's title, status and actions stay visible above and below the tabs.
+- **Why:** The owner's choice (2026-12-18), discussing I-131. Real users never query the authoritative DNS provider: they ask their own resolver, which answers from its cache and only asks the provider on a miss. A DNS node on the diagram, between the users and the first component or beside them, would misdraw that path; the link already behaves like DNS (record + caches, ghost path while caches expire). The tabs keep DNS clearly separated in the card without a new node.
+- **Rejected:** a DNS provider node beside the websites with an NS link (I-131 option B), and DNS inline on the request path (option C).
+- **Settled during implementation (to review):** only the website card has tabs for now; the first tab is called "Overview" and opens by default; the tab resets to Overview when another node is selected; the DNS tab has two sections, "DNS TTL" and "DNS provider". Tabs follow the WAI-ARIA pattern (arrow keys, Home, End).
+- **Implementation details:** `src/ui/panels/CardTabs.tsx` (reusable), used by `NodeDetails` in `Inspector.tsx`.
+
+## D077: App needs move to the app server card, with whether each is met; the website card shows its profile (2026-12-18)
+
+- **Decision:** the website card no longer shows what its application needs (D051) or where its database lives (D052). The **app server card** lists its application's **requirements**, each marked as met or not by its wires, with "required" or "optional" (a Redis cache is optional, a Redis store is required), and what it's connected to or what happens without it. The website card's Overview tab keeps the app's **profile**: read-heavy, balanced or write-heavy (D058), with an explanation (its write share, where writes and reads go, data added per write).
+- **Why:** The owner's choice (2026-12-18). Needs are about the app running on a server and its wires, so the app server is where the player can act on them; the website is the users and their traffic.
+- **Settled during implementation (to review):** a requirement is met when the app server is wired to that kind of node, even if the node is down right now; marks are ✓ (met), ✕ (required, not met) and – (optional, not met); the website node on the diagram still shows its needs as a subtitle ("Postgres + Redis cache"); the database's size and cluster are now only in the SQL nodes' database list (D056), and a missing database still shows as a warning in the app server card (D052).
+- **Implementation details:** `appRequirements` and `appProfile` in `src/ui/presenters/nodePresenter.ts`.
+
+## D078: Wires can be straight or curved, a display setting (2026-12-18)
+
+- **Decision:** the player chooses how wires are drawn: **straight** lines, or **curved** like React Flow's preview while dragging a new wire (an S-shaped Bézier that leaves an output to the right and enters an input from the left). Everything on a wire follows the chosen shape: the wire, packets (at a steady speed), busy-hop lines and DNS ghost paths (D041). Replication links between SQL nodes (D031) stay straight.
+- **Why:** The owner tried curved wires (I-132) and asked to keep them as an option (2026-12-18) rather than replace straight lines.
+- **Settled during implementation (to review):** the setting is in a **Display ▾** menu in the top bar, between Clear and Export, as a Straight / Curved choice under "Wires"; it's a per-browser preference (like the help card being dismissed), not part of the world or its saves; **Curved is the default**.
+- **Implementation details:** `src/ui/displaySettings.ts` (preference, `ops-tycoon:curved-wires`), `src/ui/diagram/wireCurve.ts`, `src/ui/panels/DisplayMenu.tsx`.
+
+## D079: Replication packets: one per write, from the primary to each replica (2026-12-18)
+
+- **Decision:** each write a SQL primary serves sends one **replication packet** along the dashed replication line to every running replica of its cluster: a WAL record for Postgres, a binlog event for MySQL. Reads send none, so a read-heavy app's lines stay quiet and a write-heavy one's are busy. The packets are the replication line's purple and aren't counted as served or failed. A replica that is down gets nothing, and packets on their way to it are dropped. Clicking a replication line shows the stream rate in the engine's words: `WAL 6/s` or `binlog 6/s` (like D062). Async replication only: nothing comes back to the primary and nothing waits.
+- **Why:** The owner's choice (2026-12-18), option A of I-133. It matches reality: the change stream flows primary → replica record by record as commits happen (Postgres walsender, MySQL binlog dump thread), and only changes are logged (research/postgres.md, research/mysql.md). Lag and catch-up (B) and acknowledgements for sync or semi-sync replication (C) stay proposed.
+- **Settled during implementation (to review):** the packets live in the engine (deterministic, saved with the world, so lag can build on them later); they take one hop time (0.45 s), like a request; a promoted replica streams to the former primary once it rejoins as a replica; "replication" is added to the status bar's color legend.
+- **Implementation details:** `src/sim/systems/replication.ts` (`streamWrite`, `advanceReplication`), `state.replicationPackets`, `state.replicationRates` (by replica id), `replicationPoint` in `src/ui/diagram/geometry.ts`.
+
+## D080: Replication packets are capped so the dots stay apart (2026-12-18)
+
+- **Decision:** a replication line (D079) carries at most one packet per quarter of its length: a new packet leaves only once the previous one on that line has gone 25% of the way. A write streamed in between rides with the previous packet, which then stands for several writes (D008's sampling). The line's `WAL n/s` / `binlog n/s` rate still counts every write.
+- **Why:** The owner's request (2026-12-18): with one packet per write, a busy line became a solid purple bar instead of separate dots.
+- **Settled during implementation (to review):** the gap is 25% of the line (`SIM_CONFIG.replication.minPacketSpacing`), so at most 4 dots on a line, about 9 packets per second at the 0.45 s hop time; quiet lines (fewer writes than that) still show one packet per write.
+
+## D081: Engine colors for replication; Postgres is blue; stream labels say "Replication" (2026-12-18)
+
+- **Decision:** Postgres's color changes from violet to **PostgreSQL's logo blue, `#336791`** (its tag, border and ports). Replication lines (D031) and their packets (D079) take their engine's color: **blue for Postgres, orange for MySQL** (MySQL's existing accent). A replication line's popup reads **`Replication WAL n/s`** for Postgres and **`Replication Binlog n/s`** for MySQL.
+- **Why:** The owner's choice (2026-12-18): each engine recognizable by its own color, and labels that say what the stream is.
+- **Settled during implementation (to review):** the dashed rubber band while dragging a new replication link also takes the engine color; a selected replication line turns the focus color like a wire; the status bar's "replication" legend entry (D079) is removed, since the color now depends on the engine; the bottom bar's SQL tile stays violet. Known trade-off: MySQL's orange is close to the write packets' orange, and `#336791` is dark against the dark background.
+
+## D082: Redis is its logo red (2026-12-18)
+
+- **Decision:** Redis's color (its tag, border and ports) changes from a soft red to **Redis's logo red, `#FF4438`**, the red of the current (2024) Redis brand.
+- **Why:** The owner's choice (2026-12-18), like Postgres's logo blue (D081): each component in its real brand color.
+- **Settled during implementation (to review):** Redis's official brand page (brand.redis.io) couldn't be read, so the value comes from third-party brand palettes that agree on `#FF4438` for the current logo _(unverified against the official guidelines)_. The older logo's red, from Redis's April 2023 guidelines, is `#DC382C`. Known trade-off: it's close to the failure red (`#ef4444`) used for failed requests and pulses.
+
+## D083: Elasticsearch is a search need of some apps, beside their SQL database (2026-12-18)
+
+- **Decision:** search is a new app need, like Redis (D051): some websites' apps need Elasticsearch, drawn at random. A share of their reads become **searches** sent to Elasticsearch. Their writes still go to SQL, then the app **indexes** them into Elasticsearch too (a dual write). Elasticsearch is a search engine beside the database, not the source of truth.
+- **Why:** The owner approved topic 1 of I-135 (2026-12-18). It's how Elasticsearch is used in real life (research/elasticsearch.md, "How applications use it"), and it gives apps a third kind of dependency next to SQL and Redis.
+- **Not decided yet:** the odds of a new app needing search, the share of reads that are searches, whether a down Elasticsearch fails only searches or also the writes the app indexes, and topics 2 to 6 of I-135 (nodes and clusters, master election, shards and indices, node loss, packets). Not built yet.
+
+## D084: Elasticsearch clusters: diamond link, default roles, master badge (2026-12-18)
+
+- **Decision:** an Elasticsearch node joins a cluster by dragging the diamond onto another Elasticsearch node, the same gesture as SQL clusters (D031). Every node has Elasticsearch's **default roles**: master-eligible and data (it holds shards). The **elected master** shows a "master" badge. The cluster is drawn as **dashed lines from the master to every other node**, showing who leads; shard replication packets can ride them later. Dedicated master-only or data-only nodes come later.
+- **Why:** The owner approved topic 2 of I-135 (2026-12-18). Default roles are what a node gets without `node.roles` and how small clusters run (research/elasticsearch.md); reusing the diamond keeps one gesture for every cluster. Real nodes are all connected to each other; lines from the master keep the diagram readable.
+- **Not decided yet:** topics 3 to 6 of I-135. Not built yet.
+
+## D085: Elasticsearch master election follows the real rules (2026-12-18)
+
+- **Decision:** the elected master (D084) is chosen automatically, as in Elasticsearch 7+:
+  - **Voting configuration:** the master-eligible nodes that vote, always an odd number; with an even number of nodes one is left out and shown as "not voting". When a node leaves, the configuration shrinks, but never below 3 (`cluster.auto_shrink_voting_configuration`).
+  - **Election:** when the master is gone, the remaining nodes elect a new one only if they hold more than half of the voting configuration. The election takes well under a second.
+  - **Detection depends on how the node died:** killing a node's process closes its connections, so the others notice at once; killing its VM leaves them waiting on timeouts: dead after 3 failed checks of 10 s, about 30 s, in real simulation time.
+  - **No master** (not enough votes): indexing is rejected (`cluster.no_master_block = write`), searches still answer from the last known state. No split brain.
+  - The 2-node trap follows from the rules: with 2 nodes only one votes, and losing it leaves no master; 3 nodes survive one loss, not two.
+- **Why:** The owner approved topic 3 of I-135 (2026-12-18). These are the real rules and defaults (research/elasticsearch.md, "Cluster formation and master election" and "Fault detection"); the automatic election is the contrast with the SQL clusters' manual failover (D031).
+- **Not decided yet:** which node is left out of an even voting configuration, and which node wins an election (the real choice is effectively random among the voters); topics 4 to 6 of I-135. Not built yet.
+
+## D086: Elasticsearch indices and shards (2026-12-18)
+
+- **Decision:**
+  - A website that needs search (D083) has **2 or 3 indices**, names drawn at random from common ones (`products`, `orders`, `users`, `articles`, `reviews`, `comments`, `listings`) and prefixed with the website's name (`pixelcart-products`). Each search or indexed write targets one of them at random. An index is created on first use, like the SQL databases (D052).
+  - Each index has **1 primary shard and 1 replica** (the real defaults). Replicas can be changed per index in the cluster card; primary shards stay at 1 for now (fixed at creation in reality; changing it means a reindex, later).
+  - **Placement by the master, as real:** a replica never sits on the node holding its primary; copies are balanced across nodes, and a new node gets some copies moved onto it (rebalancing).
+  - **Shown in the details, not on the diagram** (owner's input): a node's card lists the shard copies it holds (`pixelcart-products P` / `R`); replicas that can't be placed are listed as **unassigned** in the cluster card.
+  - **Health per index** (green, yellow, red); the cluster's is the worst, shown on the master node and in the card.
+  - Each indexed write grows the index, in data time like the SQL databases (D057).
+- **Why:** The owner approved topic 4 of I-135 (2026-12-18), adding that a website has several indices and that shards stay out of the standard view. Defaults and placement rules are Elasticsearch's (research/elasticsearch.md, "Shards, allocation and health").
+- **Not decided yet:** how health is drawn on the master node, the per-write size growth, topics 5 and 6 of I-135. Not built yet.
+
+## D087: Elasticsearch node loss and recovery follow the real steps (2026-12-18)
+
+- **Decision:**
+  - When the master removes a dead node (D085 timing), every primary it held is replaced at once by promoting an in-sync replica elsewhere; those indices turn **yellow**.
+  - Missing replicas wait **1 minute** (`index.unassigned.node_left.delayed_timeout`). A node back within the minute keeps its copies, which only catch up on missed writes.
+  - After the minute, the master rebuilds each missing replica on another node by copying the **whole shard**, taking longer for bigger indices (D086); shown as **initializing**, then green. With no node able to take it, it stays **unassigned** (yellow).
+  - An index whose primary is lost with no in-sync replica left is **red**: its searches and indexed writes fail. A returning node's copy becomes primary again; a deleted node's data is gone and the index starts again empty.
+  - A dead master: election first (D085), then the same steps under the new master.
+- **Why:** The owner approved topic 5 of I-135 (2026-12-18). These are Elasticsearch's real steps and defaults (research/elasticsearch.md, "Shards, allocation and health" and "Data replication").
+- **Not decided yet:** the copy speed for a rebuild, a reindex from the database to refill an emptied index (later), topic 6 of I-135. Not built yet.
+
+## D088: Elasticsearch packets (2026-12-18)
+
+- **Decision:**
+  - Apps are wired to Elasticsearch nodes like to SQL and spread requests round robin over them; the receiving node is the coordinating node.
+  - Hops inside the cluster are drawn as straight node-to-node packets, like the SQL replication packets (D079), with no wire needed between each pair; a hop is skipped when the receiving node already holds the right copy.
+  - **Indexing:** app → receiving node → the index's primary → all its in-sync replicas in parallel; the app's request is answered only once every replica has it (synchronous, unlike D079).
+  - **Search:** app → receiving node → one copy of the index (1 shard, no merge), preferring the receiving node's own copy, otherwise the least busy one (a stand-in for adaptive replica selection).
+  - Rebuilding a replica (D087) shows as a stream of packets from the primary to the new copy.
+  - Packets are capped like the replication packets (D080).
+- **Why:** The owner approved topic 6 of I-135 (2026-12-18). It's Elasticsearch's real request path (research/elasticsearch.md, "Data replication"), kept readable.
+- **Not decided yet:** Elasticsearch's color (its logo has several), packet colors for searches. Not built yet.
+
+## D089: Elasticsearch, details settled during implementation (2026-12-18, to review)
+
+- **Built:** D083 to D088 (`src/sim/search.ts`, `src/sim/systems/searchCluster.ts`, `src/sim/components/elasticsearch.ts`, the node's card).
+- **Settled during implementation (to review):**
+  - **Color:** Elastic's yellow `#FEC514` (from the Elasticsearch logo), tag `ES`; cluster lines and messages in that yellow, acknowledgements drawn smaller. Its port has its own color, though the real API is JSON over HTTP (port 9200), so it reads apart from the load balancers' HTTP.
+  - **Odds:** 50% of new apps need search; 30% of a search app's reads are searches. Picked for gameplay.
+  - **A write fails without Elasticsearch:** with no Elasticsearch wired, or when indexing fails, the user's write fails even though SQL stored it (the app awaits its dual write). The real outcome depends on the app; a later option could queue it.
+  - **Index start size:** the website's database start size, split between its indices; then each indexed write adds what a SQL write adds (D057).
+  - **Recovery speed:** 40 MB/s (`indices.recovery.max_bytes_per_sec`), in real time, not data time: a young index copies in a second, a grown one takes longer.
+  - **Election:** the new master is drawn at random among the running voters; it happens in the tick after the loss is noticed (well under a second). A master steps down as soon as fewer than half of its voters run.
+  - **Voting configuration:** the rule follows Elasticsearch's reconfigurator (master first, then current voters, then new members, then departed voters only to keep 3) _(from memory of the source code, unverified)_; with an even number of members, the newest one is left out.
+  - **A new node** bootstraps as a single-node cluster (named `search-1`, `search-2`...). **Linking** a node into another cluster makes it leave its own (its copies there are lost to it, as a real node's data must be wiped to join another cluster); **unlinking** makes it a new empty cluster. Like SQL, an app server uses one Elasticsearch cluster.
+  - **Allocation:** the least loaded running node without a copy of the index; changing replicas applies at once (no 1-minute wait). **Rebalancing** moves one copy at a time, replicas first, when two nodes differ by 2 copies or more.
+  - **Detection:** a VM death is noticed after a flat 30 s.
+  - **Routing:** the app skips Elasticsearch nodes that don't run (like the official clients' dead-node handling), round robin over the others; a search prefers the receiving node's copy, otherwise the node serving the fewest requests.
+  - **Failure reasons:** `noMaster` (no elected master, or a node outside the cluster) and `shardUnavailable` (no copy can serve: red, or an index that can't be created without a master).
+  - The card shows the cluster (health, master, voters, this node's role), the shards on the node and the cluster's indices with a replicas selector (0 to 3), now − and + buttons (D092).
+- **Why:** The owner asked to implement D083 to D088 (2026-12-18); these points weren't settled by them.
+
+## D090: Elasticsearch cluster lines join every pair of nodes (2026-12-18)
+
+- **Decision:** an Elasticsearch cluster is drawn with a dashed line between **every pair of its nodes**, not from the master to each node (replaces that part of D084). The master still shows its badge. The line's popup reads "Cluster transport (port 9300)".
+- **Why:** The owner's request (2026-12-18): Elasticsearch nodes are all connected to each other (each node opens transport connections to every other one), so a star around the master misrepresents it. It also matches the messages inside the cluster (D088), which go straight between any two nodes.
+- **Settled during implementation (to review):** deleting a line detaches one of its ends from the cluster: the end that isn't the master, or the newer of two other nodes.
+
+## D091: The starter world covers every component (2026-12-18)
+
+- **Decision:** Reset loads three websites, stacked top to bottom: the prototype's (L7 load balancer, 3 app servers, a Postgres primary and replica, Redis as a cache); a MySQL app (L4 load balancer, 2 app servers, a MySQL source and replica); a search app (L4 load balancer, 3 app servers, Postgres, a 3-node Elasticsearch cluster). Tests keep the first one alone as `basicScenario`.
+- **Why:** The owner's request (2026-12-18): they reset to check that everything still works, so the starter should exercise every component.
+- **Settled during implementation (to review):** the search app also gets a single Postgres node, since every app needs SQL (D051) and its writes go there first (D083); the new nodes each run on their own VM (unlike the basic world's shared db-1 trap); average app traits; 2,000 users each. A test checks the world runs 40 s without a failed request.
+
+## D092: An index's replicas are set with − and + buttons (2026-12-18)
+
+- **Decision:** in the cluster's index list, each index shows its number of replicas between a **−** button on the left and a **+** button on the right (0 to 3), instead of a dropdown. Both are disabled while the cluster has no master; − at 0 and + at 3 are disabled too.
+- **Why:** The owner's request (2026-12-18).
+
+## D093: One Database tile for every data store (2026-12-18)
+
+- **Decision:** the bottom bar has a single **Database** tile instead of the SQL, Redis and Elasticsearch tiles. Clicking it opens its choices, Postgres, MySQL, Redis and Elasticsearch, each dragged from there like the SQL tile's engines before (extends D051's SQL tile).
+- **Why:** The owner's request (2026-12-18): fewer tiles on the bar.
+- **Settled during implementation (to review):** the tile's tag is `DB`, keeping the SQL tile's violet; the choices keep their own tags and colors, in that order.
+
+## D094: Elasticsearch cluster health on every node (2026-12-18)
+
+- **Decision:** every Elasticsearch node shows its cluster's health as a small dot at the top right, next to the cluster name, colored by the health: green, yellow (amber) or red, with no text (the name shows on hover). It replaces the health badge that only the master had (D089); the master keeps its "master" badge.
+- **Why:** The owner's request (2026-12-18): health belongs to the whole cluster, so it should be visible on every node.
+- **Settled during implementation (to review):** a dead or detached node still shows the health of the cluster it belongs to (the one named next to it); the tag shows even before any index exists (green).
+
+## D095: Repair takes 5 s, shown by a large Repair button that fills up (2026-12-18)
+
+- **Decision:** a broken node, or a node whose VM is down, shows a **large Repair button centered on top of it** (and a down VM box shows one over the box), instead of the small button in its footer (D018). Clicking it starts a repair that takes **5 seconds of real time**: the game speed and pause don't change it. The button **fills from left to right like a progress bar**, labeled with a countdown (`Repairing 4s`), in a neutral slate (the wire color), and the node comes back when it's full. Then the outline of the repaired node (or VM box) flashes green for about a second and fades back. A repair **can't be cancelled**. Every way to repair goes through the same 5 s repair: the node's button, the Repair and Repair VM buttons in the component, VM and group cards, and double-clicking a broken node. Killing stays instant.
+- **Why:** The owner's request (2026-12-18): the button was too small, and an instant repair made breakdowns cost nothing. Out of four styles shown (fill bar, outline tracing around the button, ring timer, the node's outline tracing), the owner chose the fill bar. A first green fill read like success too early: out of four fill colors (slate, soft blue, white, amber) and four end effects (button outline turns green, node outline flashes green, a green ripple, a "Repaired" check), the owner chose slate and the node outline flash. This settles part of I-119 for repairs only; moves and promotions stay instant.
+- **Settled during implementation (to review):** a repair in progress is a UI timer, not world state: it isn't saved, and loading a world (save, Reset, Clear) drops it. A broken component on a down VM first shows Repair (its own process), then Repair VM.

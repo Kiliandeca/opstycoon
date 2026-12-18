@@ -2,13 +2,16 @@ import {
   getDefinition,
   hasEdge,
   nodeOutputs,
+  type DeepReadonly,
   type Packet,
   type Position,
   type Protocol,
   type ReadonlySimState,
+  type ReplicationPacket,
 } from '../../sim';
 import { displayIndex } from './groupLayout';
 import { NODE_HEIGHT, NODE_WIDTH } from './nodeSize';
+import { wireCurve } from './wireCurve';
 
 export { NODE_HEIGHT, NODE_WIDTH } from './nodeSize';
 
@@ -104,7 +107,7 @@ export function hopEndpoints(
   state: ReadonlySimState,
   fromId: string,
   toId: string,
-): { start: Point; end: Point; protocol: Protocol } | null {
+): { start: Point; end: Point; protocol: Protocol; reversed: boolean; straight?: boolean } | null {
   const from = state.nodes.get(fromId);
   const to = state.nodes.get(toId);
   if (!from || !to) return null;
@@ -113,6 +116,12 @@ export function hopEndpoints(
     const stack = index.stackOf.get(node.id);
     return (stack === undefined ? undefined : index.stackPositions.get(stack)) ?? node.position;
   };
+  // Inside an Elasticsearch cluster, a hop goes straight across from border to border (D088).
+  if (from.type === 'elasticsearch' && to.type === 'elasticsearch' && !hasEdge(state, fromId, toId)) {
+    const start = borderPoint(drawnAt(from), nodeCenter(drawnAt(to)));
+    const end = borderPoint(drawnAt(to), nodeCenter(drawnAt(from)));
+    return { start, end, protocol: 'elasticsearch', reversed: false, straight: true };
+  }
   // A website only sends forward, even along a deleted record's ghost path (D041).
   if (from.type === 'website' || hasEdge(state, fromId, toId)) {
     const protocol = getDefinition(to.type).input ?? 'http';
@@ -120,6 +129,7 @@ export function hopEndpoints(
       start: outputPoint(drawnAt(from), nodeOutputs(state, from), protocol),
       end: inputPoint(drawnAt(to)),
       protocol,
+      reversed: false,
     };
   }
   const protocol = getDefinition(from.type).input ?? 'http';
@@ -127,12 +137,35 @@ export function hopEndpoints(
     start: inputPoint(drawnAt(from)),
     end: outputPoint(drawnAt(to), nodeOutputs(state, to), protocol),
     protocol,
+    reversed: true,
   };
 }
 
-export function packetPoint(state: ReadonlySimState, packet: Readonly<Packet>): Point | null {
+export function packetPoint(
+  state: ReadonlySimState,
+  packet: DeepReadonly<Packet>,
+  curved: boolean,
+): Point | null {
   const hop = hopEndpoints(state, packet.from, packet.to);
   if (!hop) return null;
+  return wireCurve(hop.start, hop.end, curved && !hop.straight, hop.reversed).at(
+    Math.min(1, packet.progress),
+  );
+}
+
+/**
+ * Where a replication packet is (D095): on the straight replication line between the primary and
+ * the replica, from border to border, as LinkEdge draws it (D031).
+ */
+export function replicationPoint(
+  state: ReadonlySimState,
+  packet: DeepReadonly<Pick<ReplicationPacket, 'from' | 'to' | 'progress'>>,
+): Point | null {
+  const from = state.nodes.get(packet.from);
+  const to = state.nodes.get(packet.to);
+  if (!from || !to) return null;
+  const start = borderPoint(from.position, nodeCenter(to.position));
+  const end = borderPoint(to.position, nodeCenter(from.position));
   const t = Math.min(1, packet.progress);
-  return { x: hop.start.x + (hop.end.x - hop.start.x) * t, y: hop.start.y + (hop.end.y - hop.start.y) * t };
+  return { x: start.x + (end.x - start.x) * t, y: start.y + (end.y - start.y) * t };
 }

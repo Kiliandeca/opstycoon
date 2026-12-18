@@ -4,11 +4,12 @@ import { cx } from '../classNames';
 import { GAME_SPEEDS, type GameSpeed } from '../simulation/gameLoop';
 import { useGameSpeed, useSimulation } from '../simulation/hooks';
 import styles from './ControlBar.module.css';
+import { DisplayMenu } from './DisplayMenu';
 import { SaveMenus } from './SaveMenus';
 
 const speedLabel = (speed: GameSpeed) => (speed === 0 ? 'Pause' : `${speed}×`);
 
-/** Top bar: view toggle (D033), game speed, world reset, export and import (D028). Traffic comes from each website's users (D019). */
+/** Top bar: view toggle (D033), game speed, world reset, display settings (D078), export and import (D028). Traffic comes from each website's users (D019). */
 interface Props {
   readonly view: WorldView;
   readonly onViewChange: (view: WorldView) => void;
@@ -73,6 +74,7 @@ export function ControlBar({ view, onViewChange }: Props) {
         </button>
       </div>
 
+      <DisplayMenu />
       <SaveMenus />
     </header>
   );

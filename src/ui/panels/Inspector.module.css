@@ -174,3 +174,53 @@
   font-size: 12px;
   overflow-wrap: anywhere;
 }
+
+/* An app server's requirements, each with a met mark (D051). */
+.requirements {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.requirements li {
+  display: flex;
+  gap: 8px;
+}
+
+.requirementMark {
+  flex: none;
+  width: 12px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.requirementText {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+/* An index's replicas: − number + (D086). */
+.stepper {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 6px;
+}
+
+.stepButton {
+  composes: button from '../controls.module.css';
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  line-height: 1;
+}
+
+.stepValue {
+  min-width: 72px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}

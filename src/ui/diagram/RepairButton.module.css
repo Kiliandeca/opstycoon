@@ -1,0 +1,68 @@
+/* Large Repair button centered over a broken node or VM (D095). */
+.overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.button {
+  position: relative;
+  overflow: hidden;
+  min-width: 124px;
+  height: 32px;
+  padding: 0 16px;
+  border: 1.5px solid var(--color-danger);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--color-danger) 30%, var(--color-danger-surface));
+  box-shadow: 0 2px 8px rgb(0 0 0 / 50%);
+  color: var(--color-text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.button:hover {
+  background: color-mix(in srgb, var(--color-danger) 50%, var(--color-danger-surface));
+}
+
+.button:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.repairing,
+.repairing:hover {
+  border-color: var(--color-handle);
+  background: var(--color-surface);
+  cursor: progress;
+}
+
+.fill {
+  position: absolute;
+  inset: 0;
+  background: color-mix(in srgb, var(--color-handle) 67%, transparent);
+  transform-origin: left;
+  animation: fill var(--repair-duration) linear forwards;
+}
+
+.label {
+  position: relative;
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes fill {
+  from {
+    transform: scaleX(0);
+  }
+
+  to {
+    transform: scaleX(1);
+  }
+}

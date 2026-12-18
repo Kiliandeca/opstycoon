@@ -11,5 +11,4 @@ Read the matching file before modeling or changing a component. When a session r
 | [redis.md](redis.md)                 | Replication, Sentinel, Cluster, persistence, eviction, use cases        | Redis                |
 | [load-balancer.md](load-balancer.md) | L4/L7, algorithms, health checks, draining, LB high availability        | Load balancer        |
 | [dns.md](dns.md)                     | Records, TTL caching, DNS failover and routing, failure modes           | Website (its domain) |
-
-Not written yet: Elasticsearch (when it gets modeled).
+| [elasticsearch.md](elasticsearch.md) | Master election, quorum, shards, primary-backup replication, health     | Elasticsearch        |

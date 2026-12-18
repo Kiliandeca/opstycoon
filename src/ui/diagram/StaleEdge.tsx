@@ -2,6 +2,8 @@ import { BaseEdge, EdgeLabelRenderer, useInternalNode, type EdgeProps } from '@x
 import { memo } from 'react';
 import { inputPoint, outputPoint } from './geometry';
 import styles from './StaleEdge.module.css';
+import { useWireStyle } from '../displaySettings';
+import { wireCurve } from './wireCurve';
 
 /** A deleted DNS record still cached by some users (D041): the countdown to the last expiry. */
 export type StaleEdgeData = { remaining: number };
@@ -12,21 +14,24 @@ export type StaleEdgeData = { remaining: number };
  * selected or deleted, and disappears once the last cache expires.
  */
 function StaleEdgeView({ id, source, target, data }: EdgeProps) {
+  const curved = useWireStyle() === 'curved';
   const from = useInternalNode(source);
   const to = useInternalNode(target);
   if (!from || !to) return null;
 
   const start = outputPoint(from.internals.positionAbsolute, ['http'], 'http');
   const end = inputPoint(to.internals.positionAbsolute);
+  const curve = wireCurve(start, end, curved);
+  const middle = curve.at(0.5);
   const remaining = (data as StaleEdgeData | undefined)?.remaining ?? 0;
   return (
     <>
-      <BaseEdge id={id} path={`M ${start.x},${start.y} L ${end.x},${end.y}`} className={styles.path} />
+      <BaseEdge id={id} path={curve.svg} className={styles.path} />
       <EdgeLabelRenderer>
         <div
           className={styles.label}
           style={{
-            transform: `translate(-50%, -50%) translate(${(start.x + end.x) / 2}px, ${(start.y + end.y) / 2}px)`,
+            transform: `translate(-50%, -50%) translate(${middle.x}px, ${middle.y}px)`,
           }}
           title="DNS record deleted: users whose resolver still caches it keep coming here until it expires"
         >

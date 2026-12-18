@@ -10,7 +10,7 @@ function twoWebsites() {
     type: 'addNode',
     componentType: 'website',
     position: origin,
-    app: { sql: 'postgres', redis: 'none' },
+    app: { sql: 'postgres', redis: 'none', search: false },
   });
   const site = [...sim.getState().nodes.values()].find((n) => n.type === 'website' && n.id !== 'website');
   if (!site) throw new Error('second website missing');

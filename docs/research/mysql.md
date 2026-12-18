@@ -18,6 +18,17 @@ Sources: the MySQL 8.0/8.4 Reference Manual, [Replication](https://dev.mysql.com
 - Connecting to a database that doesn't exist: `ERROR 1049 (42000): Unknown database 'name'`.
 - Replication copies every database by default (filters like `replicate-do-db` exist but are error-prone).
 
+## How binlog replication moves data (the message flow)
+
+Researched 2026-12-18 from the MySQL 8.4 manual: [Replication threads](https://dev.mysql.com/doc/refman/8.4/en/replication-threads.html), [Replication implementation](https://dev.mysql.com/doc/refman/8.4/en/replication-implementation.html), [Relay log](https://dev.mysql.com/doc/refman/8.4/en/replica-logs-relaylog.html), [CHANGE REPLICATION SOURCE TO](https://dev.mysql.com/doc/refman/8.4/en/change-replication-source-to.html), [Semisynchronous replication](https://dev.mysql.com/doc/refman/8.4/en/replication-semisync.html).
+
+- **The replica opens the connection and pulls**: "it pulls the data from the source, rather than the source pushing the data to the replica". `START REPLICA` starts the replica's **I/O (receiver) thread**, which connects; the source then runs a **binlog dump thread** for it (`Binlog Dump` in `SHOW PROCESSLIST`) that sends binlog events over that connection as they are written. The replica doesn't poll event by event.
+- **Only changes are logged**: "Typically, SELECT statements are not recorded because they modify neither database structure nor content." A transaction's events reach the binlog when it commits.
+- **Relay log**: the receiver thread writes the events into the replica's relay log (same format as the binlog, files `host_name-relay-bin.nnnnnn`). The **SQL (applier) thread** reads it and executes the transactions, then deletes relay log files it no longer needs. With `replica_parallel_workers` = N ≥ 1 there is a coordinator plus N workers; the 8.4 default is **4** _(from a summary of the page, check before quoting)_.
+- **Heartbeats** (source → replica): sent **only when idle**, when there are no unsent events for `SOURCE_HEARTBEAT_PERIOD`, which defaults to half of `replica_net_timeout` (**60 s**), so **30 s**. Without data or a heartbeat for `replica_net_timeout`, the replica considers the connection broken and reconnects. _(Defaults from a summary of the pages.)_
+- **No acknowledgement in async mode**: the source doesn't know or wait for what replicas received; lag is read on the replica (`Seconds_Behind_Source`).
+- **Semi-synchronous**: the replica sends an **acknowledgement** for each transaction once its events are written to the relay log and flushed to disk (receipt, not execution). With `rpl_semi_sync_source_wait_point = AFTER_SYNC` (default), the source writes and syncs the binlog, waits for one ack, then commits in the engine and answers the client. After `rpl_semi_sync_source_timeout` (**10 s**) without an ack, it falls back to async.
+
 ## Replication modes
 
 | Mode                                   | How it works                                                                                                             | Trade-off                                                                                                                      |

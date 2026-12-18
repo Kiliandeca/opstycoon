@@ -5,12 +5,13 @@ A snapshot of where the project stands and what's planned next. Keep "Current st
 ## Current state
 
 - **First playable iteration** (D014): a free sandbox at the repo root (`npm run dev`).
-  - Components: Website (random domain name, users that generate requests, D019, DNS records cached by resolver groups with a TTL slider, a ghost path for deleted records, and a DNS provider outage button, D040 to D045), Load balancer (layer 7 with Host routing, or layer 4; either can front other LBs, D047, D048), App server (one per website, D021), Redis, Postgres and MySQL (clusters by replication links, manual promote, D031, D051; apps read and write on the primary, replicas are standbys, D046). Each website's app needs Postgres or MySQL, and Redis as a cache, a data store or not at all, drawn at random (D051).
+  - Components: Website (random domain name, users that generate requests, D019, DNS records cached by resolver groups with a TTL slider, a ghost path for deleted records, and a DNS provider outage button, D040 to D045), Load balancer (layer 7 with Host routing, or layer 4; either can front other LBs, D047, D048), App server (one per website, D021), Redis, Postgres and MySQL (clusters by replication links, manual promote, D031, D051; apps read and write on the primary, replicas are standbys, D046; each write streams a replication packet to every replica, D079). Each website's app needs Postgres or MySQL, and Redis as a cache, a data store or not at all, drawn at random (D051).
   - Behaviors: LB health checks (detection delay), manual Postgres failover (Promote), Redis cache hits and misses.
   - VMs (D033 to D039): every component but a website runs on a VM, and killing a VM takes down everything on it. A logical view (build and wire, host picker on drop) and an infrastructure view (VM boxes, drag components between them, create/rename/kill/repair/delete VMs).
   - Groups (D063 to D075): identical app servers, load balancers or Redis nodes grouped into a stack (drag one onto another, or select and Group/Ctrl+G); a wire to the stack goes to every member; expand in place, ungroup, rename.
-  - Player actions: drag components from the bottom tile bar (D015), wire them (invalid wires refused), move, delete, kill or repair nodes (Repair button on broken nodes, D018), inspect a node in a popup card (D018) that can be moved and pinned (D061), see a wire's req/s when clicking it (D062), set each website's users, game speed (pause/1×/2×/4×), reset or clear the world.
-- Quality: TypeScript strict, ESLint (with architecture rules), Prettier, 149 Vitest tests. `npm run check` passes and the production build works.
+  - Player actions: drag components from the bottom tile bar (D015), wire them (invalid wires refused), move, delete, kill or repair nodes (a large Repair button over broken nodes, D018; a repair takes 5 s with a fill bar, D095), inspect a node in a popup card (D018) that can be moved and pinned (D061), with Overview and DNS tabs on a website's card (D076), see a wire's req/s when clicking it (D062), draw wires straight or curved from the Display menu (D078), set each website's users, game speed (pause/1×/2×/4×), reset or clear the world.
+- **Experiment to try (I-130, not decided yet):** a served request turns into a response that goes back the way it came, and counts as served only when it reaches the website. A response can fail on the way back (for example at an app server that died while waiting for Postgres), and flashes where it fails. Responses are the same dot as requests, on the same line, and the wire popup shows `req/s · resp/s`. Code marked `EXPERIMENT (I-130)` in `src/sim/systems/traffic.ts`. If the owner keeps it: record the decision and move it into `SIMULATION.md` and `GAME_DESIGN.md`; if not, revert it.
+- Quality: TypeScript strict, ESLint (with architecture rules), Prettier, 187 Vitest tests. `npm run check` passes and the production build works.
 - Stack and engine decisions: D010 to D013. Code structure: `docs/ARCHITECTURE.md`.
 - Everything not in a design doc is still a proposal in `docs/IDEAS.md`.
 - Research notes on the real software (Postgres, Redis, load balancers, DNS) are in `docs/research/` (D030).
@@ -23,7 +24,7 @@ These weren't explicitly decided by the owner. Keep or change them:
 2. **Double-click** a node to kill or repair it (quick shortcut).
 3. ~~Palette on the left~~ → decided by the owner: floating tiles at the bottom, drag and drop (D015).
 4. **Delete/Backspace** removes the selected node or wire.
-5. A **Clear** button empties the world, and **Reset** reloads the starter topology.
+5. A **Clear** button empties the world, and **Reset** reloads the starter topology: three websites, to check everything still works (D091).
 6. The **status bar** shows served/failed per second, availability %, and an alert per Postgres cluster without a primary.
 7. Every session starts from the same fixed seed (reproducible).
 8. The visual style: a dark theme, a colored tag per component type (WEB, LB, APP, RDS, PG, MY).
@@ -36,10 +37,16 @@ These weren't explicitly decided by the owner. Keep or change them:
 15. **Wire popup details** settled during D062's implementation (only source-to-target requests count, replication links show only the button, rates aren't saved): see D062.
 16. **Groups details** settled during D063 to D075's implementation (wiring one member wires all, placement of newcomers, drop feedback, chevrons, no Delete on a group): see D063.
 
+17. **Card tabs details** settled during D076's implementation (only websites have tabs, "Overview" first and default, reset on selection change): see D076.
+18. **App requirements details** settled during D077's implementation (met = wired even if down, ✓/✕/– marks, the website node still shows its needs as a subtitle): see D077.
+19. **Wire style details** settled during D078's implementation (Display menu in the top bar, per-browser, Curved by default): see D078.
+20. **Replication packets details** settled during D079's implementation (in the engine and saved, one hop time, legend entry): see D079. Packet spacing 25% of the line (at most 4 dots): see D080. The drag rubber band also takes the engine color, the replication legend entry is gone, the SQL tile stays violet: see D081.
+21. **Elasticsearch details** settled during D083 to D088's implementation (and which end a deleted cluster line detaches, D090) (its yellow, its own port color, the odds and shares, a write failing without Elasticsearch, recovery speed, election and voting tie-breaks, linking and unlinking, rebalancing): see D089.
+
 ## Next steps
 
 1. The owner plays the first iteration and reviews the list above.
-2. Decide what the next MVP step contains (for example Elasticsearch, capacity and latency, or incidents). One topic at a time.
+2. Decide what the next MVP step contains (for example capacity and latency, or incidents). One topic at a time. Elasticsearch is built (D083 to D089); the owner reviews D089.
 3. The owner tries the VM version (D033 to D039) and reviews the "settled during implementation" list in D039. Still open in I-118: VM events, sizes and capacity, Kubernetes.
 4. Data per website is implemented (D052 to D060); the owner reviews the "settled during implementation" notes in D052, D055, D058 and D060. Redis as a data store is still open in I-125; data loss, lost writes and migration are proposals (I-126 to I-128)., then implement. Data loss, lost writes and migration follow (I-126 to I-128).
 5. Groups in the logical view (I-129): a group is a view only (D063) and holds identical members only (D064); wiring a group wires every member (D065); a collapsed group is a stack of offset cards (D066) that expands in place (D067), created by dragging onto an identical node or selecting and grouping (D068); an unwired node joins by adopting the group's wires (D069); Ungroup and dragging out (D070); an editable name (D071); not shown in the infrastructure view (D072); any kind but websites and SQL nodes (D073); no nesting (D074); expanded state saved (D075). **Implemented**; the owner reviews the "settled during implementation" list in D063. SQL clusters as groups come later (I-129).
@@ -58,3 +65,22 @@ These weren't explicitly decided by the owner. Keep or change them:
 - Interface feedback from the owner: bottom tile palette (D015), red failure pulse (D016), help popup (D017), inspector popup card and in-node Repair button (D018), Website component with users replacing Users and Domain (D019), capped failure pulses (D020), app servers per website and Postgres clusters (D021, D022), inputs and outputs per protocol with shapes (D023), optically sized ports (D024), accepting ports light up while wiring (D025), wire delete button (D026), wires end at port centers (D027), autosave and export/import (D028), loading closes open panels (D029), research notes (D030), Postgres links and manual failover (D031), port shapes by family (D032), VMs with a logical and an infrastructure view (D033 to D039), website round robin across several load balancers (D040), implemented.
 - Groups in the logical view (I-129): decided point by point with the owner (D063 to D075) and implemented: stacks, group-aware wiring, expand in place, drag to group, Group button.
 - Owner feedback: when a busy hop is drawn as a wide line instead of packets, the port shapes at both ends are now redrawn on top of the line (same shape, color and size as the node handles), so the line no longer swallows them. The lines have round ends.
+- Node setup on the new laptop: nvm with Node 26 (`.nvmrc`); `.claude/launch.json` loads nvm before `npm`. Conventional Commits rule added to `CLAUDE.md`.
+- Built the response experiment (I-130) for the owner to try: requests come back as responses along their path.
+- Design talk on DNS and TLS (I-131): DNS stays in the website (D076); its card now has Overview and DNS tabs. TLS placement and a DNS provider setting are proposals in I-131.
+- Owner feedback: component cards now open above the component bar at the bottom instead of behind it.
+- Owner feedback: scrollbars (a long card, for example) use a thin rounded bar in the game's colors instead of the browser's default.
+- Owner feedback: app needs moved from the website card to the app server card, as requirements marked met or not (D077); the website card shows its read/write profile.
+- Built the curved wires experiment (I-132) for the owner to try.
+- The owner kept curved wires as a display setting: Straight or Curved in a new Display menu (D078).
+- Researched how Postgres (WAL streaming) and MySQL (binlog) replication move data (research notes), then built replication packets (D079): one purple packet per write from the primary to each replica, `WAL n/s` or `binlog n/s` on the line.
+- Owner feedback: replication packets capped so the dots stay apart (D080); the line's rate still counts every write.
+- Owner feedback: Postgres is now its logo blue; replication lines and packets take their engine's color (blue or orange), and the popup says "Replication WAL" or "Replication Binlog" (D081).
+- Owner feedback: Redis is now its logo red, `#FF4438` (D082).
+- Elasticsearch designed with the owner (D083 to D088, I-135; research in docs/research/elasticsearch.md). Next: implement it, starting with the sim (component, cluster, election, shards), then UI and packets. Still open: its color, the odds of an app needing search, the share of reads that are searches.
+- Built Elasticsearch (D083 to D088): component, clusters with majority master election, indices and shard copies with allocation, recovery and rebalancing, search and dual-write routing with synchronous replica acknowledgements, the node's card. Choices to review in D089. Also fixed: a node gaining ports after a save import now re-measures them, so its new wires draw.
+- Owner feedback: Elasticsearch cluster lines now join every pair of nodes, since they all talk to each other (D090).
+- Owner feedback: the Reset world now has three websites: the original, a MySQL app behind an L4 balancer, and a search app with a 3-node Elasticsearch cluster (D091).
+- Owner feedback: an index's replicas are now set with − and + buttons around the number (D092).
+- Owner feedback: one Database tile on the bar offers Postgres, MySQL, Redis and Elasticsearch (D093).
+- Owner feedback: the cluster health is now a green, yellow or red dot next to the cluster name on every Elasticsearch node (D094).

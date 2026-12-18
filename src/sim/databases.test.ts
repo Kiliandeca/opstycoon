@@ -14,7 +14,7 @@ import { Rng, createRngState } from './rng';
 import { parseSave } from './save';
 import type { Scenario } from './scenarios/scenario';
 import { Simulation } from './simulation';
-import { run, runAndCollect, starterSim, TEST_SEED } from './testing';
+import { run, runAndCollect, starterSim, TEST_SEED, handledBy } from './testing';
 import type { AppTraits, NodeId, SqlNode, WebsiteNode } from './types';
 
 const NEUTRAL: AppTraits = { dataSize: 1, writeShare: 1 };
@@ -32,7 +32,7 @@ function world(options: { shared?: boolean; traitsA?: AppTraits } = {}): Simulat
         type: 'website',
         position: { x: 0, y: 0 },
         label: 'shop-a.io',
-        app: { sql: 'postgres', redis: 'none' },
+        app: { sql: 'postgres', redis: 'none', search: false },
         traits: options.traitsA ?? NEUTRAL,
       },
       {
@@ -40,7 +40,7 @@ function world(options: { shared?: boolean; traitsA?: AppTraits } = {}): Simulat
         type: 'website',
         position: { x: 0, y: 200 },
         label: 'blog-b.dev',
-        app: { sql: 'postgres', redis: 'none' },
+        app: { sql: 'postgres', redis: 'none', search: false },
         traits: NEUTRAL,
       },
       { id: 'app-a', type: 'appServer', position: { x: 200, y: 0 }, websiteId: 'a' },
@@ -92,9 +92,11 @@ describe('logical databases (D052, D053)', () => {
     const sim = world({ traitsA });
     const start = website(sim, 'a').database.startBytes;
     const outcomes = runAndCollect(sim, 10);
-    const writes = outcomes.filter(
-      (o) => o.nodeId === 'db-1' && o.kind === 'write' && o.result === 'served',
-    ).length;
+    // Writes answered by db-1: served, or with their response still on the way back (I-130).
+    const writes =
+      outcomes.filter((o) => handledBy(o) === 'db-1' && o.kind === 'write' && o.result === 'served').length +
+      sim.getState().packets.filter((p) => p.response && p.answeredBy === 'db-1' && p.kind === 'write')
+        .length;
     expect(writes).toBeGreaterThan(30);
     const expected =
       Math.round(start * 2) + writes * SIM_CONFIG.data.bytesPerWrite * 2 * SIM_CONFIG.data.timeScale;
@@ -124,7 +126,7 @@ describe('logical databases (D052, D053)', () => {
       engine: 'postgres',
     });
     run(sim, 1);
-    const atDb3 = runAndCollect(sim, 5).filter((o) => o.nodeId === 'db-3');
+    const atDb3 = runAndCollect(sim, 5).filter((o) => handledBy(o) === 'db-3');
     const fromA = atDb3.filter((o) => o.result === 'failed');
     expect(fromA.length).toBeGreaterThan(20);
     expect(fromA.every((o) => o.reason === 'unknownDatabase')).toBe(true);
@@ -212,7 +214,7 @@ describe('app traits (D057, D058)', () => {
 
   it('sends more writes for a write-heavy app', () => {
     const sim = world({ traitsA: { dataSize: 1, writeShare: 2 } });
-    const fromA = runAndCollect(sim, 30).filter((o) => o.nodeId === 'db-1');
+    const fromA = runAndCollect(sim, 30).filter((o) => handledBy(o) === 'db-1');
     const share = fromA.filter((o) => o.kind === 'write').length / fromA.length;
     expect(share).toBeGreaterThan(0.5);
     expect(share).toBeLessThan(0.7);

@@ -3,9 +3,12 @@ import {
   isMarkedUnhealthy,
   isRunning,
   isSql,
+  searchClusterView,
+  searchNodeRole,
   SIM_CONFIG,
   writeRatioOf,
   type AppNeeds,
+  type IndexHealth,
   type AppTraits,
   type NodeMetrics,
   type ReadonlySimNode,
@@ -36,6 +39,8 @@ export interface NodeView {
   readonly host: Readonly<Vm> | null;
   /** Its own process runs but its VM is down: repairing the VM brings it back (D038). */
   readonly hostDown: boolean;
+  /** An Elasticsearch node's cluster health, shown on every node of the cluster (D094); else null. */
+  readonly clusterHealth: IndexHealth | null;
 }
 
 /** Everything the UI shows about a node, derived from simulation state (no React here). */
@@ -49,11 +54,12 @@ export function presentNode(state: ReadonlySimState, node: ReadonlySimNode): Nod
     subtitle: subtitleOf(state, node),
     typeName: getDefinition(node.type).displayName,
     tone: toneOf(node, running, unhealthy),
-    badges: badgesOf(node, running, hostDown ? host : null, unhealthy),
+    badges: badgesOf(state, node, running, hostDown ? host : null, unhealthy),
     stats: statsOf(node),
     running,
     host,
     hostDown,
+    clusterHealth: node.type === 'elasticsearch' ? (searchClusterView(state, node.id)?.health ?? null) : null,
   };
 }
 
@@ -64,39 +70,116 @@ export function sqlRoleName(engine: SqlEngine, role: SqlRole): string {
 
 const REDIS_USE_TEXT = { none: null, cache: 'Redis cache', store: 'Redis store' } as const;
 
-/** What a website's application needs, short: "MySQL + Redis cache" (D051). */
+/** What a website's application needs, short: "MySQL + Redis cache + Search" (D051, D083). */
 export function appNeedsText(needs: Readonly<AppNeeds>): string {
+  const parts = [getDefinition(needs.sql).displayName];
   const redis = REDIS_USE_TEXT[needs.redis];
-  const sql = getDefinition(needs.sql).displayName;
-  return redis ? `${sql} + ${redis}` : sql;
+  if (redis) parts.push(redis);
+  if (needs.search) parts.push('Search');
+  return parts.join(' + ');
 }
 
-/** The same, as a sentence for the inspector. */
-export function appNeedsSentence(needs: Readonly<AppNeeds>): string {
-  const sql = getDefinition(needs.sql).displayName;
-  switch (needs.redis) {
-    case 'none':
-      return `Needs ${sql}. Doesn't use Redis.`;
-    case 'cache':
-      return `Needs ${sql}. Uses Redis as a cache: optional, reads fall back to ${sql} without it.`;
-    case 'store':
-      return `Needs ${sql} and Redis, used as a data store: without Redis, the requests whose data lives there fail.`;
-  }
+/** How one of its app's needs (D051) is covered by an app server's wires. */
+export interface AppRequirement {
+  /** "Postgres", "Redis cache", "Redis store". */
+  readonly name: string;
+  readonly required: boolean;
+  /** Wired to a node of that kind. */
+  readonly met: boolean;
+  /** What it's connected to, or what happens without it. */
+  readonly detail: string;
 }
 
 /**
- * A website's application traits as a sentence (D057, D058): "30% of its requests are writes
- * (balanced); each write adds about 2.00 kB of data."
+ * The app server's requirements, from its website's app needs (D051), and whether its wires meet
+ * them. "Met" means wired to that kind of node, whether or not the node is running right now.
+ * Empty when it has no website (D021).
  */
-export function appTraitsSentence(traits: Readonly<AppTraits>): string {
+export function appRequirements(state: ReadonlySimState, appId: string): AppRequirement[] {
+  const app = state.nodes.get(appId);
+  if (app?.type !== 'appServer' || app.websiteId === null) return [];
+  const website = state.nodes.get(app.websiteId);
+  if (website?.type !== 'website') return [];
+  const targets = [...(state.outgoing.get(appId) ?? [])]
+    .map((id) => state.nodes.get(id))
+    .filter((node) => node !== undefined);
+
+  const sql = getDefinition(website.app.sql).displayName;
+  const clusters = [
+    ...new Set(targets.filter((node) => node.type === website.app.sql && isSql(node)).map(clusterOf)),
+  ];
+  const requirements: AppRequirement[] = [
+    {
+      name: sql,
+      required: true,
+      met: clusters.length > 0,
+      detail:
+        clusters.length > 0
+          ? `Connected to cluster ${clusters.join(', ')}`
+          : 'Not connected: its requests fail',
+    },
+  ];
+
+  const redisUse = website.app.redis;
+  if (redisUse !== 'none') {
+    const redis = targets.some((node) => node.type === 'redis');
+    const cache = redisUse === 'cache';
+    requirements.push({
+      name: cache ? 'Redis cache' : 'Redis store',
+      required: !cache,
+      met: redis,
+      detail: redis
+        ? 'Connected'
+        : cache
+          ? `Not connected: reads go to ${sql}`
+          : 'Not connected: requests whose data lives there fail',
+    });
+  }
+
+  if (website.app.search) {
+    const clusters = [
+      ...new Set(targets.flatMap((node) => (node.type === 'elasticsearch' ? [node.cluster] : []))),
+    ];
+    requirements.push({
+      name: 'Elasticsearch',
+      required: true,
+      met: clusters.length > 0,
+      detail:
+        clusters.length > 0
+          ? `Connected to cluster ${clusters.join(', ')}`
+          : 'Not connected: its searches fail, and so do its writes (they are indexed after SQL)',
+    });
+  }
+  return requirements;
+}
+
+function clusterOf(node: ReadonlySimNode): string {
+  return isSql(node) ? node.cluster : '';
+}
+
+/** A website's read/write profile (D057, D058). */
+export interface AppProfile {
+  /** "Read-heavy", "Balanced" or "Write-heavy". */
+  readonly kind: string;
+  /** What the profile means, with its numbers. */
+  readonly explanation: string;
+}
+
+export function appProfile(traits: Readonly<AppTraits>): AppProfile {
   const writes = Math.round(writeRatioOf(traits) * 100);
-  const kind = writes >= 40 ? 'write-heavy' : writes <= 20 ? 'read-heavy' : 'balanced';
+  const kind = writes >= 40 ? 'Write-heavy' : writes <= 20 ? 'Read-heavy' : 'Balanced';
   const perWrite = formatBytes(SIM_CONFIG.data.bytesPerWrite * traits.dataSize);
-  return `${writes}% of its requests are writes (${kind}); each write adds about ${perWrite} of data.`;
+  return {
+    kind,
+    explanation:
+      `${writes}% of its requests are writes, ${100 - writes}% reads. Writes always go to the ` +
+      `primary database and each one adds about ${perWrite} of data; reads can be served by a ` +
+      'Redis cache when its app uses one.',
+  };
 }
 
 function subtitleOf(state: ReadonlySimState, node: ReadonlySimNode): string | null {
-  if (isSql(node)) return node.cluster;
+  if (isSql(node) || node.type === 'elasticsearch') return node.cluster;
   if (node.type === 'website') return appNeedsText(node.app);
   if (node.type === 'appServer') {
     return node.websiteId === null ? null : (state.nodes.get(node.websiteId)?.label ?? null);
@@ -111,6 +194,7 @@ function toneOf(node: ReadonlySimNode, running: boolean, unhealthy: boolean): No
 }
 
 function badgesOf(
+  state: ReadonlySimState,
   node: ReadonlySimNode,
   running: boolean,
   downHost: Readonly<Vm> | null,
@@ -122,6 +206,13 @@ function badgesOf(
   if (node.type === 'website' && node.dnsOutageRemaining > 0) badges.push('DNS down');
   if (isSql(node)) badges.push(sqlRoleName(node.type, node.role));
   if (node.type === 'appServer' && node.websiteId === null) badges.push('no app');
+  if (node.type === 'elasticsearch') {
+    const role = searchNodeRole(state, node.id);
+    const cluster = searchClusterView(state, node.id);
+    // The cluster's health is shown on every node, next to the cluster name (D094), not as a badge.
+    if (role?.master) badges.push('master');
+    else if (running && cluster?.master === null) badges.push('no master');
+  }
   if (node.type === 'loadBalancer') {
     badges.push(`L${node.layer}`);
     const backends = Object.values(node.backends);

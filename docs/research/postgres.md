@@ -12,6 +12,18 @@ Confidence: facts without a source link come from general knowledge of PostgreSQ
 - **Timeline**: each promotion starts a new timeline ID. A former primary that wrote past the fork point has diverged and can't simply follow the new one.
 - **Replication slot**: makes the primary keep WAL until a given standby has consumed it. Prevents a lagging standby from falling too far behind, but an abandoned slot fills the primary's disk.
 
+## How streaming replication moves data (the message flow)
+
+Researched 2026-12-18 from the PostgreSQL docs: [26.2.5 Streaming Replication](https://www.postgresql.org/docs/current/warm-standby.html#STREAMING-REPLICATION), [19.6 Replication settings](https://www.postgresql.org/docs/current/runtime-config-replication.html), [54.4 Streaming replication protocol](https://www.postgresql.org/docs/current/protocol-replication.html), [27.2.4 pg_stat_replication](https://www.postgresql.org/docs/current/monitoring-stats.html#MONITORING-PG-STAT-REPLICATION-VIEW).
+
+- **The standby opens the connection** to the primary (`primary_conninfo`). A **walreceiver** process runs on the standby and a matching **walsender** on the primary; the standby's WAL replay (startup) process applies what was received.
+- **Then the primary pushes**: it "streams WAL records to the standby as they're generated, without waiting for the WAL file to be filled". After a commit record is flushed on the primary, it is sent. So data flows primary → standby, record by record, not in 16 MB segments (that's log shipping).
+- **Only changes make WAL.** Writes (INSERT, UPDATE, DELETE, DDL) generate WAL; plain reads essentially don't _(unverified detail: hint-bit updates can write WAL with `wal_log_hints` or data checksums, and page pruning can too)_.
+- **The standby reports back** with a **standby status update** (message `'r'`): the WAL positions it has **written**, **flushed** and **applied**. Sent when the write or flush position changes, and at least every `wal_receiver_status_interval` (**10 s** default). With `hot_standby_feedback = on` (default **off**) it also sends its oldest snapshot (`'h'` message), which stops the primary from vacuuming rows the standby's queries still need (bloat on the primary).
+- **Keepalives**: the primary sends keepalive messages (`'k'`, with its current end of WAL, optionally asking for an immediate reply). `wal_sender_timeout` and `wal_receiver_timeout` are both **60 s** by default: an idle or broken connection is dropped after that.
+- **Synchronous commit** (only when `synchronous_standby_names` is set, default empty): with `synchronous_commit = on` (the default) a commit waits for the sync standby to have **flushed** the commit record; `remote_write` waits only for it to be written to the standby's OS; `remote_apply` waits until it is **replayed**, so visible to queries there. Read-only transactions never wait.
+- **Monitoring**: `pg_stat_replication` on the primary has one row per walsender, with `sent_lsn`, `write_lsn`, `flush_lsn`, `replay_lsn` and the matching `write_lag`, `flush_lag`, `replay_lag` (times), plus `state` (`startup`, `catchup`, `streaming`, `backup`, `stopping`) and `sync_state`. A standby must reach `streaming` before it can be synchronous. _(Column meanings from a summary of the page; check the live page before quoting.)_
+
 ## Replication modes
 
 | Mode                                 | How it works                                                                                                                                                        | Trade-off                                                                                                                |

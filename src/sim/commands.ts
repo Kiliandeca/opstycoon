@@ -8,6 +8,7 @@ import {
   promote,
   removeNode,
   renameCluster,
+  setIndexReplicas,
   setNodeUp,
   setWebsiteTtl,
   setWebsiteUsers,
@@ -79,6 +80,13 @@ export type Command =
   /** Its DNS provider goes down for a fixed time (D042, D043). */
   | { readonly type: 'startDnsOutage'; readonly nodeId: NodeId }
   | { readonly type: 'renameCluster'; readonly nodeId: NodeId; readonly name: string }
+  /** An Elasticsearch index's number of replicas (D086), set from one of its cluster's nodes. */
+  | {
+      readonly type: 'setIndexReplicas';
+      readonly nodeId: NodeId;
+      readonly index: string;
+      readonly replicas: number;
+    }
   /** Manual failover or switchover: make a SQL replica its cluster's primary (D031). */
   | { readonly type: 'promote'; readonly nodeId: NodeId }
   /** An empty VM, ready to receive components (D038). Placed in a free slot when no position is given. */
@@ -157,6 +165,8 @@ export function applyCommand(state: SimState, command: Command): CommandResult {
       return renameCluster(state, command.nodeId, command.name);
     case 'promote':
       return promote(state, command.nodeId);
+    case 'setIndexReplicas':
+      return setIndexReplicas(state, command.nodeId, command.index, command.replicas);
     case 'createVm':
       createVm(state, { position: command.position });
       return { ok: true };

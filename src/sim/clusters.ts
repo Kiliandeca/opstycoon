@@ -55,10 +55,14 @@ export function joinCluster(state: SimState, node: SqlNode, cluster: string): vo
   markChanged(state, node);
 }
 
-/** One drawn replication line: WAL (Postgres) or the binlog (MySQL) streams from `upstream` to `replica` (D031). */
+/**
+ * One drawn cluster line. SQL: WAL (Postgres) or the binlog (MySQL) streams from `upstream` to
+ * `replica` (D031). Elasticsearch: between two nodes of its cluster, every pair (D090);
+ * `replica` is the end deleting the line detaches.
+ */
 export interface ReplicationLink {
   readonly id: string;
-  /** The cluster's primary, or its first member while it has none. */
+  /** The cluster's primary (or elected master), or its first member while it has none. */
   readonly upstream: NodeId;
   readonly replica: NodeId;
 }
@@ -70,10 +74,25 @@ export interface ReplicationLink {
  */
 export function replicationLinks(state: ReadonlySimState): ReplicationLink[] {
   const byCluster = new Map<string, DeepReadonly<SqlNode>[]>();
+  const bySearchCluster = new Map<string, NodeId[]>();
   for (const node of state.nodes.values()) {
     if (isSql(node)) byCluster.set(node.cluster, [...(byCluster.get(node.cluster) ?? []), node]);
+    if (node.type === 'elasticsearch') {
+      bySearchCluster.set(node.cluster, [...(bySearchCluster.get(node.cluster) ?? []), node.id]);
+    }
   }
   const links: ReplicationLink[] = [];
+  // Elasticsearch nodes all talk to each other (transport port 9300): a line between every pair
+  // (D090). Deleting one detaches the end that isn't the master, or the newer of two other nodes.
+  for (const [name, members] of bySearchCluster) {
+    const master = state.searchClusters.get(name)?.master;
+    members.forEach((older, i) => {
+      for (const newer of members.slice(i + 1)) {
+        const [upstream, replica] = newer === master ? [newer, older] : [older, newer];
+        links.push({ id: `link:${upstream}:${replica}`, upstream, replica });
+      }
+    });
+  }
   for (const members of byCluster.values()) {
     const upstream = members.find((db) => db.role === 'primary') ?? members[0];
     if (!upstream) continue;

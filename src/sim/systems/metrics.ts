@@ -26,6 +26,15 @@ export function updateMetrics(state: SimState, dt: number): void {
   for (const [edgeId, count] of state.edgeCounters) edgeRates.set(edgeId, count / seconds);
   state.edgeRates = edgeRates;
   state.edgeCounters = new Map();
+  const responseRates = new Map<string, number>();
+  for (const [edgeId, count] of state.edgeResponseCounters) responseRates.set(edgeId, count / seconds);
+  state.edgeResponseRates = responseRates;
+  state.edgeResponseCounters = new Map();
+  const replicationRates = new Map<string, number>();
+  for (const [replicaId, count] of state.replicationCounters)
+    replicationRates.set(replicaId, count / seconds);
+  state.replicationRates = replicationRates;
+  state.replicationCounters = new Map();
 
   state.metrics = { servedPerSecond: window.served / seconds, failedPerSecond: window.failed / seconds };
   state.metricsWindow = { elapsed: 0, served: 0, failed: 0 };

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { Simulation, starterScenario } from '../../sim';
-import { presentNode } from './nodePresenter';
+import { Simulation, basicScenario } from '../../sim';
+import { appProfile, appRequirements, presentNode } from './nodePresenter';
 
-const sim = () => new Simulation({ seed: 1, scenario: starterScenario });
+const sim = () => new Simulation({ seed: 1, scenario: basicScenario });
 const view = (s: Simulation, id: string) => {
   const node = s.getState().nodes.get(id);
   if (!node) throw new Error(`missing ${id}`);
@@ -43,5 +43,44 @@ describe('presentNode', () => {
     for (let i = 0; i < 120; i++) s.step();
     expect(view(s, 'website').stats).toMatch(/^2,000 users · \d+\/s sent/);
     expect(view(s, 'redis').stats).toMatch(/served/);
+  });
+});
+
+describe('appRequirements', () => {
+  it('reports a met SQL need with its cluster, and an optional Redis cache', () => {
+    const s = sim();
+    expect(appRequirements(s.getState(), 'app-1')).toEqual([
+      { name: 'Postgres', required: true, met: true, detail: 'Connected to cluster main' },
+      { name: 'Redis cache', required: false, met: true, detail: 'Connected' },
+    ]);
+  });
+
+  it('reports needs that are no longer wired', () => {
+    const s = sim();
+    s.dispatch({ type: 'removeNode', nodeId: 'redis' });
+    s.dispatch({ type: 'removeNode', nodeId: 'pg-1' });
+    s.dispatch({ type: 'removeNode', nodeId: 'pg-2' });
+    const [sql, redis] = appRequirements(s.getState(), 'app-1');
+    expect(sql).toMatchObject({ met: false, detail: 'Not connected: its requests fail' });
+    expect(redis).toMatchObject({
+      required: false,
+      met: false,
+      detail: 'Not connected: reads go to Postgres',
+    });
+  });
+
+  it('is empty for a node that is not an app server', () => {
+    expect(appRequirements(sim().getState(), 'lb')).toEqual([]);
+  });
+});
+
+describe('appProfile', () => {
+  it('names the profile and explains the write share', () => {
+    expect(appProfile({ writeShare: 1, dataSize: 1 })).toMatchObject({ kind: 'Balanced' });
+    expect(appProfile({ writeShare: 2, dataSize: 1 }).kind).toBe('Write-heavy');
+    expect(appProfile({ writeShare: 0.5, dataSize: 1 }).kind).toBe('Read-heavy');
+    expect(appProfile({ writeShare: 1, dataSize: 1 }).explanation).toMatch(
+      /^30% of its requests are writes, 70% reads\./,
+    );
   });
 });

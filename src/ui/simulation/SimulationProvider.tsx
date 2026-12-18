@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 import { Simulation, starterScenario, type Scenario } from '../../sim';
 import { readAutosave, writeAutosave } from '../saves';
 import { GameLoop, type GameSpeed } from './gameLoop';
+import { RepairQueue } from './repairs';
 import { SimulationContext } from './SimulationContext';
 
 /** Fixed default seed: every session starts identically, which makes bugs reproducible. */
@@ -29,7 +30,7 @@ export function SimulationProvider({
     // Resume silently where the player left off (D028).
     const saved = autosave ? readAutosave() : null;
     if (saved) simulation.dispatch({ type: 'loadSave', save: saved });
-    return { simulation, loop: new GameLoop(simulation) };
+    return { simulation, loop: new GameLoop(simulation), repairs: new RepairQueue(simulation) };
   });
 
   useEffect(() => {

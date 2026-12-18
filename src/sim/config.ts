@@ -70,5 +70,37 @@ export const SIM_CONFIG = {
     mysqlChance: 0.5,
     redisCacheChance: 0.5,
     redisStoreChance: 0.25,
+    /** Odds that a new app has a search feature on Elasticsearch (D083). Picked for gameplay. */
+    searchChance: 0.5,
+  },
+  /** Elasticsearch (D083 to D088). Defaults are Elasticsearch's own unless noted. */
+  search: {
+    /** Share of a search app's reads that are searches (D083). Picked for gameplay, not measured. */
+    searchShare: 0.3,
+    /** Indices of a search app (D086): 2 or 3, names drawn from this list. */
+    minIndices: 2,
+    maxIndices: 3,
+    indexNames: ['products', 'orders', 'users', 'articles', 'reviews', 'comments', 'listings'],
+    /** `index.number_of_replicas` of a new index. */
+    defaultReplicas: 1,
+    maxReplicas: 3,
+    /**
+     * A node whose VM died is removed after its fault-detection checks fail: 3 checks with a 10 s
+     * timeout (`cluster.fault_detection.*`), about 30 s. A dead process closes its connections:
+     * noticed at once (D085).
+     */
+    faultDetectionSeconds: 30,
+    /** `index.unassigned.node_left.delayed_timeout` (D087). */
+    delayedAllocationSeconds: 60,
+    /** Peer recovery speed, `indices.recovery.max_bytes_per_sec` (40 MB/s), in real time. */
+    recoveryBytesPerSecond: 40 * 1024 * 1024,
+  },
+  replication: {
+    /**
+     * Least gap between two replication packets on one line, as a fraction of the line (D080): at
+     * most 1 / 0.25 = 4 dots on a line, so they stay apart. A packet stands for every write
+     * streamed since the last one (D008 sampling); the line's rate still counts each write.
+     */
+    minPacketSpacing: 0.25,
   },
 } as const;

@@ -1,26 +1,26 @@
 import { describe, expect, it } from 'vitest';
 import { parseSave } from '../save';
 import type { Scenario } from '../scenarios/scenario';
-import { starterScenario } from '../scenarios/starter';
+import { basicScenario } from '../scenarios/starter';
 import { Simulation } from '../simulation';
 import { runAndCollect, TEST_SEED } from '../testing';
 
 /** The starter world whose load balancer works at `layer`, plus a second website with its own app server behind it. */
 function withSecondSite(layer: 4 | 7): Scenario {
   return {
-    ...starterScenario,
+    ...basicScenario,
     nodes: [
-      ...starterScenario.nodes.map((node) => (node.id === 'lb' ? { ...node, layer } : node)),
+      ...basicScenario.nodes.map((node) => (node.id === 'lb' ? { ...node, layer } : node)),
       {
         id: 'site-2',
         type: 'website',
         position: { x: 0, y: 400 },
         users: 0,
-        app: { sql: 'postgres', redis: 'none' },
+        app: { sql: 'postgres', redis: 'none', search: false },
       },
       { id: 'app-4', type: 'appServer', position: { x: 490, y: 400 }, websiteId: 'site-2' },
     ],
-    edges: [...starterScenario.edges, ['lb', 'app-4'], ['app-4', 'pg-1']],
+    edges: [...basicScenario.edges, ['lb', 'app-4'], ['app-4', 'pg-1']],
   };
 }
 
@@ -28,7 +28,7 @@ const sim = (scenario: Scenario) => new Simulation({ seed: TEST_SEED, scenario }
 
 describe('load balancer layers (D047)', () => {
   it('creates layer 7 load balancers by default', () => {
-    const lb = sim(starterScenario).getState().nodes.get('lb');
+    const lb = sim(basicScenario).getState().nodes.get('lb');
     expect(lb?.type === 'loadBalancer' && lb.layer).toBe(7);
   });
 
@@ -48,7 +48,7 @@ describe('load balancer layers (D047)', () => {
   });
 
   it('lets a layer 4 load balancer sit in front of layer 7 and layer 4 ones', () => {
-    const s = sim(starterScenario);
+    const s = sim(basicScenario);
     for (let i = 0; i < 2; i++) {
       s.dispatch({
         type: 'addNode',
@@ -123,7 +123,7 @@ describe('load balancer layers (D047)', () => {
   });
 
   it('loads saves from before layers with layer 7 load balancers', () => {
-    const save = sim(starterScenario).save();
+    const save = sim(basicScenario).save();
     const old = JSON.parse(JSON.stringify(save)) as { world: { nodes: Record<string, unknown>[] } };
     for (const node of old.world.nodes) delete node.layer;
     const parsed = parseSave(JSON.stringify(old));

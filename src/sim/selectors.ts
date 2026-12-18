@@ -58,6 +58,11 @@ export function nodeOutputs(state: ReadonlySimState, node: ReadonlySimNode): Pro
   if (node.type !== 'appServer' || node.websiteId === null) return all;
   const website = state.nodes.get(node.websiteId);
   if (website?.type !== 'website') return all;
-  const { sql, redis } = website.app;
-  return all.filter((protocol) => protocol === sql || (protocol === 'redis' && redis !== 'none'));
+  const { sql, redis, search } = website.app;
+  return all.filter(
+    (protocol) =>
+      protocol === sql ||
+      (protocol === 'redis' && redis !== 'none') ||
+      (protocol === 'elasticsearch' && search),
+  );
 }

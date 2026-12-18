@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { COMPONENT_TYPES, SQL_TYPES, getDefinition, lbLayerName, type ReadonlySimState } from '../../sim';
+import { COMPONENT_TYPES, getDefinition, lbLayerName, type ReadonlySimState } from '../../sim';
 import { startComponentDrag, type ComponentDrag } from '../dragAndDrop';
-import { COMPONENT_STYLE, SQL_TILE_STYLE } from '../presenters/componentStyle';
+import { COMPONENT_STYLE, DATABASE_TILE_STYLE, DATABASE_TYPES } from '../presenters/componentStyle';
 import { appNeedsText } from '../presenters/nodePresenter';
 import { useSimState } from '../simulation/hooks';
 import styles from './Palette.module.css';
@@ -35,13 +35,15 @@ interface Tile {
 
 /**
  * The tiles to show, one per component type. App servers have a choice per website (D021); without
- * a website there is no app server tile. Load balancers have a choice per layer (D047). SQL
- * databases share one tile with a choice per engine (D051), apart from Redis and future NoSQL ones.
+ * a website there is no app server tile. Load balancers have a choice per layer (D047). Every data
+ * store (Postgres, MySQL, Redis, Elasticsearch) is a choice of one Database tile (D093).
  */
 function tilesFor(state: ReadonlySimState): Tile[] {
   const tiles: Tile[] = [];
   for (const componentType of COMPONENT_TYPES) {
-    if (componentType === 'mysql') continue; // on the SQL tile, with Postgres
+    // On the Database tile, with Postgres (D093).
+    if (componentType !== 'postgres' && (DATABASE_TYPES as readonly string[]).includes(componentType))
+      continue;
     const definition = getDefinition(componentType);
     let style: { tag: string; accent: string } = COMPONENT_STYLE[componentType];
     const single = (name: string): Choice => ({
@@ -79,15 +81,16 @@ function tilesFor(state: ReadonlySimState): Tile[] {
       if (choices.length === 0) continue;
       if (choices.length === 1 && choices[0]) name = choices[0].name;
     } else if (componentType === 'postgres') {
-      name = 'SQL';
-      style = SQL_TILE_STYLE;
-      choices = SQL_TYPES.map((engine) => {
-        const engineDefinition = getDefinition(engine);
+      name = 'Database';
+      style = DATABASE_TILE_STYLE;
+      choices = DATABASE_TYPES.map((type) => {
+        const typeDefinition = getDefinition(type);
         return {
-          key: engine,
-          drag: { componentType: engine },
-          name: engineDefinition.displayName,
-          tooltip: `${engineDefinition.displayName}: ${engineDefinition.description}`,
+          key: type,
+          drag: { componentType: type },
+          // A soft hyphen lets a long name wrap as "Elastic-" / "search" instead of mid-letter.
+          name: type === 'elasticsearch' ? 'Elastic\u00adsearch' : typeDefinition.displayName,
+          tooltip: `${typeDefinition.displayName}: ${typeDefinition.description}`,
         };
       });
     } else {
