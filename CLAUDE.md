@@ -52,6 +52,7 @@ npm run check        # typecheck + lint + format check + tests: run before finis
 npm test             # tests only
 npm run format       # auto-format
 npm run build        # production build
+npm run balance      # balance report: reference infrastructures across user counts (D125)
 ```
 
 ## Commits

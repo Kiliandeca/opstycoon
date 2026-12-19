@@ -946,3 +946,33 @@ Append-only. Each entry: date, decision, why, and alternatives considered. To re
 - **Decision:** every component card (not websites, which don't run on a VM) gets a **Usage** tab, like the VM card (D120): its CPU (cores) and memory (MB) now, and a graph of each over the last 2 minutes of game time, one point per second. The other cards' content moves to an **Overview** tab; Elasticsearch's card gets Usage as a third tab after Node and Cluster (D112). The graphs have **no limit line**: each is scaled to its own peak in the window. A gap is a time the component wasn't running or starting.
 - **One notion of memory:** a component's memory is **what Linux sees**, its resident memory, the same number the VM's memory and the OOM killer add up (D107). For Elasticsearch it climbs to its max heap and stays there (D119). The JVM's heap used and its garbage-collection sawtooth stay in the engine but are not drawn, which replaces D120's plan to show them in Elasticsearch's card.
 - **Why:** The owner's choices (2026-12-19): a Usage tab on components like the VM's; no limit line; and "only 1 notion of memory", picking what Linux sees over making the JVM give memory back after each GC (unrealistic for Elasticsearch, whose heap is sized up front).
+
+## D125: A headless balance report runs reference infrastructures across user counts (2026-12-19)
+
+- **Decision:** `npm run balance` runs the game's engine without the UI, with a fixed seed, on **reference infrastructures** (for now the basic world and the starter world) at several multiples of their websites' users. For each run it reports requests per second, served, failed and availability, and per VM its CPU (what its components want, so past 100% when starved) and memory, average and peak, with the component using the most CPU. It prints Markdown, so a run can be pasted or saved and compared with the next. Target ranges and flags come once the owner sets the targets (I-148, point 1); more reference infrastructures can be added as the game grows.
+- **Why:** The owner's go-ahead (2026-12-19) to build the balance report proposed in I-148, after research on balancing practice: fixed test scenarios checked after every change to the tuning values, as in Zubek's test cities, with simulated sweeps instead of one snapshot.
+
+## D126: Balance targets follow a scaling ladder of stages, each ending at a chosen bottleneck (2026-12-19)
+
+- **Decision:** the game is balanced along a **scaling ladder**, the path of a growing web service. Each stage is a reference infrastructure in the balance report (D125), with the bottleneck that should end it and the users where it ends:
+  1. website → 1 app → 1 database: ends when the **app's CPU** is full; resizing the app VM buys time, then the player moves to stage 2.
+  2. website → load balancer → several apps → 1 database: ends when the **database** is full.
+  3. adds a Redis cache and read replicas: ends when the **primary's writes** are full; later stages (sharding, queues...) come later.
+     The user counts where each stage ends, which value is changed to produce them, and how saturation and a database bottleneck show are decided next, one at a time (I-149).
+- **Why:** The owner's idea (2026-12-19): the most basic setup should work until some number of users, then force multiple apps behind a load balancer, which works until a next number. The owner approved the ladder as the frame for the targets (I-148, point 1).
+- **In the report:** stages 1 and 2 are scenarios of their own (`scenarios/ladder.ts`: plain average apps, 2 vCPU VMs, 1,000 baseline users) and replace the basic world in the report; the starter stays. Each run prints a **projected ceiling**: the users at which the first VM's CPU would be full, extrapolated linearly from the run. First reading: stage 1 ends at about 20,000 users at app-1, and stage 2 at about 60,000 at its apps, not at the database, which confirms the database bottleneck is missing (I-149).
+
+## D127: A game starts at 500 users, and ladder stage 1 ends around 2,000 (2026-12-19)
+
+- **Decision:** a new website starts with **500 users**, and ladder stage 1 (D126: website, one app on 2 vCPU, one database) ends around **2,000 users**, at the app's CPU; resizing that app VM to 8 vCPU stretches it to about 8,000. The balance report checks stage 1 against this target, within ±25%. The value changed to produce it is decided next; the new website default moves to 500 together with that change, so the game isn't left even more idle in between. Stage 2's numbers stay proposed (I-149).
+- **Why:** The owner's choice (2026-12-19) of the proposed anchors: the player hits the first wall after growing four times, with room to buy time by scaling up.
+
+## D128: App and SQL requests cost 10 times their real CPU, and new websites start at 500 users (2026-12-19)
+
+- **Decision:** the balance lever for stage 1 (D127) is the **CPU per request**: an app server's own code costs **100 ms** per request (real order of magnitude: 10 ms), and Postgres and MySQL requests cost **10 times** their real CPU too: a read 2 ms, a write 10 ms, a replica applying one change 1 ms. Load balancers, Redis and Elasticsearch keep their real costs. Requests per user stay at 0.01 per second, so traffic and the number of packets don't change. A new website now starts with **500 users**. D100's per-type costs stay, scaled: their ratios still decide where load lands.
+- **Why:** The owner's choice (2026-12-19) among more requests per user, one packet standing for several requests, or more CPU per request: "It's a game so it's ok if the request consume more CPU than IRL", and the same for Postgres. It keeps the packet count, and so browser performance, unchanged. `docs/research/resource-usage.md` keeps the real values, and the game's ×10 is noted there.
+
+## D129: Ladder stage 2 ends at the database around 10,000 users; SQL costs 50 times its real CPU (2026-12-19)
+
+- **Decision:** ladder stage 2 (D126) ends when its **database's CPU** is full, around **10,000 users**: its 3 app servers hold about 6,000, so the player adds app servers, and around 10,000 the single database is what stops them. To get there, Postgres and MySQL requests cost **50 times** their real CPU (was 10 times, D128): a read 10 ms, a write 50 ms, a replica applying one change 5 ms. The app stays at 10 times (100 ms). The balance report checks the database's own projected ceiling for stage 2, within ±25%, whatever fills first with 3 apps.
+- **Why:** The owner's choice (2026-12-19) of the proposed stage 2 anchor. Measured before the change: the database used 0.084 cores at 2,000 users, so it would only fill around 48,000; about five times heavier queries bring it near 10,000.

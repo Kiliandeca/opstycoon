@@ -19,6 +19,8 @@ Confidence: CPU costs vary by 10× or more with the workload (query shape, paylo
 | Elasticsearch            | Index one document (per copy)     | ~1 ms             | analysis and indexing, paid again on every replica copy _(unverified)_                                                                    |
 | Elasticsearch            | Coordinate (forward) a request    | ~0.1 ms           | the receiving node routes it to the shard copy _(unverified)_                                                                             |
 
+These are the real orders of magnitude. The game charges more, as balance choices: **10 times** for the web app (D128: 100 ms per request), so a single app server on 2 vCPU fills around 2,000 users (D127), and **50 times** for Postgres and MySQL (D129: 10 ms per read, 50 ms per write, 5 ms per replicated change), so a single database on 2 vCPU fills around 10,000 users. Load balancers, Redis and Elasticsearch are charged their real costs.
+
 ## Start time
 
 How long the process takes from launch until it accepts requests, on a small VM with an empty or small dataset. Used for D109.

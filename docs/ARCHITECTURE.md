@@ -34,10 +34,11 @@ src/
 │   ├── groupMembership.ts    # Group lookups shared with topology (no import cycle)
 │   ├── names.ts              # Random website domain names (D019)
 │   ├── save.ts               # Save format: versioned JSON of the whole world (D028)
+│   ├── balance.ts            # Balance report: reference infrastructures across user counts (D125)
 │   ├── types.ts / state.ts / rng.ts / changes.ts
 │   ├── components/           # One file per component type + registry
 │   ├── systems/              # Behaviors over time: traffic, health checks, metrics
-│   └── scenarios/            # Starting topologies
+│   └── scenarios/            # Starting topologies, and the scaling ladder's stages (ladder.ts, D126)
 └── ui/
     ├── App.tsx               # Layout
     ├── simulation/           # Provider, game loop and hooks connecting React to the engine
@@ -45,6 +46,8 @@ src/
     ├── panels/               # Control bar, palette, inspector, VM card, host picker, status bar
     ├── presenters/           # Pure functions turning sim state into display text and colors
     └── saves.ts              # Autosave and named saves in localStorage (D028)
+scripts/
+└── balance.ts                # `npm run balance`: prints the balance report as Markdown (D125)
 ```
 
 ## Rules (enforced by ESLint where possible)

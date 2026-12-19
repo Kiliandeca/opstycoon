@@ -265,6 +265,13 @@ Autoscaling, auto-failover, runbooks that react to alerts, scheduled backups, Ia
 Status: Proposed. Open question.
 Shipping features increases revenue but risks incidents (memory leaks, bad deploys). It would unlock canary and rollback strategies.
 
+### I-149: Cloud managed components (owner idea, 2026-12-19)
+
+Status: Proposed. For later.
+Managed versions of the components (a managed database, cache, search cluster, load balancer) that the player buys instead of building. They **cost a lot more** than running the same software on VMs, but the player **doesn't manage the VM**: no VM sizing, no OS boot, no OOM killer, no restarts by hand. The trade-off is money against operational work, like the real "buy vs build" choice. Vendor-neutral names (I-003), for example "Managed Postgres", not RDS.
+
+Open points for later: what is still the player's job (the instance size or tier, its limits, maybe its maintenance windows); which failures still happen and how they look (a managed failover still takes time, a tier still has a capacity); fewer knobs than self-hosted. Related: I-112's "Managed Postgres" row (RDS Multi-AZ, Aurora, Cloud SQL), I-010 (money), I-019 (automation as late game).
+
 ---
 
 ## Progression
@@ -942,3 +949,58 @@ Today a booting VM has no usage: its graphs show a gap for the 10 s boot (D116, 
 - **B. Keep the gap:** like an agent-based monitoring view; the boot stays visible only as the gap and the Booting status.
 
 Suggested: A, because it shows what a resize or reboot costs, and the 1 vCPU figure is _(unverified)_ and could go in `docs/research/resource-usage.md` once checked.
+
+### I-148: How to balance the game: owner targets, a headless balance report, tuned numbers (owner question, 2026-12-19)
+
+Status: **Proposed**; point 2, the balance report, is **Accepted (D125)**.
+
+The owner noticed CPU looks low. Why: the per-request costs are realistic (app 10 ms, a SQL read 0.2 ms, D100), but traffic is small: 2,000 users send 20 requests/s (`requestsPerUserPerSecond` 0.01), so three app servers share 0.2 cores, about 3 to 5% of a 2 vCPU VM each, and Postgres uses a few thousandths of a core. A real server handles hundreds or thousands of requests per second.
+
+Proposed split of the work:
+
+1. **The owner sets the targets** (design, so it's the owner's call): for example, the starter scenario's VMs sit at 20 to 40% CPU; one app server on a 2 vCPU VM saturates around N users; a database becomes the bottleneck before the app tier at some point; how fast the player should feel pressure.
+2. **An LLM builds a balance report:** a headless script (for example `npm run balance`) that runs scenarios with a fixed seed at several user counts and prints, per component and VM, CPU, memory, latency and failures. Deterministic, so every run is comparable, and it runs in seconds.
+3. **An LLM tunes the numbers** to hit the targets and records them in a balance doc. The levers, each with a realism cost: more requests per user (or "one request in the game stands for N real ones"), higher costs per request, smaller VMs, or more users per website.
+4. **The owner playtests** and adjusts the targets; the report is rerun after every change to the numbers.
+
+Open question: which lever to use. Scaling traffic (more requests, same costs) keeps the per-request numbers real, which matters for realism (the owner is a DevOps engineer).
+
+**What the industry does (searched 2026-12-19), and how it maps here:**
+
+- **One master table of tuning values, checked against fixed test scenarios.** For a city builder, Robert Zubek's team kept every value in a master spreadsheet that fed models of several _test cities_ (small, large, specific building mixes); a change propagated to all of them at once, and values drifting too far were highlighted ([How to Tune a Simulation Game](https://gamedeveloper.com/design/how-to-tune-a-simulation-game)). Here: `SIM_CONFIG` is already the master table; the balance report runs a set of **reference infrastructures** (the starter, a minimal one, a large one, a database-heavy one) and flags each number outside its target range.
+- **Targets and core ratios first, numbers second.** Balancing is tuning after the structure is set; keep a few core ratios in view ([DEV Community guide](https://dev.to/hiroshi_takamura_c851fe71/game-economy-balancing-how-to-tune-rewards-costs-and-progression-2ale)). Here, candidate ratios: users one vCPU of app serves; the headroom of the starter at its starting traffic; which tier saturates first as traffic grows.
+- **Simulate the curve, not one point, and several player types.** Check progression over time for different player profiles, not one snapshot (same guide); a difficulty curve is how difficulty moves over time, and progression is a separate ramp ([Schreiber and Romero, Game Balance](https://www.routledge.com/Game-Balance/Schreiber-Romero/p/book/9781315156422)). Zubek raises sinks and consumption as the player advances. Here: run each reference infrastructure across a sweep of users (traffic is the pressure that grows), and later along the game's progression.
+- **Search the parameters automatically.** Studios run many headless playthroughs and search parameter combinations, grid or smarter, to find values that meet the targets ([Unity Game Simulation](https://blog.unity.com/en/technology/over-the-past-year-unity-game-simulation-has-enabled-developers-to-balance-their-games)); research tools let the designer draw the target and search for parameters that come closest ([Exploring Gameplay With AI Agents](https://arxiv.org/pdf/1811.06962), [arXiv 2304.08699](https://arxiv.org/abs/2304.08699v1)). Here: the deterministic engine makes this cheap; an LLM or a script can sweep the levers.
+- **Simulation doesn't measure feel.** It misses perceived fairness and how surprises feel, so playtests stay necessary (DEV Community guide); balancing never ends cleanly and relies on measuring play ([Game Developer](https://gamedeveloper.com/programming/game-balancing-the-science-behind-a-fun-and-successful-casual-game)). Here: the owner's playtests set and correct the targets.
+- **Don't auto-balance at runtime.** Adjusting the economy automatically while playing can damage a game ([Game Developer](https://www.gamedeveloper.com/design/the-trials-and-tribulations-of-balancing-your-in-game-economy)). Here: balancing changes `SIM_CONFIG` between versions, never during a game.
+
+### I-149: The scaling ladder: reference stages, each ending at a chosen bottleneck (owner idea, 2026-12-19)
+
+Status: the ladder of stages is **Accepted (D126)**; stage 1's anchors (start at 500, end around 2,000) are **Accepted (D127)**; the lever is **Accepted (D128)**: more CPU per request, for the app and SQL; stage 2 ending at the database around 10,000 is **Accepted (D129)**; the two missing pieces below are still **Proposed**. Turns I-148's targets into stages the balance report checks (D125).
+
+The owner's idea: the most basic setup (one website, one app, one database) works until some number of users, then forces the player to add app servers behind a load balancer; that setup works until a next number, and so on. This is the classic path of a growing web service, so each stage is a reference infrastructure with **the bottleneck that ends it** and **the users where it ends**:
+
+| Stage | Infrastructure                     | Ends when                     | Player's way out                            |
+| ----- | ---------------------------------- | ----------------------------- | ------------------------------------------- |
+| 1     | website → 1 app → 1 database       | the app's CPU is full         | resize the app VM (buys time), then stage 2 |
+| 2     | website → LB → N apps → 1 database | the database is full          | stage 3                                     |
+| 3     | + Redis cache, read replicas       | the primary's writes are full | later stages (sharding, queues...)          |
+
+**How to pick the numbers.** A stage's ceiling follows from a few values: users an app server holds ≈ its vCPUs ÷ (requests per user per second × CPU per request). Today: 2 ÷ (0.01 × 10 ms) = **20,000 users** for one app on 2 vCPU, which is also the website's maximum (`maxUsers`), so stage 1 never ends. Choosing the ceilings is a pacing choice (how long each stage lasts), then the values are set to produce them. Proposed anchors, to adjust in playtests:
+
+- start a game at **500 users**; stage 1 ends around **2,000 users** on a 2 vCPU app (around 8,000 if resized to 8 vCPU);
+- stage 2 with 3 apps of 2 vCPU holds about **6,000**; the database should end it somewhere around **10,000**;
+- raise `maxUsers` so later stages have room.
+
+**Which value to change to get there**, each with a cost:
+
+- **Requests per user** (0.01 → 0.1, one request every 10 s per active user, which is realistic): keeps CPU per request real, but makes 10× more packets, which costs browser performance at high traffic.
+- **One packet stands for several requests** (sampling, allowed by D008): same effect on load with no extra packets; the dots become a sample.
+- **CPU per request** (app 10 ms → 100 ms): no extra packets, but 100 ms of CPU is a heavy page.
+
+**Two things that must exist for a stage to "end" visibly:**
+
+- **Saturation has consequences**: today a starved VM changes nothing for requests. Queues and timeouts (D099) make a full app slow, then fail, which is what pushes the player to the next stage.
+- **The database becomes a bottleneck** (done by D129, through costlier queries): before it, Postgres used under 5% even at 600 req/s, since each request cost it one 0.2 ms query. Real pages make several queries per request, and real Postgres also limits connections (`max_connections`, 100 by default). One of these is needed for stage 2 to end at the database.
+
+**Vertical scaling:** resizing the app VM to 8 vCPU multiplies stage 1's ceiling by 4. That's realistic (scale up first, then out) and fine as a way to buy time; without money in the game it's free, so the ladder may need a cost or a size cap later.

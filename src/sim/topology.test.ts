@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { SIM_CONFIG } from './config';
 import { createEmptyState } from './state';
 import {
   canConnect,
@@ -105,7 +106,7 @@ describe('websites', () => {
 
   it('start with the default users, clamped and rounded when changed', () => {
     const { state, site, lb } = world();
-    expect(site.users).toBe(2000);
+    expect(site.users).toBe(SIM_CONFIG.website.defaultUsers);
     setWebsiteUsers(state, site.id, 1234.6);
     expect(site.users).toBe(1235);
     setWebsiteUsers(state, site.id, -5);

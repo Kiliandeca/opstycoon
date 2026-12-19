@@ -16,8 +16,8 @@ export const SIM_CONFIG = {
   /** Share of user requests that are writes; the rest are reads. */
   writeRatio: 0.3,
   website: {
-    /** Users of a newly placed website. */
-    defaultUsers: 2000,
+    /** Users of a newly placed website: a new game's start (D127). */
+    defaultUsers: 500,
     maxUsers: 20000,
     /**
      * Requests per second each user generates (D019): one every 100 s on average, so 2,000 users
@@ -111,17 +111,24 @@ export const SIM_CONFIG = {
     ],
     /** Size of a new VM (D105): 2 vCPU, 4 GB. */
     defaultVmSize: '2c-4g',
-    /** CPU time one request costs a component, in seconds (D100). */
+    /**
+     * CPU time one request costs a component, in seconds (D100). The app's is 10 times its real
+     * order of magnitude (D128), so ladder stage 1 ends around 2,000 users (D127), and SQL's 50 times
+     * (D129), so stage 2 ends at the database around 10,000; the real values are in
+     * docs/research/resource-usage.md.
+     */
     cpuSeconds: {
       lbLayer7: 50e-6,
       lbLayer4: 10e-6,
-      /** The app's own code: usually the biggest cost of a request. */
-      app: 10e-3,
+      /** The app's own code: usually the biggest cost of a request. Real: about 10 ms. */
+      app: 100e-3,
       redis: 10e-6,
-      sqlRead: 0.2e-3,
-      sqlWrite: 1e-3,
-      /** A replica applying one change streamed from its primary (WAL replay, binlog apply). */
-      sqlReplicaApply: 0.1e-3,
+      /** Real: about 0.2 ms. */
+      sqlRead: 10e-3,
+      /** Real: about 1 ms. */
+      sqlWrite: 50e-3,
+      /** A replica applying one change streamed from its primary (WAL replay, binlog apply). Real: about 0.1 ms. */
+      sqlReplicaApply: 5e-3,
       searchQuery: 5e-3,
       /** Indexing one document, paid by the primary and again by each replica copy. */
       searchIndex: 1e-3,

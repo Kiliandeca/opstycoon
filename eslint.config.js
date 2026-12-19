@@ -54,5 +54,7 @@ export default tseslint.config(
       ],
     },
   },
+  // Command-line tools run in Node (D125).
+  { files: ['scripts/**/*.ts'], languageOptions: { globals: globals.node } },
   prettier,
 );

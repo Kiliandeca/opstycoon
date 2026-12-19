@@ -90,6 +90,8 @@ describe('logical databases (D052, D053)', () => {
   it('starts at its start size times the data-size trait, and grows by each write in data time', () => {
     const traitsA = { dataSize: 2, writeShare: 1 };
     const sim = world({ traitsA });
+    // Enough traffic for a steady count of writes, whatever a new website's users (D127).
+    sim.dispatch({ type: 'setWebsiteUsers', nodeId: 'a', users: 2000 });
     const start = website(sim, 'a').database.startBytes;
     const outcomes = runAndCollect(sim, 10);
     // Writes answered by db-1: served, or with their response still on the way back (I-130).
