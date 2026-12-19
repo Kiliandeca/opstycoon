@@ -118,6 +118,9 @@ export function hopEndpoints(
   };
   // Inside an Elasticsearch cluster, a hop goes straight across from border to border (D088).
   if (from.type === 'elasticsearch' && to.type === 'elasticsearch' && !hasEdge(state, fromId, toId)) {
+    // Between two members of one collapsed group it's hidden, like the cluster line (D096).
+    const stack = index.stackOf.get(from.id);
+    if (stack !== undefined && stack === index.stackOf.get(to.id)) return null;
     const start = borderPoint(drawnAt(from), nodeCenter(drawnAt(to)));
     const end = borderPoint(drawnAt(to), nodeCenter(drawnAt(from)));
     return { start, end, protocol: 'elasticsearch', reversed: false, straight: true };
@@ -164,8 +167,16 @@ export function replicationPoint(
   const from = state.nodes.get(packet.from);
   const to = state.nodes.get(packet.to);
   if (!from || !to) return null;
-  const start = borderPoint(from.position, nodeCenter(to.position));
-  const end = borderPoint(to.position, nodeCenter(from.position));
+  // Inside one collapsed group the line is hidden, and so are its packets (D096).
+  const index = displayIndex(state);
+  const fromStack = index.stackOf.get(from.id);
+  if (fromStack !== undefined && fromStack === index.stackOf.get(to.id)) return null;
+  const fromPosition =
+    (fromStack === undefined ? undefined : index.stackPositions.get(fromStack)) ?? from.position;
+  const toStack = index.stackOf.get(to.id);
+  const toPosition = (toStack === undefined ? undefined : index.stackPositions.get(toStack)) ?? to.position;
+  const start = borderPoint(fromPosition, nodeCenter(toPosition));
+  const end = borderPoint(toPosition, nodeCenter(fromPosition));
   const t = Math.min(1, packet.progress);
   return { x: start.x + (end.x - start.x) * t, y: start.y + (end.y - start.y) * t };
 }

@@ -7,7 +7,7 @@ import { parseSave } from './save';
 import type { Scenario } from './scenarios/scenario';
 import { clusterHealth, indexHealth, indexPrefix, randomSearchIndices } from './search';
 import { Simulation } from './simulation';
-import { handledBy, run, runAndCollect, TEST_SEED } from './testing';
+import { handledBy, run, runAndCollect, runUntilStarted, TEST_SEED } from './testing';
 import type { ElasticsearchNode, SearchCluster } from './types';
 
 /**
@@ -237,6 +237,7 @@ describe('Elasticsearch node loss and recovery (D087)', () => {
     sim.dispatch({ type: 'setNodeUp', nodeId: holder, up: false });
     run(sim, 10);
     sim.dispatch({ type: 'setNodeUp', nodeId: holder, up: true });
+    runUntilStarted(sim);
     run(sim, 5);
     const index = clusterOf(sim).indices.find((i) => i.name === name);
     expect(index && indexHealth(index)).toBe('green');
@@ -258,6 +259,7 @@ describe('Elasticsearch node loss and recovery (D087)', () => {
     expect(healthOf(index())).toBe('red');
     expect(outcomes.some((o) => o.result === 'failed' && o.reason === 'shardUnavailable')).toBe(true);
     sim.dispatch({ type: 'setNodeUp', nodeId: holder, up: true });
+    runUntilStarted(sim);
     run(sim, 2);
     expect(healthOf(index())).toBe('green');
     expect(index()?.copies[0]?.nodeId).toBe(holder);

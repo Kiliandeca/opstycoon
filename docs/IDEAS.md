@@ -21,6 +21,11 @@ Status: Proposed
 5. _Automate yourself out of a job._ The late game moves from firefighting to automation.
 6. _Observability is earned._ You start nearly blind and unlock monitoring, logs and tracing.
 
+### I-138: "Your design holds" as the payoff to design for (LLM idea, 2026-12-19)
+
+Status: Proposed
+The moment only this game gives: a VM dies under peak traffic and nothing happens, because the player spread the replicas and the cluster re-elected a master. Its mirror is the "aha" when a design fails for a real reason (the two-node Elasticsearch trap, D085). Design incidents and progression to produce these moments, and make them readable: show what survived and why (for example "1 node lost, 0 failed requests"). Realism is what makes them land for engineers.
+
 ### I-002: Target audience
 
 Status: Proposed
@@ -133,6 +138,42 @@ Status: Proposed. Later: needs a capacity model (CPU, memory, connections), whic
 Status: Parked until after the sandbox MVP (D007)
 Money (from successful requests), reputation (from meeting SLOs, lost on outages and data loss), maybe tech points (from resolved incidents) to buy tech tree unlocks.
 Owner's notes (2026-12-06): good ideas, but too soon. Planned order after the MVP: money and how it's generated, then tech points (used to **implement automations**), then reputation, and so on. Each one is decided separately.
+
+### I-140: Upgrades that improve the mechanisms: a tech tree, or the developers (owner idea, 2026-12-19)
+
+Status: Proposed. For later, after the resources (I-010).
+Unlocks that change the numbers of the capacity model: a shorter start time (D109), a smaller CPU cost per request (D100), a smaller memory footprint (D106), and so on. Two ways the owner sees to get them, not decided yet:
+
+- **A global tech tree** to unlock, paid with the resources of I-010 (money, tech points).
+- **The developers who build the apps.** The player asks them for improvements ("make the app start faster", "cache this query"); they ship a new version of the app some time later, and the player has to install it (deploy it on each app server, which could tie in with rolling deploys and the risk of a bad release).
+
+The engine already reads these numbers per software from `SIM_CONFIG.resources`, so an upgrade could become a per-website or per-app modifier on them. Related: I-134 (app technologies), I-010 (resources).
+
+### I-141: A start uses CPU, per software (owner question, 2026-12-19)
+
+Status: **Accepted (D115)**, the first two points; the third stays for later.
+The owner asked whether a start should spike the CPU, and whether that depends on the software. It does (facts in [research/resource-usage.md](research/resource-usage.md), "CPU during a start"): a JVM start is CPU-heavy, a database's start is light unless it recovers from a crash, Redis and load balancers use next to nothing. Proposal:
+
+- **A start CPU per software**, in cores, charged while it starts: JVM (Elasticsearch, later Java apps) about 1.5 cores, Postgres and MySQL about 0.2, Redis, load balancers and today's apps about 0.1 or less.
+- **A start needs that CPU to progress:** on a full VM it gets only its fair share, so it **starts slower**, and the components already running there slow down meanwhile. That gives a real chain: an OOM crash loop of Elasticsearch on a shared VM also eats the CPU of its neighbors.
+- Later: crash recovery after an OOM kill or a crash makes a database start longer and heavier than a clean start, and a JVM stays slower for a few seconds after it answers (warm-up).
+
+### I-142: Merge repair into restart (owner question, 2026-12-19)
+
+Status: **Accepted (D116)**.
+The owner's question: today a repair takes 5 s (D095), then the component starts (D109), two waits for what is one action in real life. What a "repair" is in real life depends on what broke:
+
+- **A crashed process** (what killing a component means today): an operator runs `systemctl restart` (or the service manager does it on its own). The only wait is the software's start.
+- **A VM that went down:** it's rebooted or replaced. A cloud VM takes tens of seconds to boot, from the API call to the OS ready _(unverified)_, then its services start.
+- **Real breakdowns** (a dead disk, corrupted data, a full disk, a bad config): replace the disk and resync, restore a backup, free space, roll back. Long and specific to each failure. None exists in the game yet.
+
+Proposal:
+
+- **A crashed component: the Repair button becomes "Restart"**, with no 5 s wait: it starts at once, taking its start time (D109, D115). One wait, one progress button ("Starting"). Double-click does the same.
+- **A down VM: "Repair VM" becomes "Reboot VM"**: the VM boots first (a boot time, about 10 s in the game), then everything on it starts.
+- **The 5 s repair goes away** (amends D095). D095 made breakdowns cost time; the start times now do that, more for heavy software (15 s for Elasticsearch) and almost nothing for a load balancer, like in real life.
+- **Later**, real breakdowns get their own fix, longer than a restart (with incidents, I-137).
+- Open: the green flash when it's back (D095) stays, at the end of the start.
 
 ### I-011: Failure condition
 
@@ -247,6 +288,11 @@ Status: Proposed
 | Noisy neighbor | random | Dedicated instances |
 | DDoS | event | WAF, rate limiting |
 | Domain expired | time | "Someone forgot to renew" |
+
+### I-137: Incidents you can see coming (LLM idea, 2026-12-19)
+
+Status: Proposed
+The best incidents are foreshadowed: a disk at 85% and climbing, a TLS certificate expiring in 6 days, replication lag growing, a spot VM's 2-minute reclaim notice. The player who watches can prevent them, which feels smart; the one who misses one feels it was fair. Fully random incidents with no warning feel cheap and should stay rare (hardware failure). Builds on I-040, I-032 (what you can see depends on observability).
 
 ### I-115: Vendor licensing events: relicensing "rug pulls" and price hikes (owner idea, 2026-12-06)
 
@@ -483,6 +529,43 @@ Simulate request _rates_ per tick, not individual requests:
 4. Aggregate end to end.
 
 Packets on wires are cosmetic samples drawn by the UI.
+
+### I-136: Capacity and load, the pressure that makes the game a game (owner topic, 2026-12-19)
+
+Status: Proposed. The owner picked it as the next topic to decide, one question at a time. Builds on I-053, I-062, I-114, I-118 (sizes), I-134. Unblocks money (a cloud bill only means something when capacity costs), incidents and SLOs.
+**Why:** today nothing saturates (SIMULATION.md, known simplifications), so the best answer is always "add more" and scaling solves nothing. With capacity, traffic growth creates the problem and the player's architecture is the answer (I-031, "problem before solution").
+
+Questions for the owner, in order (LLM recommendation for each; numbers to verify into `docs/research/` before modeling):
+
+1. ~~**What limits a component.**~~ → **Accepted (D098):** option A, the VM's CPU, and its memory too (D104). A ceiling per component on top of it later (I-139).
+   - **A. The VM:** each VM has a size (vCPU, RAM), and every component on it draws from the same CPU. Sharing a VM (D034) becomes a real trade-off: cheaper, but the noisy neighbor is your own Postgres. Matches reality, and gives I-118's sizes their meaning.
+   - **B. The component itself:** each component has its own fixed capacity; VMs stay shared fate only. Simpler, but VM placement only matters for failures.
+   - LLM recommendation: A, starting with CPU only (RAM, disk and connections later, one at a time).
+2. ~~**What happens when a component is full.**~~ → **Accepted (D099):** queues, then timeouts, each kind in its own real way. Realistic: requests **queue**, latency grows, then they **time out** and fail, and each kind overloads in its own real way: an app server's worker pool queues then the LB answers 502/504, Postgres slows down past a few active queries per core (research/postgres.md), Redis is single-threaded so its latency climbs for everyone, Elasticsearch rejects with HTTP 429 when its search thread pool queue is full _(unverified)_. The alternative is a hard cap where excess fails at once (simpler, less realistic, no visible "getting slow" phase). LLM recommendation: queues and timeouts.
+3. ~~**Cost per request.**~~ → **Accepted (D100):** a CPU cost per request type per component, real orders of magnitude. Not every request costs the same: an LB hop is nearly free, a Redis hit is cheap, a write costs more than a read, a search costs more still, and a cache miss costs the app twice. LLM recommendation: a CPU cost per request type per component, real orders of magnitude.
+4. ~~**Latency as a number the player sees.**~~ → **Accepted (D101):** two clocks, real latency in ms, the animation a slowed-down view. Where it's shown is question 5. Today a hop takes 0.45 s to animate, which isn't real network time. Proposal: the animation stays a slowed-down view; the reported latency is queue wait + service time in milliseconds, shown per website (p50, p95) and per node. LLM recommendation: yes, keep both clocks apart.
+5. **How load shows on the diagram.** ~~A CPU bar on each node and VM, latency in the website card and status bar~~ → **Accepted (D102):** details in a usage tab of each card (website: throughput and latency graph; VM: total bar in the infrastructure view, breakdown in its card), and the diagram shows a clue only when something is wrong. Still open:
+   - **Requests waiting** in front of a full node: later (owner, 2026-12-19).
+   - **The clue, and a starved component** (owner question, 2026-12-19: if the VM is full, the app is starved, not at its own limit, so its percentage alone misleads). Facts in [research/linux-cpu.md](research/linux-cpu.md): on a plain VM a process has no cap; when the VM is full every process on it gets less than it wants and slows down, while its own CPU % can look moderate. A process is capped only when it's single-threaded (I-139) or under a cgroup limit (containers, Kubernetes, I-118), where it's throttled even if the VM has room. With D098 alone, only the first case exists. Proposal:
+     - Each component tracks what it **wanted** and what it **got**. Its usage tab shows its CPU in cores (`0.8 / 2 vCPU`, like `top`'s per-core %), with the unmet part hatched: "wanted 1.4, got 0.8".
+     - **VM full:** ~~the clue is on the VM box in the infrastructure view (its bar turns amber, then red)~~ → **Accepted (D103)**, with CPU and memory as two bars on one line at the top of the box. **Rejected** by the owner (2026-12-19): no warning in the logical view; the clue is on the VM box only. ~~In the logical view, an amber "CPU starved" mark on each component that isn't getting what it wants, naming the cause ("vm-1 is full"). The symptom is where the player looks, and it points to the cause, as an engineer goes from a slow app to the host's load average.~~
+     - **Component at its own cap** (later, with I-139 or Kubernetes limits): a different mark, "at its CPU limit" or "throttled", since the fix is different (scale out or raise the limit, not move it).
+6. **Scale.** Real app servers handle hundreds of requests per second per core _(unverified)_, and today 2,000 users ≈ 20 req/s, so with real costs the starter world never saturates. Either users go much higher (with packets standing for several requests, D008), or capacities are scaled down (unrealistic). LLM recommendation: real costs and bigger user counts.
+7. **What the player can do about it** in the sandbox: scale out (more app servers behind the LB), scale up (a bigger VM, free for now, costed with money later), spread components across VMs, add a cache. Read replicas stay a later, deliberate setup (D046).
+8. **Engine model** (affects scale and what the player sees): keep one request per packet with a queue at each node, so latency emerges by itself, and weight packets when rates get high; or switch to I-062's flow model (rates and a `base / (1 - util)` latency formula, packets cosmetic). LLM recommendation: queues per request now, since the engine already moves requests one by one.
+
+Later, not in this topic: timeouts with client retries (retry storms), autoscaling, connection limits (I-114), app server technologies (I-134), traffic curves (I-014).
+
+### I-139: Each component has its own ceiling, and gets slower as it gets busier (owner idea, 2026-12-19)
+
+Status: Proposed, for later (after D098's VM capacity). The owner's direction: on top of the VM's limit, a component has an upper limit of its own, and the more requests it handles the slower the whole thing gets, like a curve that flattens.
+**What's real here** (to verify and write into `docs/research/` before modeling):
+
+- **Throughput flattens, then can drop.** The Universal Scalability Law (Neil Gunther) models it: throughput `X(N) = λN / (1 + σ(N−1) + κN(N−1))` for N concurrent requests, where σ is contention (waiting on a shared lock or resource, which flattens the curve, like Amdahl's law) and κ is coherency (keeping copies in sync, which makes the curve go **down** past a peak). So the shape is often worse than logarithmic: past the peak, more load means less work done. Postgres is the textbook case: throughput peaks at a few active connections per core, then falls (research/postgres.md).
+- **Some ceilings don't move with the VM:** Redis runs commands on one thread, so it tops out near one core whatever the VM size _(unverified: I/O threads since Redis 6 help only network I/O)_; a Node.js process is one event loop; PgBouncer is single-threaded (research/postgres.md). A bigger VM doesn't help them; more instances (sharding, more processes) do.
+- **Latency rises before throughput stops:** queueing makes latency climb steeply as utilization nears 100% (about `1 / (1 − utilization)`), which is the "slower and slower" the player feels.
+
+**How it could play:** scaling up stops paying off at some point and the player has to scale out, which is the real lesson. Each component gets its curve (σ, κ, single-threaded or not) from its real behavior; the VM's CPU (D098) stays the outer limit.
 
 ### I-063: Graph model
 
@@ -774,7 +857,7 @@ Open: is a migration an action with a progress bar (I-119), a link the player dr
 
 ### I-129: Groups in the logical view, shown as a stack of replicas (owner idea, 2026-12-06)
 
-Status: Proposed; point 1 Accepted (D063, view only), point 2 Accepted (D064, identical members only), point 3 Accepted (D065, wiring a group wires every member), point 4 Accepted (D066, stacked look), point 5 Accepted (D067, expand in place), point 6 creation Accepted (D068, drag onto an identical node or select and group), joining Accepted (D069, an unwired node adopts the group's wires), ungrouping and leaving Accepted (D070), point 7 Accepted (D071, editable name), point 8 Accepted (D072, infrastructure view unchanged), kinds Accepted (D073, any kind but websites and SQL nodes), nesting Rejected for now (D074, identical groups merge instead), expanded state saved (D075). Only SQL clusters as groups remain proposed. Later extended to SQL clusters. Ties to D010 ("collapsible cluster nodes" as a planned mitigation) and I-118 (Kubernetes).
+Status: Proposed; point 1 Accepted (D063, view only), point 2 Accepted (D064, identical members only), point 3 Accepted (D065, wiring a group wires every member), point 4 Accepted (D066, stacked look), point 5 Accepted (D067, expand in place), point 6 creation Accepted (D068, drag onto an identical node or select and group), joining Accepted (D069, an unwired node adopts the group's wires), ungrouping and leaving Accepted (D070), point 7 Accepted (D071, editable name), point 8 Accepted (D072, infrastructure view unchanged), kinds Accepted (D073, any kind but websites and SQL nodes), nesting Rejected for now (D074, identical groups merge instead), expanded state saved (D075), SQL and Elasticsearch clusters as groups Accepted (D096, drag and drop within one cluster, partial clusters allowed). Ties to D010 ("collapsible cluster nodes" as a planned mitigation) and I-118 (Kubernetes).
 **Owner's idea:** group related things together in the logical view to build abstractions. Three identical app servers become one group node with the same inputs and outputs; the stack shows there are several replicas. The player can look inside and ungroup.
 
 Real-world counterparts: a load balancer **target group** / AWS Auto Scaling group, a Kubernetes **Deployment** (replicas behind one Service), an Nginx `upstream` block. They all say "these N instances are interchangeable".
@@ -790,7 +873,7 @@ Real-world counterparts: a load balancer **target group** / AWS Auto Scaling gro
 7. **Accepted (D071).** **Name:** editable label in the group's card, default from the content (`shop-xyz app`; the badge shows the count).
 8. **Accepted (D072).** **Infrastructure view:** unchanged, members stay chips on their own VMs. Grouping three app servers that share one VM is allowed, and is exactly the hidden trap the infra view reveals (D039).
 
-**Later: SQL clusters.** A Postgres or MySQL cluster (D031, D051) is already a natural group, so it can collapse with the same mechanism: the top card is the primary, the back layers are replicas, the replication lines are hidden while collapsed, the badge reads "1 primary + 2 replicas", and Promote stays in the card. Membership follows the cluster (linking adds a member) instead of rule 2, and the "primary down" state shows on the stack. Redis replicas and Sentinel later fit the same shape.
+**Accepted (D096), with Elasticsearch too, created by drag and drop within one cluster instead of following it.** **Later: SQL clusters.** A Postgres or MySQL cluster (D031, D051) is already a natural group, so it can collapse with the same mechanism: the top card is the primary, the back layers are replicas, the replication lines are hidden while collapsed, the badge reads "1 primary + 2 replicas", and Promote stays in the card. Membership follows the cluster (linking adds a member) instead of rule 2, and the "primary down" state shows on the stack. Redis replicas and Sentinel later fit the same shape.
 
 Open: _(answered by D073: any kind, same rules, except websites and SQL nodes)_ are groups only for app servers at first, or any component kind (load balancers, Redis)? _(answered by D074: no nesting for now; identical groups merge)_ Can groups nest (a group of groups, e.g. per region)? _(answered by D075: yes, it's saved)_ Should a group remember its expanded or collapsed state in the save?
 

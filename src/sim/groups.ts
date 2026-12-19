@@ -1,8 +1,20 @@
 import { markChanged, markTopologyChanged } from './changes';
 import { getDefinition } from './components/registry';
 import { lbLayerName } from './components/loadBalancer';
-import { groupOfNode, markGroupChanged } from './groupMembership';
-import { canConnect, connect, disconnect, edgeIdOf, hasEdge, type Result } from './topology';
+import { isSql } from './clusters';
+import { dropFromGroup, groupOfNode, markGroupChanged } from './groupMembership';
+import { isElasticsearch } from './search';
+import {
+  canConnect,
+  canLink,
+  connect,
+  disconnect,
+  edgeIdOf,
+  hasEdge,
+  link,
+  unlink,
+  type Result,
+} from './topology';
 import type {
   ComponentType,
   DeepReadonly,
@@ -23,8 +35,23 @@ import type {
 const OK: Result = { ok: true };
 const error = (message: string): Result => ({ ok: false, error: message });
 
-/** Kinds that can be grouped (D073). Websites are unique; SQL nodes will be grouped through clusters. */
-export const GROUPABLE_TYPES: readonly ComponentType[] = ['loadBalancer', 'appServer', 'redis'];
+/**
+ * Kinds that can be grouped (D073). Websites are unique. Postgres, MySQL and Elasticsearch nodes
+ * group within one cluster (D096).
+ */
+export const GROUPABLE_TYPES: readonly ComponentType[] = [
+  'loadBalancer',
+  'appServer',
+  'redis',
+  'postgres',
+  'mysql',
+  'elasticsearch',
+];
+
+/** The cluster a node belongs to, for the kinds that form clusters (D031, D084); null otherwise. */
+export function clusterOfNode(node: DeepReadonly<SimNode>): string | null {
+  return isSql(node) || isElasticsearch(node) ? node.cluster : null;
+}
 
 /** Read-only view needed by the group checks, so the UI can call them on its readonly state. */
 export type GroupsView = DeepReadonly<Pick<SimState, 'nodes' | 'edges' | 'outgoing' | 'groups'>>;
@@ -114,6 +141,11 @@ function settingsDifference(reference: NodeView, node: NodeView): string | null 
   }
   if (node.type === 'appServer' && reference.type === 'appServer' && node.websiteId !== reference.websiteId) {
     return `${node.label} runs another website's application than ${reference.label}`;
+  }
+  // Cluster nodes group within their cluster (D096): link them first to group them.
+  const cluster = clusterOfNode(node);
+  if (cluster !== null && cluster !== clusterOfNode(reference)) {
+    return `${node.label} is in cluster ${cluster}, not ${clusterOfNode(reference) ?? ''}: link it first`;
   }
   return null;
 }
@@ -223,7 +255,7 @@ function defaultName(state: SimState, member: SimNode): string {
     return website ? `${website.label} app` : 'app';
   }
   if (member.type === 'loadBalancer') return lbLayerName(member.layer);
-  return getDefinition(member.type).displayName;
+  return clusterOfNode(member) ?? getDefinition(member.type).displayName;
 }
 
 /**
@@ -340,5 +372,57 @@ export function moveGroup(state: SimState, groupId: GroupId, position: Position)
   }
   markGroupChanged(state, found);
   markChanged(state);
+  return OK;
+}
+
+/**
+ * The node a link end stands for (D031, D084): a group's (or member's) cluster is the same for
+ * every member, so any member does as the source.
+ */
+function linkSource(state: GroupsView, id: string): NodeId | null {
+  const found = state.groups.get(id);
+  if (found) return found.members[0] ?? null;
+  return state.nodes.has(id) ? id : null;
+}
+
+/**
+ * Check a link drawn from a node or group onto a node, without changing anything. A collapsed
+ * group can't be the node that joins: its members would have to move one by one (D096).
+ */
+export function canLinkEnds(state: GroupsView, source: string, target: string): Result {
+  const from = linkSource(state, source);
+  if (from === null) return error('Unknown node');
+  if (state.groups.has(target)) return error('Expand the group to link one of its nodes');
+  return canLink(state, from, target);
+}
+
+/**
+ * Link `target` into the cluster of `source` (D031, D084), with groups kept in step (D096): the
+ * target leaves its own group, since it changes cluster, and joins the source's group when it
+ * can be identical to it: with no wires it adopts the group's wires (like D069), with the same
+ * wires it just joins, otherwise it stays beside the group.
+ */
+export function linkEnds(state: SimState, source: string, target: string): Result {
+  const check = canLinkEnds(state, source, target);
+  if (!check.ok) return check;
+  const from = linkSource(state, source) as NodeId;
+  const result = link(state, from, target);
+  if (!result.ok) return result;
+  dropFromGroup(state, target);
+  const found = groupOfNode(state.groups, from);
+  if (found) {
+    const plan = planGroup(state, [found.id, target]);
+    if (typeof plan !== 'string') group(state, [found.id, target]);
+  }
+  markTopologyChanged(state);
+  return OK;
+}
+
+/** Detach a node from its cluster (D031, D084); it leaves its group too, being in another cluster now (D096). */
+export function unlinkNode(state: SimState, nodeId: NodeId): Result {
+  const result = unlink(state, nodeId);
+  if (!result.ok) return result;
+  dropFromGroup(state, nodeId);
+  markTopologyChanged(state);
   return OK;
 }

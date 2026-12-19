@@ -45,6 +45,22 @@ export function run(sim: Simulation, seconds: number): void {
   runAndCollect(sim, seconds);
 }
 
+/**
+ * Run until no VM is booting and no component is starting any more (D109, D116): new, restarted
+ * and rebooted components answer only once started. Stops after `maxSeconds` (a crash loop never ends).
+ */
+export function runUntilStarted(sim: Simulation, maxSeconds = 30): void {
+  const maxTicks = Math.round(maxSeconds / SIM_CONFIG.tickSeconds);
+  for (let i = 0; i < maxTicks; i++) {
+    const state = sim.getState();
+    const busy =
+      [...state.nodes.values()].some((node) => node.starting) ||
+      [...state.vms.values()].some((vm) => vm.booting);
+    if (!busy) return;
+    sim.step();
+  }
+}
+
 /** Run for `seconds` and count where each new request from `websiteId` was sent first (by target id). */
 export function firstHops(sim: Simulation, seconds: number, websiteId = 'website'): Map<string, number> {
   const seen = new Set<number>();

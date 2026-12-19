@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react';
-import { canRemoveVm, type VmId } from '../../sim';
+import { canRemoveVm, SIM_CONFIG, VM_SIZES, vmSizeLabel, type VmId, type VmSizeId } from '../../sim';
 import { cx } from '../classNames';
 import { presentNode } from '../presenters/nodePresenter';
-import { nodesOnVm } from '../presenters/vmPresenter';
+import { nodesOnVm, presentVmUsage } from '../presenters/vmPresenter';
 import { useSimState, useSimulation } from '../simulation/hooks';
 import styles from './Inspector.module.css';
 import { PinButton } from './PinButton';
 import { DRAG_HANDLE } from './useDraggableCard';
-import { RepairActionButton } from './RepairActionButton';
+import { RestartActionButton } from './RestartActionButton';
 
 interface Props {
   readonly selectedVmId: VmId | null;
@@ -18,7 +18,7 @@ interface Props {
 }
 
 /**
- * Card of the selected VM in the infrastructure view (D038): rename, kill or repair, and delete
+ * Card of the selected VM in the infrastructure view (D038): rename, kill or reboot, and delete
  * once it's empty. Renders nothing when no VM is selected.
  */
 export function VmCard({ selectedVmId, onClose, pinned, onTogglePin }: Props) {
@@ -46,6 +46,30 @@ export function VmCard({ selectedVmId, onClose, pinned, onTogglePin }: Props) {
       </p>
 
       <section className={styles.section}>
+        <h3 className={styles.heading}>Size</h3>
+        <select
+          className={styles.textInput}
+          aria-label="VM size"
+          value={vm.size}
+          onChange={(event) => {
+            simulation.dispatch({
+              type: 'setVmSize',
+              vmId: vm.id,
+              size: event.currentTarget.value as VmSizeId,
+            });
+          }}
+        >
+          {VM_SIZES.map((size) => (
+            <option key={size.id} value={size.id}>
+              {vmSizeLabel(size.id)}
+            </option>
+          ))}
+        </select>
+      </section>
+
+      {vm.up && <UsageSection vmId={vm.id} />}
+
+      <section className={styles.section}>
         <h3 className={styles.heading}>Runs</h3>
         {nodes.length === 0 ? (
           <p className={styles.muted}>Nothing. Drag a component here, or pick this VM when placing one.</p>
@@ -56,7 +80,17 @@ export function VmCard({ selectedVmId, onClose, pinned, onTogglePin }: Props) {
               return (
                 <li key={node.id} className={view.running ? styles.ok : styles.down}>
                   <span>{node.label}</span>
-                  <span>{view.running ? view.typeName : node.up ? 'down with the VM' : 'crashed'}</span>
+                  <span>
+                    {view.running
+                      ? view.typeName
+                      : view.starting
+                        ? `${view.starting === 'restart' ? 'restarting' : 'starting'}`
+                        : node.oomKilled
+                          ? 'OOM killed'
+                          : node.up
+                            ? 'down with the VM'
+                            : 'crashed'}
+                  </span>
                 </li>
               );
             })}
@@ -65,7 +99,7 @@ export function VmCard({ selectedVmId, onClose, pinned, onTogglePin }: Props) {
       </section>
 
       <div className={styles.actions}>
-        {vm.up ? (
+        {vm.up || vm.booting ? (
           <button
             type="button"
             className={styles.button}
@@ -74,7 +108,7 @@ export function VmCard({ selectedVmId, onClose, pinned, onTogglePin }: Props) {
             Kill
           </button>
         ) : (
-          <RepairActionButton className={styles.button} target={{ kind: 'vm', id: vm.id }} label="Repair" />
+          <RestartActionButton className={styles.button} target={{ kind: 'vm', id: vm.id }} label="Reboot" />
         )}
         <button
           type="button"
@@ -126,3 +160,85 @@ function NameControl({ vmId, name }: { vmId: VmId; name: string }) {
     </section>
   );
 }
+
+/** Colors of the components in the usage breakdown, in order (D102, mockup 1D). */
+const BREAKDOWN_COLORS = ['#8b9cc9', '#336791', '#c084fc', '#f472b6', '#2dd4bf', '#fbbf24'];
+
+/** CPU and memory of the VM, split per component (D102, mockup 1D). */
+function UsageSection({ vmId }: { vmId: VmId }) {
+  const state = useSimState();
+  const usage = presentVmUsage(state, vmId);
+  const vm = state.vms.get(vmId);
+  if (!usage || !vm) return null;
+  const memoryMb = VM_SIZES.find((size) => size.id === vm.size)?.memoryMb ?? 1;
+  const color = (index: number) => BREAKDOWN_COLORS[index % BREAKDOWN_COLORS.length];
+  const osMb: number = SIM_CONFIG.resources.memory.osMb;
+  const cpuScale = Math.max(
+    100,
+    usage.rows.reduce((sum, row) => sum + row.cpuPercent, 0),
+  );
+  const memoryScale = Math.max(
+    memoryMb,
+    usage.rows.reduce((sum, row) => sum + row.memoryMb, osMb),
+  );
+  return (
+    <section className={styles.section}>
+      <h3 className={styles.heading}>Usage</h3>
+      <div className={styles.usageRow}>
+        <span>CPU</span>
+        <span
+          className={
+            usage.cpuLevel === 'ok' ? undefined : usage.cpuLevel === 'busy' ? styles.warning : styles.danger
+          }
+        >
+          {usage.cpuLabel}
+          {usage.cpuLevel === 'full' && ': starved'}
+        </span>
+      </div>
+      <div className={styles.stackBar}>
+        {usage.rows.map((row, index) => (
+          // A starved VM's components want more than 100%: show their shares of what they want.
+          <i
+            key={row.nodeId}
+            style={{ width: `${(row.cpuPercent / cpuScale) * 100}%`, background: color(index) }}
+          />
+        ))}
+      </div>
+      <div className={styles.usageRow}>
+        <span>Memory</span>
+        <span className={usage.memoryOver ? styles.danger : undefined}>{usage.memoryLabel}</span>
+      </div>
+      <div className={styles.stackBar}>
+        {usage.rows.map((row, index) => (
+          <i
+            key={row.nodeId}
+            style={{ width: `${(row.memoryMb / memoryScale) * 100}%`, background: color(index) }}
+          />
+        ))}
+        <i style={{ width: `${(osMb / memoryScale) * 100}%`, background: 'var(--color-muted)' }} />
+      </div>
+      <ul className={styles.backends}>
+        {usage.rows.map((row, index) => (
+          <li key={row.nodeId}>
+            <span>
+              <span className={styles.swatch} style={{ background: color(index) }} />
+              {row.label}
+            </span>
+            <span className={styles.usageNumbers}>
+              {row.cpuPercent}% CPU · {formatMb(row.memoryMb)}
+            </span>
+          </li>
+        ))}
+        <li>
+          <span>
+            <span className={styles.swatch} style={{ background: 'var(--color-muted)' }} />
+            Linux
+          </span>
+          <span className={styles.usageNumbers}>{formatMb(SIM_CONFIG.resources.memory.osMb)}</span>
+        </li>
+      </ul>
+    </section>
+  );
+}
+
+const formatMb = (mb: number): string => (mb >= 1024 ? `${(mb / 1024).toFixed(1)} GB` : `${mb} MB`);

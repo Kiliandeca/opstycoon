@@ -22,6 +22,8 @@ export function createEmptyState(seed: number): SimState {
     edgeResponseCounters: new Map(),
     replicationRates: new Map(),
     replicationCounters: new Map(),
+    cpuRates: new Map(),
+    cpuWork: new Map(),
     searchClusters: new Map(),
     searchPackets: [],
     ids: {
@@ -65,6 +67,8 @@ export function clearWorld(state: SimState): void {
   state.edgeResponseCounters = new Map();
   state.replicationRates = new Map();
   state.replicationCounters = new Map();
+  state.cpuRates = new Map();
+  state.cpuWork = new Map();
   state.searchClusters = new Map();
   state.searchPackets = [];
   for (const type of Object.keys(state.ids.perType) as (keyof typeof state.ids.perType)[]) {

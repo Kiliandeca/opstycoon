@@ -1,10 +1,12 @@
 import { useStore, type ReactFlowState } from '@xyflow/react';
 import { useEffect, type RefObject } from 'react';
-import { canLink, type NodeId } from '../../sim';
+import { canLinkEnds, type NodeId } from '../../sim';
 import { replicationColor } from '../presenters/componentStyle';
 import { useSimulation } from '../simulation/hooks';
 import styles from './DiagramView.module.css';
 import { NODE_HEIGHT, NODE_WIDTH } from './geometry';
+import { arrangeClusterGroupOf } from './arrangeCluster';
+import { displayPositionOfNode, representative } from './groupLayout';
 import { getLinkDrag, setLinkDrag, useLinkDrag } from './linkDrag';
 
 const selectTransform = (state: ReactFlowState) => state.transform;
@@ -30,8 +32,10 @@ export function LinkDragLayer({ containerRef }: { containerRef: RefObject<HTMLDi
       const current = getLinkDrag();
       setLinkDrag(null);
       const target = nodeAt(event.clientX, event.clientY);
-      if (current && target && canLink(simulation.getState(), current.from, target).ok) {
-        simulation.dispatch({ type: 'link', source: current.from, target });
+      if (current && target && canLinkEnds(simulation.getState(), current.from, target).ok) {
+        const result = simulation.dispatch({ type: 'link', source: current.from, target });
+        // A node linked in from a group joins it: lay the group out again (D097).
+        if (result.ok) arrangeClusterGroupOf(simulation, target);
       }
     };
     const key = (event: KeyboardEvent) => {
@@ -47,12 +51,15 @@ export function LinkDragLayer({ containerRef }: { containerRef: RefObject<HTMLDi
     };
   }, [active, simulation]);
 
-  const from = drag ? simulation.getState().nodes.get(drag.from) : undefined;
+  const state = simulation.getState();
+  // A collapsed cluster group's diamond is on its stack (D096).
+  const from = drag ? representative(state, drag.from) : undefined;
   const container = containerRef.current?.getBoundingClientRect();
   if (!drag || !from || !container) return null;
+  const position = displayPositionOfNode(state, from);
   // The diamond sits at the middle of the node's right side.
-  const startX = (from.position.x + NODE_WIDTH) * zoom + x;
-  const startY = (from.position.y + NODE_HEIGHT / 2) * zoom + y;
+  const startX = (position.x + NODE_WIDTH) * zoom + x;
+  const startY = (position.y + NODE_HEIGHT / 2) * zoom + y;
   return (
     <svg className={styles.linkDrag} aria-hidden="true">
       <line

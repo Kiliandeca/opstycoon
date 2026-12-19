@@ -583,6 +583,7 @@ Append-only. Each entry: date, decision, why, and alternatives considered. To re
 ## D073: Any component kind can be grouped, under the same rules (2026-12-06)
 
 - **Decision:** groups (D063) aren't limited to app servers: load balancers, Redis and app servers can all be grouped, as long as the members are identical (D064). Websites can't be grouped, since each one is unique. Postgres and MySQL nodes aren't grouped this way: they belong to clusters (D031, D051), whose grouping comes later as its own version.
+- **Amended by D096:** Postgres, MySQL and Elasticsearch nodes can now be grouped, within one cluster.
 - **Why:** The owner's choice (2026-12-06), answering an I-129 open question. D064's rule doesn't depend on the kind, and some groups are natural, such as two load balancers fronting the same app servers.
 
 ## D074: Groups don't nest, for now (2026-12-06)
@@ -753,3 +754,150 @@ Append-only. Each entry: date, decision, why, and alternatives considered. To re
 - **Decision:** a broken node, or a node whose VM is down, shows a **large Repair button centered on top of it** (and a down VM box shows one over the box), instead of the small button in its footer (D018). Clicking it starts a repair that takes **5 seconds of real time**: the game speed and pause don't change it. The button **fills from left to right like a progress bar**, labeled with a countdown (`Repairing 4s`), in a neutral slate (the wire color), and the node comes back when it's full. Then the outline of the repaired node (or VM box) flashes green for about a second and fades back. A repair **can't be cancelled**. Every way to repair goes through the same 5 s repair: the node's button, the Repair and Repair VM buttons in the component, VM and group cards, and double-clicking a broken node. Killing stays instant.
 - **Why:** The owner's request (2026-12-18): the button was too small, and an instant repair made breakdowns cost nothing. Out of four styles shown (fill bar, outline tracing around the button, ring timer, the node's outline tracing), the owner chose the fill bar. A first green fill read like success too early: out of four fill colors (slate, soft blue, white, amber) and four end effects (button outline turns green, node outline flashes green, a green ripple, a "Repaired" check), the owner chose slate and the node outline flash. This settles part of I-119 for repairs only; moves and promotions stay instant.
 - **Settled during implementation (to review):** a repair in progress is a UI timer, not world state: it isn't saved, and loading a world (save, Reset, Clear) drops it. A broken component on a down VM first shows Repair (its own process), then Repair VM.
+
+## D096: Postgres, MySQL and Elasticsearch nodes group within their cluster (2026-12-18)
+
+- **Decision:** the group mechanism (D063 to D075) extends to Postgres, MySQL and Elasticsearch nodes (amends D073):
+  - **Creation is the same gesture as other kinds** (D068): drag a node onto another, or select and group. The members must be nodes of **one cluster**; a node of another cluster is refused ("link it first"). A group may hold **part of a cluster**.
+  - **Wires go to every member, new nodes too:** wiring the group wires every member (D065). A node **linked into the cluster from the group** (its diamond, D031, D084) joins the group and adopts its wires, so the group's wires keep meaning "the whole group".
+  - **Look, as proposed in I-129:** the front card is the primary (SQL) or the elected master (Elasticsearch); the badge reads `1 primary + 2 replicas` (MySQL: `source`) or `3 nodes`; cluster lines and the replication or shard packets between two members are hidden while collapsed; Promote stays in the group's card. The stack is red when its primary or master is down.
+- **Why:** The owner's request (2026-12-18), choosing among proposals: drag and drop like app servers, with partial clusters allowed; every member wired, including nodes linked in later; I-129's look.
+- **Settled during implementation (to review):**
+  - A group's default name is its cluster's name (`main`, `search-1`); renaming the group doesn't rename the cluster.
+  - A node linked from the group that has **different wires** joins the cluster but stays beside the group (like D069, nothing is silently rewired). A node that leaves the cluster (unlink, or linked into another one) leaves its group.
+  - A collapsed stack has the diamond: dragging it links a node into the group's cluster. A collapsed group can't be the node that joins ("Expand the group to link one of its nodes").
+  - Lines from a member to a node outside the stack are drawn from the stack, once per outside node; deleting such a line detaches the **outside** node, never a hidden member (for Elasticsearch, even when that node is the master, unlike D090).
+  - An Elasticsearch stack shows its cluster's health dot (D094) in its header.
+  - The card's title reads `Postgres nodes` (etc.), its status adds the cluster and the roles, and each member shows its role (`primary`, `replica`, `master`).
+
+## D097: Cluster groups are laid out so their cluster lines show (2026-12-18)
+
+- **Decision:** when a Postgres, MySQL or Elasticsearch group (D096) forms or gains a member, its members are rearranged instead of being stacked in a column (D063's placement), so the lines between them can be seen when expanded:
+  - **Elasticsearch:** on a ring, the master on top: a triangle with 3 nodes, a square with 4, a pentagon with 5 (two nodes sit side by side). Its nodes are all connected to each other (D090).
+  - **Postgres and MySQL:** the primary on the left and its replicas fanned out on an arc on its right, like the star of replication lines (D031).
+  - A bug fix with it: Elasticsearch hops between two members of one collapsed stack are no longer drawn (they showed as a dot in the middle of the stack).
+- **Why:** The owner's request (2026-12-18): expanded clusters were a column, which hid the links between members; they asked for a circle for Elasticsearch and something similar for SQL.
+- **Settled during implementation (to review):**
+  - The layout runs when the group forms (drop or Ctrl+G) and when a node joins (drop or link from the group's diamond), not on every expand, so the player's own moves stay. An existing group keeps its layout until it changes (ungroup and regroup to lay it out).
+  - The group keeps its top-left corner; cards are 40 px apart at least, the ring growing in 10 px steps until none overlap.
+  - SQL replicas go on the right so app wires keep coming in from the left; a replica's app wires then pass behind the primary's card. A group without its primary is laid out as a ring.
+
+## D098: Capacity comes from the VM's CPU (2026-12-19)
+
+- **Decision:** a component's capacity is limited by the **VM it runs on**: each VM has a CPU capacity, and every component on it draws from the same CPU, so components sharing a VM (D034) compete for it. The first version models **CPU only**; RAM, disk and connection limits come later, each as its own topic. VM sizes, per-request costs and what happens when the CPU is full are still to decide (I-136, questions 2 to 8).
+- **Why:** The owner's choice (2026-12-19) between the VM limiting its components (option A) and a fixed capacity per component (option B), in the capacity and load topic (I-136), the first step towards a game with pressure. It matches reality and turns placement on VMs into a performance decision, not only shared fate. The owner also wants a ceiling per component later, on top of the VM's limit (I-139).
+
+## D099: A full component queues requests, then they time out (2026-12-19)
+
+- **Decision:** when a component has no CPU left (D098), requests are not refused at once: they **wait in a queue**, so latency grows, and a request that waits past its **timeout** fails. Each kind of component overloads in **its own real way**, for example an app server whose workers are all busy makes the load balancer answer 502 or 504, Postgres slows down, a busy Redis slows down every client at once, and Elasticsearch rejects with HTTP 429 when its queue is full. The exact timeouts, queue sizes and error names come from `docs/research/` before they're modeled.
+- **Why:** The owner's choice (2026-12-19) in I-136, question 2, between queues with timeouts and a hard cap that fails the excess at once. It's how real systems behave, and it gives a visible "getting slow" phase before things break, which is the warning the player reacts to. The per-component ceiling for later (I-139) fits on top of it.
+
+## D100: A request's CPU cost depends on its type and the component (2026-12-19)
+
+- **Decision:** each component charges the CPU (D098) that **each type of request** really costs it, in real orders of magnitude: a load balancer hop is nearly free, a Redis command costs microseconds, a Postgres or MySQL write costs more than a read, an Elasticsearch search costs more than a simple read, and an app server's own code is usually the biggest cost. A request that visits a component twice costs it twice (a cache miss makes the app server ask Redis, then SQL). The numbers come from `docs/research/` before they're modeled.
+- **Why:** The owner's choice (2026-12-19) in I-136, question 3, between a cost per request type per component and one flat cost per component. With per-type costs, each app's read/write profile (D057) and search use decide where the load lands, and a cache or a change of architecture visibly moves it.
+
+## D101: Reported latency is real; the packet animation is a slowed-down view (2026-12-19)
+
+- **Decision:** two clocks. Packets keep crossing a hop in 0.45 s (a slowed-down view of the network). The **latency the game reports** is the real one, in milliseconds: time waiting in queues (D099), plus CPU time (D100), plus about 1 ms of network per hop _(to verify)_, without the animation's travel time. When a component is overloaded, its queue wait grows into real seconds of game time, so requests visibly pile up in front of it and the reported latency rises with them.
+- **Why:** The owner's choice (2026-12-19) in I-136, question 4, between two clocks and packets moving at real network speed (which would make them cross wires instantly and lose what the animation shows, I-005). The animation keeps showing where requests go and where they get stuck, and the numbers stay believable to an engineer.
+
+## D102: Load details live in a usage tab; the diagram shows only what's wrong (2026-12-19)
+
+- **Decision:** to keep the diagram readable, load is **not shown on every node all the time**:
+  - **Details in the card:** a component's card gets a dedicated tab for its resource usage: CPU (D098), memory once memory is modeled, and other resources later.
+  - **Websites:** the website's card gets a tab with its throughput (req/s) and latency (p50, p95, D101), with a graph over the last minute (mockup 3C).
+  - **VMs:** in the infrastructure view each VM box shows one total CPU bar (mockup 1E), with RAM beside it once memory is modeled; the VM's card breaks the usage down per component (mockup 1D).
+  - **The diagram shows a clue only when something is wrong**, so the player notices and opens the details. What that clue looks like is still to decide (I-136, question 5).
+  - Requests waiting in front of a full node: decided later.
+- **Why:** The owner's choice (2026-12-19) after seeing mockups of the load displays (I-136, question 5): showing every bar and number on every node would clutter the diagram. The detail stays one click away, and the main view only signals problems.
+
+## D103: A VM box shows CPU and memory on one line, and turns amber then red when full (2026-12-19)
+
+- **Decision:** in the infrastructure view, the top of each VM box shows **one line split in two percentage bars: CPU and memory** (this replaces the single total bar of D102 for VM boxes). When the VM's CPU runs out, the **box turns amber, then red**: it's the clue that points to the cause when the components on it are starved (D102's "clue only when something is wrong"). The per-component breakdown stays in the VM's card (D102).
+- **Why:** The owner's choice (2026-12-19) in I-136, question 5, after the starvation mockup: the infrastructure view part is approved first. The "CPU starved" mark on components in the logical view and the wanted/got display in the usage tab stay proposed.
+- **Settled during implementation (to review):** amber from 80% CPU, red when the components on it want more CPU than the VM has (they're starved). Memory has no model yet (D098 is CPU only), so its bar has nothing to show until memory is decided.
+
+## D104: Memory is modeled in the first version, next to CPU (2026-12-19)
+
+- **Decision:** the first version of capacity models a VM's **memory** as well as its CPU (amends D098, which started with CPU only). Every component on a VM uses some of its memory. What fills it and what happens when it runs out are still to decide (I-136).
+- **Why:** The owner's choice (2026-12-19) after D103 put a memory bar on every VM box: the bar must show something real. Running out of memory plays differently from CPU (the OOM killer kills a process instead of everything slowing down), which adds a real failure mode.
+
+## D105: VMs come in cloud-like sizes (2026-12-19)
+
+- **Decision:** a VM has a size from a list of real general-purpose sizes: **1 vCPU / 2 GB, 2 vCPU / 4 GB, 4 vCPU / 8 GB, 8 vCPU / 16 GB**. The player picks it per VM in the VM's card, free in the sandbox (money later). A new VM is **2 vCPU / 4 GB**.
+- **Why:** The owner's choice (2026-12-19) among a cloud-like list, one fixed size, and free sliders. It's how cloud providers sell VMs, and it gives scaling up a meaning next to scaling out (I-136, question 7).
+- **Settled during implementation (to review):** size ids `1c-2g` to `8c-16g`; resizing is instant; old saves' VMs get 2 vCPU / 4 GB. The VM card shows a Size picker and a Usage section: CPU as "1.5 / 1 vCPU: starved", memory as "1.3 / 2 GB", a bar of each split by component (shares of what they want when starved), and a list with each component's CPU % and memory, Linux last.
+
+## D106: Memory use comes from real footprints, shared by runtime family (2026-12-19)
+
+- **Decision:** in the first version each component takes a **fixed amount of memory**, the one its real usual configuration takes, for example Elasticsearch's JVM heap auto-sized to half the VM's RAM, Postgres's `shared_buffers` plus its processes. Footprints belong to a **runtime family**, so components of the same family share a profile: a Java app added later will use the same JVM profile as Elasticsearch (a heap plus what the JVM needs outside it). Putting components with big footprints on one VM can overflow it, as in real life. Memory that grows with load (connections, requests in flight, Redis data) comes later. The numbers come from `docs/research/`.
+- **Why:** The owner's choice (2026-12-19) between real fixed footprints and memory growing with load now (which needs the queue model and Redis data first), with the owner's addition that footprints are tied to a language family so future components reuse them.
+- **Settled during implementation (to review):** three families for now: `jvm` (Elasticsearch: heap 50% of RAM up to 31 GB, plus 256 MB off-heap; a Java app would use 25%, the JVM's default), `native` (a fixed part plus a cache sized from the RAM: Postgres 25% + 100 MB, MySQL as `innodb_dedicated_server` + 100 MB, Redis 100 MB, a load balancer 50 MB) and `app` (today's apps: a 512 MB stand-in until they get a language, I-134). Linux takes 256 MB on every running VM. Numbers in research/resource-usage.md, most unverified.
+
+## D107: A VM out of memory runs the OOM killer (2026-12-19)
+
+- **Decision:** a VM's memory can **never go past 100%**. When the components on a VM need more memory than it has, the kernel's **OOM killer** kills the process using the most memory: that component crashes and needs a repair, which frees its memory for the others. It happens whenever the total would pass the RAM: placing or moving a component onto the VM, shrinking the VM, or repairing a component or the VM (a repaired component can push the VM over again, and the biggest one is killed, which may be another).
+- **Why:** The owner's choice (2026-12-19) between the OOM killer, swap that slows everything down, and showing it only. It's what happens on a cloud VM without swap (research/resource-usage.md), and with self-sizing servers (D106) it turns "two databases on one small VM" into a real crash.
+- **Settled during implementation (to review):** the victim is the running component with the biggest footprint, the newest one on a tie. It's marked "OOM killed" instead of "down" on its node (logical view), its chip and its cards, until it's repaired. The killer runs after every command and at the start of every tick.
+
+## D108: Components open their card from the infrastructure view (2026-12-19)
+
+- **Decision:** in the infrastructure view, clicking a component's chip inside a VM box opens **the same component card as in the logical view** (D018), next to the chip. Selecting a VM box closes it, and the other way around.
+- **Why:** The owner's request (2026-12-19): from the infrastructure view the player should reach a component's details without switching views.
+- **Settled during implementation (to review):** the card opens beside the VM box, level with the chip, and follows it when the component moves to another VM; the selected chip gets a blue outline. Component cards pinned in one view stay separate from those pinned in the other. Clicking the empty background closes it. A chip is still dragged to move its component (D037).
+
+## D109: A component takes time to start, set per software (2026-12-19)
+
+- **Decision:** a component isn't ready the moment it exists: it **starts**, and doesn't answer until it's done (requests to it fail like to a server that isn't listening yet). The start time is set **per software**, from its real behavior, with the runtime family (D106) giving the default for software that has nothing specific: a load balancer and Redis about 1 s, Postgres and MySQL about 5 s, Elasticsearch **15 s at most** (it really takes 20 to 40 s, capped for the game), today's apps a stand-in until they get a language (I-134). A Java app added later would default to the JVM's slow start. The numbers come from `docs/research/resource-usage.md`.
+- **Why:** The owner's request (2026-12-19), choosing per software over per family only, and capping Elasticsearch at 15 s because 30 s felt slow.
+
+## D110: Starts and repairs run on game time (2026-12-19)
+
+- **Decision:** a start (D109) runs on **game time**: it pauses with the game and goes faster at 2× and 4×. Repairs (D095) move to game time too: still 5 s at 1×, but sped up by the game speed and paused with the game (amends D095, which ran them on real time).
+- **Why:** The owner's choice (2026-12-19): starts are part of the simulation, and repairs should follow the game speed like everything else.
+
+## D111: New and OOM-killed components start with a progress button (2026-12-19)
+
+- **Decision:**
+  - A **new component starts** before it's ready: it shows the same large fill-bar button as a repair (D095), with the text **"Starting"** and a countdown, and it can't be clicked.
+  - After the **OOM killer** (D107) kills a component, it **restarts on its own**, like a service manager restarting a crashed process: the same button with the text **"Restarting"**, taking its start time (D109). The player doesn't repair it. If it still doesn't fit once started, the OOM killer kills the biggest one again, so it can restart over and over, like a real crash loop.
+- **Why:** The owner's request (2026-12-19).
+- **Settled during implementation (to review):**
+  - Today's apps start in **5 s** (the stand-in of D109).
+  - A **repaired** component and everything on a **VM that comes back** start too, with "Starting": a process launched again boots like a new one. Moving a component stays instant (D037).
+  - The starter world and loaded saves don't start: they load running.
+  - A starting node has a dashed slate outline instead of red (nothing to repair), its card reads "Starting" or "Restarting", and its chip in the infrastructure view reads "starting" or "restarting". It flashes green, like a repair, when the start is done.
+  - A starting component uses no CPU, and the OOM killer checks right when a start ends, so a component that doesn't fit never answers. (Its memory during the start: see D113.)
+
+## D112: The Elasticsearch card has a Node tab and a Cluster tab (2026-12-19)
+
+- **Decision:** an Elasticsearch node's card splits its details into two tabs, like a website's (D076):
+  - **Node** (open first): the node you clicked: its traffic, its VM, its place in the cluster (master, voter, waiting to join) and the shard copies it holds.
+  - **Cluster**: the whole cluster: name and health, the master and the vote count, how to join or leave, and the indices with their replica steppers.
+- **Why:** The owner's request (2026-12-19): the cluster's details and the clicked node's details are two different things.
+
+## D113: A component's memory rises while it starts, and it can be OOM killed partway (2026-12-19)
+
+- **Decision:** while a component starts (D109), its memory **rises from nothing to its full footprint** (D106). It counts against the VM's RAM as it grows, so a component that doesn't fit is **killed by the OOM killer during its start**, before it ever answers. The OOM killer still kills the biggest process at that moment (D107), so a starting component can push out a bigger one that was running.
+- **Why:** The owner's request (2026-12-19).
+- **Settled during implementation (to review):** the memory rises **linearly** over the start time, for every software. In reality a JVM can claim its heap early in its start, and a database fills its cache only as it's used.
+
+## D114: After an OOM kill, the component shows "OOM killed" for 2 s, then restarts (2026-12-19)
+
+- **Decision:** a component the OOM killer kills shows as **OOM killed** (red, with the "OOM killed" badge, no Repair button) for **2 s of game time**, then restarts on its own with "Restarting" (D111). Its memory is freed meanwhile.
+- **Why:** The owner's request (2026-12-19): the player should see the kill before the restart. Real service managers also wait before restarting (systemd's `RestartSec`; Kubernetes backs off longer each time, CrashLoopBackOff).
+
+## D115: A start uses CPU, per software, and is slower on a full VM (2026-12-19)
+
+- **Decision:** while a component starts (D109), it uses CPU, set per software from how the real one starts (research/resource-usage.md): a **JVM** (Elasticsearch, later Java apps) about **1.5 cores**, **Postgres and MySQL about 0.2**, **Redis, load balancers and today's apps about 0.1 or less**. A start needs that CPU to progress: on a VM whose CPU is full it gets only its fair share, so it **starts slower**, and its CPU counts in the VM's usage like any component's. So a crash-looping Elasticsearch on a shared VM also eats its neighbors' CPU. Later: crash recovery makes a database's start after a crash longer and heavier, and a JVM stays slower for a few seconds after it answers (warm-up).
+- **Why:** The owner's question (2026-12-19), whether a start should spike the CPU and whether it depends on the software, then approval of I-141 as proposed.
+
+## D116: Restart and Reboot VM replace the 5 s repair (2026-12-19)
+
+- **Decision:** what the game called a repair is a restart, as in real life:
+  - A crashed component's **Repair** button becomes **Restart**: it starts at once and only takes its start time (D109, D115), with the "Starting" progress button. Double-click and the cards do the same.
+  - A down VM's **Repair VM** becomes **Reboot VM**: the VM **boots for 10 s** of game time ("Booting"), then everything on it starts.
+  - **The 5 s repair is gone** (amends D095, D110). The cost of a breakdown is now the start time: heavy software (Elasticsearch, 15 s) costs more than light software (a load balancer, 1 s). The green flash stays, when the start (or the boot) is done.
+  - Real breakdowns (a dead disk, corrupted data, a bad config) will get their own longer fixes later, with incidents (I-137).
+- **Why:** The owner's question (2026-12-19): a 5 s repair followed by a start were two waits for one action, while a repair in the game is only a restart after a crash. Approval of I-142 as proposed.

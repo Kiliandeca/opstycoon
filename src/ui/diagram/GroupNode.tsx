@@ -1,6 +1,6 @@
 import type { NodeProps } from '@xyflow/react';
 import { memo, type CSSProperties, type MouseEvent } from 'react';
-import { getDefinition, nodeOutputs } from '../../sim';
+import { getDefinition, isSql, nodeOutputs } from '../../sim';
 import { cx } from '../classNames';
 import { COMPONENT_STYLE } from '../presenters/componentStyle';
 import { MAX_HEALTH_DOTS, presentGroup } from '../presenters/groupPresenter';
@@ -8,7 +8,7 @@ import { useSimulation } from '../simulation/hooks';
 import type { FrameFlowNode, GroupFlowNode } from './flowMapping';
 import { INPUT_OFFSET, NODE_HEIGHT, NODE_WIDTH, outputOffset } from './geometry';
 import { STACK_BACK_CARDS, STACK_OFFSET } from './groupLayout';
-import { Port } from './InfraNode';
+import { LinkAnchors, LinkStarter, Port } from './InfraNode';
 import nodeStyles from './InfraNode.module.css';
 import styles from './GroupNode.module.css';
 
@@ -21,10 +21,11 @@ function GroupNodeView({ data, selected }: NodeProps<GroupFlowNode>) {
   const simulation = useSimulation();
   const state = simulation.getState();
   const group = state.groups.get(data.groupId);
-  const first = group && state.nodes.get(group.members[0] ?? '');
-  if (!group || !first) return null;
+  const view = group && presentGroup(state, group);
+  // A cluster group shows its primary or master in front (D096).
+  const first = view?.front?.node;
+  if (!group || !view || !first) return null;
 
-  const view = presentGroup(state, group);
   const definition = getDefinition(first.type);
   const outputs = nodeOutputs(state, first);
   const { tag, accent } = COMPONENT_STYLE[first.type];
@@ -63,6 +64,14 @@ function GroupNodeView({ data, selected }: NodeProps<GroupFlowNode>) {
           <span className={cx(nodeStyles.title, styles.title)} title={view.name}>
             {view.name}
           </span>
+          {view.clusterHealth !== null && (
+            <span
+              className={cx(nodeStyles.health, nodeStyles[view.clusterHealth])}
+              role="img"
+              aria-label={`Cluster health: ${view.clusterHealth}`}
+              title={`Cluster health: ${view.clusterHealth}`}
+            />
+          )}
           <button
             type="button"
             className={cx(styles.chevron, 'nodrag', 'nopan')}
@@ -87,9 +96,15 @@ function GroupNodeView({ data, selected }: NodeProps<GroupFlowNode>) {
             offset={outputOffset(outputs, protocol)}
           />
         ))}
+        {(isSql(first) || first.type === 'elasticsearch') && (
+          <>
+            <LinkAnchors />
+            <LinkStarter nodeId={group.id} engine={first.type} />
+          </>
+        )}
       </div>
       <span className={styles.badge} title={`${count} members`}>
-        ×{count}
+        {view.roles ?? `×${count}`}
       </span>
     </div>
   );

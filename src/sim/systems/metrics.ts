@@ -35,6 +35,10 @@ export function updateMetrics(state: SimState, dt: number): void {
     replicationRates.set(replicaId, count / seconds);
   state.replicationRates = replicationRates;
   state.replicationCounters = new Map();
+  const cpuRates = new Map<string, number>();
+  for (const [nodeId, work] of state.cpuWork) cpuRates.set(nodeId, work / seconds);
+  state.cpuRates = cpuRates;
+  state.cpuWork = new Map();
 
   state.metrics = { servedPerSecond: window.served / seconds, failedPerSecond: window.failed / seconds };
   state.metricsWindow = { elapsed: 0, served: 0, failed: 0 };

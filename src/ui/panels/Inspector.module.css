@@ -45,6 +45,10 @@
   color: var(--color-danger);
 }
 
+.starting {
+  color: var(--color-muted);
+}
+
 .danger {
   color: var(--color-danger);
 }
@@ -223,4 +227,40 @@
   min-width: 72px;
   font-variant-numeric: tabular-nums;
   text-align: center;
+}
+
+/* VM usage breakdown (D102, mockup 1D). */
+.usageRow {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--color-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.stackBar {
+  display: flex;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--color-surface-hover);
+}
+
+.stackBar i {
+  display: block;
+  height: 100%;
+  transition: width 300ms;
+}
+
+.swatch {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border-radius: 2px;
+}
+
+.usageNumbers {
+  color: var(--color-muted);
+  font-variant-numeric: tabular-nums;
 }

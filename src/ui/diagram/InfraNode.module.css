@@ -31,6 +31,13 @@
   border-left-color: var(--color-danger);
 }
 
+/* Starting (D109): not answering yet, but nothing is wrong. */
+.starting {
+  border-style: dashed;
+  border-color: var(--color-handle);
+  border-left-color: var(--accent);
+}
+
 .down .title {
   text-decoration: line-through;
 }

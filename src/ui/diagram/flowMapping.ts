@@ -159,20 +159,35 @@ export function syncFlowEdges(previous: Edge[], state: ReadonlySimState): Edge[]
       data,
     });
   }
+  // Cluster lines attach to a collapsed group's stack; lines between two members of one stack are
+  // hidden, and several lines between the same two drawn nodes are drawn once (D096).
+  const linkIds = new Set<string>();
   for (const link of replicationLinks(state)) {
+    const upstream = displayIdOf(state, link.upstream);
+    const replica = displayIdOf(state, link.replica);
+    if (upstream === replica) continue;
+    const merged = upstream !== link.upstream || replica !== link.replica;
+    const id = merged ? `link:${upstream}:${replica}` : link.id;
+    if (linkIds.has(id)) continue;
+    linkIds.add(id);
+    // Deleting a line to a stack detaches the node outside it, never a hidden member.
+    const detached = replica !== link.replica ? link.upstream : link.replica;
     const type = state.nodes.get(link.replica)?.type;
     const engine = type === 'mysql' || type === 'elasticsearch' ? type : 'postgres';
-    const data: LinkEdgeData = { replica: link.replica, engine };
+    const data: LinkEdgeData = { replica: detached, engine };
+    const old = byId.get(id);
     next.push(
-      byId.get(link.id) ?? {
-        id: link.id,
-        source: link.upstream,
-        target: link.replica,
-        sourceHandle: 'replication',
-        targetHandle: 'replication',
-        type: 'link',
-        data,
-      },
+      old && (old.data as LinkEdgeData | undefined)?.replica === detached
+        ? old
+        : {
+            id,
+            source: upstream,
+            target: replica,
+            sourceHandle: 'replication',
+            targetHandle: 'replication',
+            type: 'link',
+            data,
+          },
     );
   }
   // Ghost paths of deleted DNS records still cached (D041). Their countdown changes, so compare it.

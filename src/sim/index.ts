@@ -5,7 +5,15 @@ export { SIM_CONFIG } from './config';
 export { COMPONENT_TYPES, getDefinition, outputProtocols } from './components/registry';
 export { lbLayerName } from './components/loadBalancer';
 export { canConnect, canLink, canUnlink, hasEdge } from './topology';
-export { canGroup, canWire, GROUPABLE_TYPES, groupOrigin, wireEnds } from './groups';
+export {
+  canGroup,
+  canLinkEnds,
+  canWire,
+  clusterOfNode,
+  GROUPABLE_TYPES,
+  groupOrigin,
+  wireEnds,
+} from './groups';
 export { groupOfNode } from './groupMembership';
 export { isSql, replicationLinks, SQL_TYPES, type ReplicationLink } from './clusters';
 export { websiteRequestRate } from './systems/traffic';
@@ -34,6 +42,19 @@ export {
 } from './search';
 export { canRemoveVm, canSetHost, isRunning, VM_GRID } from './vms';
 export {
+  cpuCores,
+  footprintMb,
+  memoryProfile,
+  VM_SIZES,
+  vmSize,
+  vmSizeLabel,
+  vmUsage,
+  type MemoryProfile,
+  type NodeUsage,
+  type VmSize,
+  type VmUsage,
+} from './resources';
+export {
   availability,
   databaseClusterStatus,
   databaseClusters,
@@ -46,3 +67,4 @@ export type { Scenario, ScenarioNode } from './scenarios/scenario';
 export { basicScenario, emptyScenario, starterScenario } from './scenarios/starter';
 export { SAVE_VERSION, parseSave, type ParseResult, type SaveFile } from './save';
 export type * from './types';
+export { isWaitingToRestart, startProgress, startSeconds } from './starts';

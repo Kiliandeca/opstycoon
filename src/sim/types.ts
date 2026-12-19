@@ -38,6 +38,22 @@ export interface NodeCounters {
   forwarded: number;
 }
 
+/** Why a component is starting (D111): a first start (new, repaired, its VM back) or a restart after a crash. */
+export type StartKind = 'start' | 'restart';
+
+export interface Starting {
+  readonly kind: StartKind;
+  /**
+   * Game seconds before the process is launched again (D114): after the OOM killer, the service
+   * manager waits a moment. Meanwhile it shows as OOM killed and uses nothing. 0 or absent: launched.
+   */
+  waiting?: number;
+  /** Game seconds left of the start itself (D110), once launched. */
+  remaining: number;
+  /** The whole start, in game seconds, for the progress bar. */
+  readonly total: number;
+}
+
 interface NodeBase<T extends ComponentType> {
   readonly id: NodeId;
   readonly type: T;
@@ -48,6 +64,10 @@ interface NodeBase<T extends ComponentType> {
    * stops when its VM is down: use `isRunning` for "does it answer right now".
    */
   up: boolean;
+  /** Set when the OOM killer killed it (D107); cleared once its restart is done (D111). */
+  oomKilled?: boolean;
+  /** Set while it starts (D109): it doesn't answer until `remaining` (game seconds) reaches 0. */
+  starting?: Starting;
   /** VM it runs on (D033), or null for a website, which is a traffic source, not a host (D039). */
   vmId: VmId | null;
   /** Bumped whenever something visible about this node changes (lets the UI skip unchanged nodes). */
@@ -283,6 +303,9 @@ export interface Edge {
 }
 
 /** A virtual machine components run on (D033). Several components may share one (D034). */
+/** A VM size from the cloud-like list (D105): vCPUs and GB of memory. */
+export type VmSizeId = '1c-2g' | '2c-4g' | '4c-8g' | '8c-16g';
+
 export interface Vm {
   readonly id: VmId;
   /** Hostname shown to the player, unique, renamable (D038). */
@@ -291,6 +314,10 @@ export interface Vm {
   position: Position;
   /** False when the VM is down: everything on it stops (shared fate, D038). */
   up: boolean;
+  /** Its CPU and memory (D105). */
+  size: VmSizeId;
+  /** Set while it boots after a reboot (D116): still down until `remaining` game seconds pass. */
+  booting?: { remaining: number; readonly total: number };
   /** Bumped whenever something visible about this VM changes. */
   rev: number;
 }
@@ -453,6 +480,13 @@ export interface SimState {
   replicationRates: Map<NodeId, number>;
   /** Change records streamed to each replica in the current metrics window. Not saved. */
   replicationCounters: Map<NodeId, number>;
+  /**
+   * CPU each node wanted over the last metrics window, in cores (D098, D100). Like `edgeRates`:
+   * not saved.
+   */
+  cpuRates: Map<NodeId, number>;
+  /** CPU seconds each node spent in the current metrics window. Not saved. */
+  cpuWork: Map<NodeId, number>;
   /** Elasticsearch clusters by name (D084). */
   searchClusters: Map<string, SearchCluster>;
   /** Messages inside Elasticsearch clusters (D088). */

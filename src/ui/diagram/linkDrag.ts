@@ -1,5 +1,4 @@
 import { useSyncExternalStore } from 'react';
-import type { NodeId } from '../../sim';
 
 /**
  * The replication link being dragged (D031), shared by the nodes (to light up the ones that
@@ -7,7 +6,8 @@ import type { NodeId } from '../../sim';
  * a link can be dropped anywhere on the target node, not just on a port.
  */
 export interface LinkDrag {
-  readonly from: NodeId;
+  /** The node or collapsed cluster group (D096) the drag started from. */
+  readonly from: string;
   /** Pointer position in screen coordinates. */
   readonly clientX: number;
   readonly clientY: number;
@@ -36,6 +36,6 @@ export function useLinkDrag(): LinkDrag | null {
 }
 
 /** Only the node the drag started from, so nodes re-render when a drag starts or ends. */
-export function useLinkDragSource(): NodeId | null {
+export function useLinkDragSource(): string | null {
   return useSyncExternalStore(subscribe, () => current?.from ?? null);
 }

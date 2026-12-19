@@ -1,9 +1,19 @@
 import { restoreSave, type SaveFile } from './save';
 import { loadScenario, type Scenario } from './scenarios/scenario';
-import { group, leaveGroup, moveGroup, renameGroup, setGroupExpanded, ungroup, unwire, wire } from './groups';
+import {
+  group,
+  leaveGroup,
+  linkEnds,
+  moveGroup,
+  renameGroup,
+  setGroupExpanded,
+  ungroup,
+  unlinkNode,
+  unwire,
+  wire,
+} from './groups';
 import {
   createNode,
-  link,
   moveNode,
   promote,
   removeNode,
@@ -12,7 +22,6 @@ import {
   setNodeUp,
   setWebsiteTtl,
   setWebsiteUsers,
-  unlink,
   type Result,
 } from './topology';
 import type {
@@ -25,10 +34,13 @@ import type {
   Position,
   SimState,
   VmId,
+  VmSizeId,
 } from './types';
 import { Rng } from './rng';
 import { startDnsOutage } from './systems/dns';
-import { createVm, moveVm, removeVm, renameVm, setHost, setVmUp } from './vms';
+import { runOomKiller } from './resources';
+import { beginStart } from './starts';
+import { createVm, moveVm, removeVm, renameVm, setHost, setVmSize, setVmUp } from './vms';
 
 /**
  * Everything the player can do to the world. The UI never mutates state directly; it dispatches
@@ -58,8 +70,8 @@ export type Command =
    * A wire. Either end may be a group, or a node of one: the wire then goes to every member (D065).
    */
   | { readonly type: 'connect'; readonly source: NodeId | GroupId; readonly target: NodeId | GroupId }
-  /** SQL node `target` joins the cluster of `source`, as a replica of its primary (D031). */
-  | { readonly type: 'link'; readonly source: NodeId; readonly target: NodeId }
+  /** Node `target` joins the cluster of `source` (a node or a group, D096), as a replica of its primary (D031). */
+  | { readonly type: 'link'; readonly source: NodeId | GroupId; readonly target: NodeId }
   /** A SQL node leaves its cluster (its replication line is deleted). */
   | { readonly type: 'unlink'; readonly nodeId: NodeId }
   /** Delete a wire; a group's wire goes from every member (D065). */
@@ -95,6 +107,7 @@ export type Command =
   | { readonly type: 'moveVm'; readonly vmId: VmId; readonly position: Position }
   /** Kill or repair a VM: everything on it stops or comes back (D038). */
   | { readonly type: 'setVmUp'; readonly vmId: VmId; readonly up: boolean }
+  | { readonly type: 'setVmSize'; readonly vmId: VmId; readonly size: VmSizeId }
   /** Delete an empty VM (D038). */
   | { readonly type: 'removeVm'; readonly vmId: VmId }
   /** Move a component to another VM, instantly for now (D037). */
@@ -105,6 +118,14 @@ export type Command =
 export type CommandResult = Result;
 
 export function applyCommand(state: SimState, command: Command): CommandResult {
+  const result = runCommand(state, command);
+  // A command can put a VM over its memory (a component placed, moved or repaired, a smaller
+  // size): the OOM killer acts at once, so memory never shows past 100% (D107).
+  runOomKiller(state);
+  return result;
+}
+
+function runCommand(state: SimState, command: Command): CommandResult {
   switch (command.type) {
     case 'addNode': {
       if (command.componentType === 'appServer') {
@@ -121,12 +142,14 @@ export function applyCommand(state: SimState, command: Command): CommandResult {
           vmId = command.host;
         }
       }
-      createNode(state, command.componentType, command.position, {
+      const node = createNode(state, command.componentType, command.position, {
         websiteId: command.websiteId,
         layer: command.layer,
         app: command.app,
         vmId,
       });
+      // A new component starts before it's ready (D111). Scenarios and saves load running worlds.
+      beginStart(state, node, 'start');
       return { ok: true };
     }
     case 'removeNode':
@@ -136,9 +159,9 @@ export function applyCommand(state: SimState, command: Command): CommandResult {
     case 'connect':
       return wire(state, command.source, command.target);
     case 'link':
-      return link(state, command.source, command.target);
+      return linkEnds(state, command.source, command.target);
     case 'unlink':
-      return unlink(state, command.nodeId);
+      return unlinkNode(state, command.nodeId);
     case 'disconnect':
       return unwire(state, command.edgeId);
     case 'group':
@@ -176,6 +199,8 @@ export function applyCommand(state: SimState, command: Command): CommandResult {
       return moveVm(state, command.vmId, command.position);
     case 'setVmUp':
       return setVmUp(state, command.vmId, command.up);
+    case 'setVmSize':
+      return setVmSize(state, command.vmId, command.size);
     case 'removeVm':
       return removeVm(state, command.vmId);
     case 'setHost':

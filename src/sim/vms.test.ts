@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import { SIM_CONFIG } from './config';
 import { emptyScenario } from './scenarios/starter';
 import { Simulation } from './simulation';
-import { runAndCollect, starterSim } from './testing';
+import { createSave, parseSave } from './save';
+import { run, runAndCollect, runUntilStarted, starterSim } from './testing';
+import type { SimState } from './types';
 import { isRunning } from './vms';
 
 const origin = { x: 0, y: 0 };
@@ -36,7 +39,7 @@ describe('VMs (D033 to D039)', () => {
     expect(sim.dispatch({ type: 'addNode', componentType: 'website', position: origin }).ok).toBe(true);
   });
 
-  it('takes down everything on a killed VM, and brings it back on repair (shared fate, D038)', () => {
+  it('takes down everything on a killed VM, and brings it back on reboot (shared fate, D038)', () => {
     const sim = starterSim();
     sim.dispatch({ type: 'setVmUp', vmId: 'vm-app-3', up: false });
     const state = sim.getState();
@@ -54,7 +57,15 @@ describe('VMs (D033 to D039)', () => {
     const outcomes = runAndCollect(sim, 5);
     expect(outcomes.some((o) => o.nodeId === 'redis')).toBe(false);
 
+    // Reboot (D116): the VM boots first, then its components start (D109).
     sim.dispatch({ type: 'setVmUp', vmId: 'vm-app-3', up: true });
+    expect(state.vms.get('vm-app-3')?.up).toBe(false);
+    expect(state.vms.get('vm-app-3')?.booting?.remaining).toBe(SIM_CONFIG.resources.vmBootSeconds);
+    run(sim, SIM_CONFIG.resources.vmBootSeconds + 0.1);
+    expect(state.vms.get('vm-app-3')?.up).toBe(true);
+    expect(isRunning(state, node('redis'))).toBe(false);
+    expect(node('redis').starting?.kind).toBe('start');
+    runUntilStarted(sim);
     expect(isRunning(state, node('redis'))).toBe(true);
   });
 
@@ -63,6 +74,7 @@ describe('VMs (D033 to D039)', () => {
     sim.dispatch({ type: 'setNodeUp', nodeId: 'redis', up: false });
     sim.dispatch({ type: 'setVmUp', vmId: 'vm-app-3', up: false });
     sim.dispatch({ type: 'setVmUp', vmId: 'vm-app-3', up: true });
+    runUntilStarted(sim);
     const state = sim.getState();
     expect(isRunning(state, state.nodes.get('app-3') ?? never())).toBe(true);
     expect(isRunning(state, state.nodes.get('redis') ?? never())).toBe(false);
@@ -171,6 +183,25 @@ describe('VMs (D033 to D039)', () => {
       };
       expect(picks()).toEqual(picks());
     });
+  });
+});
+
+describe('VM reboot (D116)', () => {
+  it('keeps a VM booting across a save, and lets a kill cancel the boot', () => {
+    const sim = starterSim();
+    sim.dispatch({ type: 'setVmUp', vmId: 'vm-app-3', up: false });
+    sim.dispatch({ type: 'setVmUp', vmId: 'vm-app-3', up: true });
+    run(sim, 4);
+    const parsed = parseSave(JSON.stringify(createSave(sim.getState() as SimState)));
+    if (!parsed.ok) throw new Error(parsed.error);
+    const loaded = starterSim();
+    loaded.dispatch({ type: 'loadSave', save: parsed.save });
+    expect(loaded.getState().vms.get('vm-app-3')?.booting?.remaining).toBeCloseTo(6, 1);
+
+    sim.dispatch({ type: 'setVmUp', vmId: 'vm-app-3', up: false });
+    expect(sim.getState().vms.get('vm-app-3')?.booting).toBeUndefined();
+    run(sim, SIM_CONFIG.resources.vmBootSeconds);
+    expect(sim.getState().vms.get('vm-app-3')?.up).toBe(false);
   });
 });
 

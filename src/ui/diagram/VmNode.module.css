@@ -144,3 +144,82 @@
     box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-success) 55%, transparent);
   }
 }
+
+/* Load (D103): amber from 80% CPU, red when the components on it want more CPU than it has. */
+.busy {
+  border-color: var(--color-warning);
+}
+
+.full {
+  border-color: var(--color-danger);
+}
+
+.usage {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.usageBar {
+  --level: var(--color-success);
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  color: var(--color-muted);
+  font-size: 10px;
+}
+
+.levelBusy {
+  --level: var(--color-warning);
+}
+
+.levelFull {
+  --level: var(--color-danger);
+}
+
+.usageLabel {
+  flex: none;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.usageTrack {
+  flex: 1;
+  height: 5px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--color-surface-hover);
+}
+
+.usageFill {
+  display: block;
+  height: 100%;
+  background: var(--level);
+  transition: width 300ms;
+}
+
+.usageValue {
+  flex: none;
+  min-width: 3ch;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.levelBusy .usageValue,
+.levelFull .usageValue {
+  color: var(--level);
+}
+
+/* The chip whose component card is open (D108). */
+.chipSelected {
+  border-color: var(--color-focus);
+  box-shadow: 0 0 0 1px var(--color-focus);
+}
+
+/* Starting or restarting (D111): not answering yet, nothing to repair. */
+.chipStarting {
+  margin-left: auto;
+  color: var(--color-muted);
+  font-size: 10px;
+}

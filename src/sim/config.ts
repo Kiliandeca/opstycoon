@@ -95,6 +95,90 @@ export const SIM_CONFIG = {
     /** Peer recovery speed, `indices.recovery.max_bytes_per_sec` (40 MB/s), in real time. */
     recoveryBytesPerSecond: 40 * 1024 * 1024,
   },
+  /**
+   * Capacity (D098 to D106). Orders of magnitude from docs/research/resource-usage.md; most are
+   * unverified there and only meant to be the right size, not exact.
+   */
+  resources: {
+    /** Cloud-like general-purpose VM sizes (D105), smallest first. */
+    vmSizes: [
+      { id: '1c-2g', vcpus: 1, memoryMb: 2048 },
+      { id: '2c-4g', vcpus: 2, memoryMb: 4096 },
+      { id: '4c-8g', vcpus: 4, memoryMb: 8192 },
+      { id: '8c-16g', vcpus: 8, memoryMb: 16384 },
+    ],
+    /** Size of a new VM (D105): 2 vCPU, 4 GB. */
+    defaultVmSize: '2c-4g',
+    /** CPU time one request costs a component, in seconds (D100). */
+    cpuSeconds: {
+      lbLayer7: 50e-6,
+      lbLayer4: 10e-6,
+      /** The app's own code: usually the biggest cost of a request. */
+      app: 10e-3,
+      redis: 10e-6,
+      sqlRead: 0.2e-3,
+      sqlWrite: 1e-3,
+      /** A replica applying one change streamed from its primary (WAL replay, binlog apply). */
+      sqlReplicaApply: 0.1e-3,
+      searchQuery: 5e-3,
+      /** Indexing one document, paid by the primary and again by each replica copy. */
+      searchIndex: 1e-3,
+      /** A node forwarding a request to the node holding the shard copy. */
+      searchCoordinate: 0.1e-3,
+    },
+    /**
+     * Seconds of game time each software takes to start (D109, D110), from research/resource-usage.md.
+     * Elasticsearch really takes 20 to 40 s: capped at 15 s for the game (owner, 2026-12-19).
+     */
+    startSeconds: {
+      loadBalancer: 1,
+      redis: 1,
+      postgres: 5,
+      mysql: 5,
+      /** JVM family default: Elasticsearch, and later a Java app (D106). */
+      jvm: 15,
+      /** Stand-in until apps have a language (I-134). */
+      app: 5,
+    },
+    /**
+     * CPU a start uses, in cores (D115), from research/resource-usage.md ("CPU during a start"). On a
+     * full VM a start gets only its fair share and takes longer.
+     */
+    startCpuCores: {
+      loadBalancer: 0.02,
+      redis: 0.05,
+      postgres: 0.2,
+      mysql: 0.2,
+      /** JVM family: class loading and JIT compilation on several threads. */
+      jvm: 1.5,
+      app: 0.1,
+    },
+    /** Game seconds a VM takes to boot after a reboot, before its components start (D116). */
+    vmBootSeconds: 10,
+    /** Game seconds the service manager waits before launching an OOM-killed component again (D114). */
+    restartDelaySeconds: 2,
+    /** Memory footprints (D106), in MB unless noted. */
+    memory: {
+      /** Linux itself on a cloud VM: kernel, systemd, sshd, an agent. */
+      osMb: 256,
+      lbMb: 50,
+      /** Stand-in until apps have a language (I-134). */
+      appMb: 512,
+      /** Stand-in until Redis data is modeled: a small cache. */
+      redisMb: 100,
+      /** `shared_buffers` at the docs' suggested 25% of RAM, plus processes. */
+      postgresSharedBuffersShare: 0.25,
+      postgresProcessesMb: 100,
+      mysqlProcessMb: 100,
+      /** Elasticsearch sizes its JVM heap to about half the RAM, capped to keep compressed pointers. */
+      elasticsearchHeapShare: 0.5,
+      jvmMaxHeapMb: 31 * 1024,
+      /** What a JVM uses outside its heap: direct buffers, metaspace, thread stacks. */
+      jvmOffHeapMb: 256,
+    },
+    /** A VM box turns amber from this share of its CPU (D103); red when its components are starved. */
+    cpuWarningShare: 0.8,
+  },
   replication: {
     /**
      * Least gap between two replication packets on one line, as a fraction of the line (D080): at

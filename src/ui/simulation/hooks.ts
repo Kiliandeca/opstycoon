@@ -1,7 +1,7 @@
-import { useContext, useEffect, useReducer, useRef, useSyncExternalStore } from 'react';
+import { useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { ReadonlySimState, Simulation } from '../../sim';
 import type { GameSpeed } from './gameLoop';
-import { REPAIR_DURATION_MS, type RepairQueue, type RepairTarget } from './repairs';
+import { RESTARTED_FLASH_MS } from './restart';
 import { SimulationContext, type SimulationContextValue } from './SimulationContext';
 
 function useSimulationContext(): SimulationContextValue {
@@ -63,50 +63,28 @@ export function useFrame(callback: () => void): void {
   useEffect(() => loop.onFrame(() => latest.current()), [loop]);
 }
 
-export function useRepairs(): RepairQueue {
-  return useSimulationContext().repairs;
-}
-
-export interface RepairState {
-  /** True while the target is being repaired (D095). */
-  readonly repairing: boolean;
-  /** Milliseconds since the repair started (0 when not repairing): drives the fill animation. */
-  readonly elapsedMs: number;
-  /** Whole seconds left, for the countdown label. */
-  readonly secondsLeft: number;
-  /** Start repairing the target; does nothing when it's already under repair. */
-  readonly start: () => void;
-}
-
-/** The repair of one node or VM: whether it's running and how far along (D095). */
-export function useRepair(target: RepairTarget | null): RepairState {
-  const repairs = useRepairs();
-  useSyncExternalStore(repairs.subscribe, repairs.getVersion);
-  // The world generation decides whether a pending repair still counts.
-  useWorldGeneration();
-  const startedAt = target ? repairs.startedAt(target) : null;
-  const repairing = startedAt !== null;
-  // Re-render a few times a second for the countdown; the fill itself is a CSS animation.
-  const [, tick] = useReducer((count: number) => count + 1, 0);
+/**
+ * True for a short real-time flash once `active` turns false: a component that just finished
+ * starting, or a VM that just booted, flashes green: it's back (D095, D111, D116).
+ */
+export function useFlashWhenDone(active: boolean): boolean {
+  const [flash, setFlash] = useState(false);
+  const previous = useRef(active);
+  const timeout = useRef<number | undefined>(undefined);
   useEffect(() => {
-    if (!repairing) return;
-    const interval = window.setInterval(tick, 250);
-    return () => window.clearInterval(interval);
-  }, [repairing]);
-  const elapsedMs = startedAt === null ? 0 : Math.min(REPAIR_DURATION_MS, repairs.now() - startedAt);
-  return {
-    repairing,
-    elapsedMs,
-    secondsLeft: Math.max(1, Math.ceil((REPAIR_DURATION_MS - elapsedMs) / 1000)),
-    start: () => {
-      if (target) repairs.start(target);
-    },
-  };
-}
-
-/** True while a just-finished repair of any of `targets` flashes green (D095). */
-export function useJustRepaired(targets: readonly RepairTarget[]): boolean {
-  const repairs = useRepairs();
-  useSyncExternalStore(repairs.subscribe, repairs.getVersion);
-  return targets.some((target) => repairs.justRepaired(target));
+    const was = previous.current;
+    previous.current = active;
+    if (active) {
+      // Starting again (a crash loop): no green any more.
+      window.clearTimeout(timeout.current);
+      setFlash(false);
+      return;
+    }
+    if (!was) return;
+    setFlash(true);
+    window.clearTimeout(timeout.current);
+    timeout.current = window.setTimeout(() => setFlash(false), RESTARTED_FLASH_MS);
+  }, [active]);
+  useEffect(() => () => window.clearTimeout(timeout.current), []);
+  return flash;
 }

@@ -1,4 +1,4 @@
-/* Large Repair button centered over a broken node or VM (D095). */
+/* Large Restart button centered over a crashed node or a down VM, and its progress (D095, D116). */
 .overlay {
   position: absolute;
   inset: 0;
@@ -37,11 +37,14 @@
   outline-offset: 2px;
 }
 
-.repairing,
-.repairing:hover {
+.progress,
+.progress:hover {
+  display: flex;
+  align-items: center;
+  justify-content: center;
   border-color: var(--color-handle);
   background: var(--color-surface);
-  cursor: progress;
+  cursor: default;
 }
 
 .fill {
@@ -49,20 +52,10 @@
   inset: 0;
   background: color-mix(in srgb, var(--color-handle) 67%, transparent);
   transform-origin: left;
-  animation: fill var(--repair-duration) linear forwards;
+  transition: transform 250ms linear;
 }
 
 .label {
   position: relative;
   font-variant-numeric: tabular-nums;
-}
-
-@keyframes fill {
-  from {
-    transform: scaleX(0);
-  }
-
-  to {
-    transform: scaleX(1);
-  }
 }

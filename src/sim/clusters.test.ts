@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { replicationLinks } from './clusters';
 import { databaseClusterStatus, databaseClusters } from './selectors';
-import { run, runAndCollect, starterSim } from './testing';
+import { ROUND_TRIP_SECONDS, run, runAndCollect, runUntilStarted, starterSim } from './testing';
 import type { PostgresNode } from './types';
 
 const origin = { x: 0, y: 0 };
@@ -9,6 +9,7 @@ const origin = { x: 0, y: 0 };
 function addPostgres(sim: ReturnType<typeof starterSim>): PostgresNode {
   const before = new Set(sim.getState().nodes.keys());
   sim.dispatch({ type: 'addNode', componentType: 'postgres', position: origin, host: 'new' });
+  runUntilStarted(sim);
   const node = [...sim.getState().nodes.values()].find((n) => !before.has(n.id));
   if (node?.type !== 'postgres') throw new Error('postgres missing');
   return node as PostgresNode;
@@ -164,7 +165,8 @@ describe('manual failover (D031)', () => {
     sim.dispatch({ type: 'link', source: 'pg-1', target: db.id });
     sim.dispatch({ type: 'setNodeUp', nodeId: 'pg-1', up: false });
     sim.dispatch({ type: 'promote', nodeId: db.id });
-    run(sim, 1);
+    // Let the responses pg-1 sent before it died reach the website (I-130).
+    run(sim, ROUND_TRIP_SECONDS);
     const outcomes = runAndCollect(sim, 5);
     expect(outcomes.some((o) => o.kind === 'write' && o.result === 'served')).toBe(false);
     expect(outcomes.some((o) => o.kind === 'write' && o.reason === 'noRoute')).toBe(true);

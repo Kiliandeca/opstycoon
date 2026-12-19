@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { run, runAndCollect, starterSim } from './testing';
+import { run, runAndCollect, runUntilStarted, starterSim } from './testing';
 
 const origin = { x: 0, y: 0 };
 
@@ -25,6 +25,7 @@ function twoWebsites() {
     (n) => n.type === 'appServer' && n.websiteId === site.id,
   );
   if (!app) throw new Error('second app missing');
+  runUntilStarted(sim);
   sim.dispatch({ type: 'connect', source: site.id, target: 'lb' });
   return { sim, site, app };
 }

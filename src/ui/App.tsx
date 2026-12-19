@@ -28,14 +28,19 @@ function Game() {
   const [view, setView] = useState<WorldView>('logical');
   const [selectedNodeId, setSelectedNodeId] = useState<NodeId | null>(null);
   const [selectedVmId, setSelectedVmId] = useState<VmId | null>(null);
+  // A component chip selected in the infrastructure view opens the component's card there (D108).
+  const [selectedInfraNodeId, setSelectedInfraNodeId] = useState<NodeId | null>(null);
   const nodePins = usePins<NodeId>();
   const vmPins = usePins<VmId>();
+  const infraNodePins = usePins<NodeId>();
   // A loaded world (save, Reset, Clear) closes the cards of the previous one (D029).
   useOnWorldLoaded(() => {
     setSelectedNodeId(null);
     setSelectedVmId(null);
+    setSelectedInfraNodeId(null);
     nodePins.clear();
     vmPins.clear();
+    infraNodePins.clear();
   });
 
   return (
@@ -74,6 +79,20 @@ function Game() {
                 onClose={() => {
                   vmPins.unpin(vmId);
                   if (selectedVmId === vmId) setSelectedVmId(null);
+                }}
+              />
+            )}
+            selectedNodeId={selectedInfraNodeId}
+            onSelectNode={setSelectedInfraNodeId}
+            pinnedNodeIds={infraNodePins.ids}
+            renderNodeCard={(nodeId) => (
+              <Inspector
+                selectedNodeId={nodeId}
+                pinned={infraNodePins.ids.includes(nodeId)}
+                onTogglePin={() => infraNodePins.toggle(nodeId)}
+                onClose={() => {
+                  infraNodePins.unpin(nodeId);
+                  if (selectedInfraNodeId === nodeId) setSelectedInfraNodeId(null);
                 }}
               />
             )}

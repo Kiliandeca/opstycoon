@@ -11,11 +11,12 @@ import {
   type OnSelectionChangeFunc,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import type { VmId } from '../../sim';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import type { NodeId, VmId } from '../../sim';
 import { useSimRevision, useSimulation } from '../simulation/hooks';
 import styles from './DiagramView.module.css';
-import { CardLayer } from './SelectionCard';
+import { CHIP_ATTRIBUTE, InfraNodeSelectionContext } from './infraSelection';
+import { CardLayer, type AnchorRect } from './SelectionCard';
 import { usePinnedScroll } from './usePinnedScroll';
 import { VmNode } from './VmNode';
 import { syncVmNodes, type VmFlowNode } from './vmFlowMapping';
@@ -29,6 +30,11 @@ export interface InfraViewProps {
   readonly pinnedVmIds: readonly VmId[];
   /** Card shown next to a selected or pinned VM, like the logical view's inspector (D018). */
   readonly renderCard: (vmId: VmId) => ReactNode;
+  /** Component whose chip is selected (D108): its card is the logical view's component card. */
+  readonly selectedNodeId: NodeId | null;
+  readonly onSelectNode: (nodeId: NodeId | null) => void;
+  readonly pinnedNodeIds: readonly NodeId[];
+  readonly renderNodeCard: (nodeId: NodeId) => ReactNode;
 }
 
 export function InfraView(props: InfraViewProps) {
@@ -39,7 +45,16 @@ export function InfraView(props: InfraViewProps) {
   );
 }
 
-function Infra({ selectedVmId, onSelectVm, pinnedVmIds, renderCard }: InfraViewProps) {
+function Infra({
+  selectedVmId,
+  onSelectVm,
+  pinnedVmIds,
+  renderCard,
+  selectedNodeId,
+  onSelectNode,
+  pinnedNodeIds,
+  renderNodeCard,
+}: InfraViewProps) {
   const simulation = useSimulation();
   const revision = useSimRevision();
   const containerRef = useRef<HTMLDivElement>(null);
@@ -72,31 +87,75 @@ function Infra({ selectedVmId, onSelectVm, pinnedVmIds, renderCard }: InfraViewP
   );
 
   const onSelectionChange = useCallback<OnSelectionChangeFunc>(
-    ({ nodes: selected }) => onSelectVm(selected[0]?.id ?? null),
-    [onSelectVm],
+    ({ nodes: selected }) => {
+      const vmId = selected[0]?.id ?? null;
+      onSelectVm(vmId);
+      // A VM box and a component chip aren't selected together (D108).
+      if (vmId !== null) onSelectNode(null);
+    },
+    [onSelectVm, onSelectNode],
+  );
+
+  const chipSelection = useMemo(
+    () => ({
+      selectedNodeId,
+      onSelectNode: (nodeId: NodeId) => {
+        onSelectNode(nodeId);
+        onSelectVm(null);
+      },
+    }),
+    [selectedNodeId, onSelectNode, onSelectVm],
+  );
+
+  // A chip's card sits next to the chip inside its VM box (D108).
+  const chipAnchor = useCallback(
+    (nodeId: NodeId) => (): AnchorRect | null => {
+      const container = containerRef.current;
+      const chip = container?.querySelector(`[${CHIP_ATTRIBUTE}="${CSS.escape(nodeId)}"]`);
+      const box = chip?.closest('.react-flow__node');
+      if (!container || !chip || !box) return null;
+      const origin = container.getBoundingClientRect();
+      const chipRect = chip.getBoundingClientRect();
+      const boxRect = box.getBoundingClientRect();
+      return {
+        left: boxRect.left - origin.left,
+        right: boxRect.right - origin.left,
+        top: chipRect.top - origin.top,
+      };
+    },
+    [],
   );
 
   return (
-    <div ref={containerRef} className={styles.container}>
-      <ReactFlow<VmFlowNode>
-        nodes={nodes}
-        edges={[]}
-        nodeTypes={nodeTypes}
-        onNodesChange={onNodesChange}
-        onSelectionChange={onSelectionChange}
-        // VMs are deleted from their card, and only when empty (D038): no keyboard deletion.
-        deleteKeyCode={null}
-        zoomOnDoubleClick={false}
-        minZoom={0.1}
-        fitView
-        fitViewOptions={{ padding: 0.15 }}
-        colorMode="dark"
-        proOptions={{ hideAttribution: true }}
-      >
-        <Background variant={BackgroundVariant.Dots} gap={24} color="var(--color-grid)" />
-        <Controls position="top-left" showInteractive={false} />
-      </ReactFlow>
-      <CardLayer selectedId={selectedVmId} pinnedIds={pinnedVmIds} renderCard={renderCard} />
-    </div>
+    <InfraNodeSelectionContext.Provider value={chipSelection}>
+      <div ref={containerRef} className={styles.container}>
+        <ReactFlow<VmFlowNode>
+          nodes={nodes}
+          edges={[]}
+          nodeTypes={nodeTypes}
+          onNodesChange={onNodesChange}
+          onSelectionChange={onSelectionChange}
+          onPaneClick={() => onSelectNode(null)}
+          // VMs are deleted from their card, and only when empty (D038): no keyboard deletion.
+          deleteKeyCode={null}
+          zoomOnDoubleClick={false}
+          minZoom={0.1}
+          fitView
+          fitViewOptions={{ padding: 0.15 }}
+          colorMode="dark"
+          proOptions={{ hideAttribution: true }}
+        >
+          <Background variant={BackgroundVariant.Dots} gap={24} color="var(--color-grid)" />
+          <Controls position="top-left" showInteractive={false} />
+        </ReactFlow>
+        <CardLayer selectedId={selectedVmId} pinnedIds={pinnedVmIds} renderCard={renderCard} />
+        <CardLayer
+          selectedId={selectedNodeId}
+          pinnedIds={pinnedNodeIds}
+          renderCard={renderNodeCard}
+          anchorOf={chipAnchor}
+        />
+      </div>
+    </InfraNodeSelectionContext.Provider>
   );
 }

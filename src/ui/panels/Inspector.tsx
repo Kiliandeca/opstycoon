@@ -26,7 +26,7 @@ import { GroupCard } from './GroupCard';
 import styles from './Inspector.module.css';
 import { PinButton } from './PinButton';
 import { DRAG_HANDLE } from './useDraggableCard';
-import { RepairActionButton } from './RepairActionButton';
+import { RestartActionButton } from './RestartActionButton';
 
 interface Props {
   readonly selectedNodeId: NodeId | null;
@@ -83,10 +83,19 @@ const WEBSITE_TABS: readonly CardTab<WebsiteTab>[] = [
   { id: 'dns', label: 'DNS' },
 ];
 
+/** An Elasticsearch card (D112): this node's own details, or its whole cluster's. */
+type SearchTab = 'node' | 'cluster';
+
+const SEARCH_TABS: readonly CardTab<SearchTab>[] = [
+  { id: 'node', label: 'Node' },
+  { id: 'cluster', label: 'Cluster' },
+];
+
 function NodeDetails({ state, node, onClose, pinned, onTogglePin }: DetailsProps) {
   const simulation = useSimulation();
   const view = presentNode(state, node);
   const [websiteTab, setWebsiteTab] = useState<WebsiteTab>('overview');
+  const [searchTab, setSearchTab] = useState<SearchTab>('node');
 
   const metrics = (
     <dl className={styles.metrics}>
@@ -114,8 +123,16 @@ function NodeDetails({ state, node, onClose, pinned, onTogglePin }: DetailsProps
       </header>
       <p className={styles.title}>{view.title}</p>
       <p className={cx(styles.status, styles[view.tone])}>
-        {view.running ? 'Running' : 'Down'}
-        {view.badges.filter((b) => b !== 'down').map((badge) => ` · ${badge}`)}
+        {view.running
+          ? 'Running'
+          : view.starting === 'restart'
+            ? 'Restarting'
+            : view.starting
+              ? 'Starting'
+              : 'Down'}
+        {view.badges
+          .filter((b) => b !== 'down' && b !== 'starting' && b !== 'restarting')
+          .map((badge) => ` · ${badge}`)}
       </p>
 
       {node.type === 'website' ? (
@@ -133,18 +150,33 @@ function NodeDetails({ state, node, onClose, pinned, onTogglePin }: DetailsProps
             </>
           )}
         </CardTabs>
+      ) : node.type === 'elasticsearch' ? (
+        <CardTabs tabs={SEARCH_TABS} active={searchTab} onChange={setSearchTab}>
+          {searchTab === 'node' ? (
+            <>
+              {metrics}
+              {view.host && <HostControl state={state} node={node} host={view.host} />}
+              <SearchNodeSection state={state} nodeId={node.id} />
+              <ShardList state={state} nodeId={node.id} />
+            </>
+          ) : (
+            <>
+              <SearchClusterSection state={state} nodeId={node.id} />
+              <IndexList state={state} nodeId={node.id} />
+            </>
+          )}
+        </CardTabs>
       ) : (
         metrics
       )}
 
-      {view.host && <HostControl state={state} node={node} host={view.host} />}
+      {view.host && node.type !== 'elasticsearch' && (
+        <HostControl state={state} node={node} host={view.host} />
+      )}
       {node.type === 'appServer' && <AppSection state={state} node={node} />}
       {isSql(node) && <ClusterControl key={node.id} node={node} />}
       {isSql(node) && <DatabaseList state={state} node={node} />}
       {node.type === 'loadBalancer' && <BackendList state={state} backends={node.backends} />}
-      {node.type === 'elasticsearch' && <SearchClusterSection state={state} nodeId={node.id} />}
-      {node.type === 'elasticsearch' && <ShardList state={state} nodeId={node.id} />}
-      {node.type === 'elasticsearch' && <IndexList state={state} nodeId={node.id} />}
 
       <div className={styles.actions}>
         {isSql(node) && node.role === 'replica' && (
@@ -154,7 +186,7 @@ function NodeDetails({ state, node, onClose, pinned, onTogglePin }: DetailsProps
             disabled={!view.running}
             title={
               !view.running
-                ? 'Repair it first'
+                ? 'Restart it first'
                 : node.type === 'mysql'
                   ? 'Make this replica the source (STOP REPLICA; RESET REPLICA ALL)'
                   : 'Make this replica the primary (pg_ctl promote)'
@@ -174,10 +206,10 @@ function NodeDetails({ state, node, onClose, pinned, onTogglePin }: DetailsProps
               Kill
             </button>
           ) : (
-            <RepairActionButton
+            <RestartActionButton
               className={styles.button}
               target={{ kind: 'node', id: node.id }}
-              label="Repair"
+              label="Restart"
             />
           ))}
         <button
@@ -227,13 +259,17 @@ function HostControl({
           </option>
         ))}
       </select>
-      {!host.up ? (
+      {host.booting ? (
+        <p className={styles.muted}>
+          {host.name} is booting: {node.label} starts once it's up.
+        </p>
+      ) : !host.up ? (
         <p className={styles.danger}>
           {host.name} is down, so {node.label} is too.{' '}
-          <RepairActionButton
+          <RestartActionButton
             className={styles.button}
             target={{ kind: 'vm', id: host.id }}
-            label="Repair VM"
+            label="Reboot VM"
           />
         </p>
       ) : (
@@ -508,6 +544,29 @@ function SearchClusterSection({ state, nodeId }: { state: ReadonlySimState; node
   if (!cluster) return null;
   const voters = cluster.votingConfig.length;
   const quorum = Math.floor(voters / 2) + 1;
+  return (
+    <section className={styles.section}>
+      <h3 className={styles.heading}>Cluster</h3>
+      <p className={styles.status}>
+        <code>{cluster.name}</code> · <span className={HEALTH_CLASS[cluster.health]}>{cluster.health}</span>
+      </p>
+      <p className={cluster.master === null ? styles.danger : styles.muted}>
+        {cluster.master === null
+          ? `No master: fewer than ${quorum} of its ${voters} voters are up. Indexing is rejected; searches still answer.`
+          : `Master: ${cluster.masterLabel ?? cluster.master}. ${voters} ${voters === 1 ? 'node votes' : 'nodes vote'}; a master needs ${quorum}.`}
+      </p>
+      <p className={styles.muted}>
+        Drag the ◆ on the right of a node onto another Elasticsearch node to make it join. Delete a dashed
+        line to make a node leave.
+      </p>
+    </section>
+  );
+}
+
+/** This node's place in its cluster (D112, Node tab): master, voter, or waiting to join. */
+function SearchNodeSection({ state, nodeId }: { state: ReadonlySimState; nodeId: NodeId }) {
+  const cluster = searchClusterView(state, nodeId);
+  if (!cluster) return null;
   const role =
     cluster.master === nodeId
       ? 'Elected master: it holds the cluster state and decides where every copy goes.'
@@ -520,20 +579,11 @@ function SearchClusterSection({ state, nodeId }: { state: ReadonlySimState; node
           : 'Not voting: the number of voters is kept odd.';
   return (
     <section className={styles.section}>
-      <h3 className={styles.heading}>Cluster</h3>
+      <h3 className={styles.heading}>In the cluster</h3>
       <p className={styles.status}>
         <code>{cluster.name}</code> · <span className={HEALTH_CLASS[cluster.health]}>{cluster.health}</span>
       </p>
-      <p className={cluster.master === null ? styles.danger : styles.muted}>
-        {cluster.master === null
-          ? `No master: fewer than ${quorum} of its ${voters} voters are up. Indexing is rejected; searches still answer.`
-          : `Master: ${cluster.masterLabel ?? cluster.master}. ${voters} ${voters === 1 ? 'node votes' : 'nodes vote'}; a master needs ${quorum}.`}
-      </p>
       <p className={styles.muted}>{role}</p>
-      <p className={styles.muted}>
-        Drag the ◆ on the right of a node onto another Elasticsearch node to make it join. Delete a dashed
-        line to make a node leave.
-      </p>
     </section>
   );
 }

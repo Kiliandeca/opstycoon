@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react';
-import type { Group, ReadonlySimState } from '../../sim';
+import { isSql, searchNodeRole, type Group, type ReadonlySimNode, type ReadonlySimState } from '../../sim';
 import { cx } from '../classNames';
 import { formatRate } from '../presenters/format';
 import { presentGroup } from '../presenters/groupPresenter';
+import { sqlRoleName } from '../presenters/nodePresenter';
 import { useSimulation } from '../simulation/hooks';
 import styles from './Inspector.module.css';
 import { PinButton } from './PinButton';
 import { DRAG_HANDLE } from './useDraggableCard';
-import { RepairActionButton } from './RepairActionButton';
+import { RestartActionButton } from './RestartActionButton';
 
 type GroupView = Readonly<Omit<Group, 'members'>> & { readonly members: readonly string[] };
 
@@ -20,17 +21,21 @@ interface Props {
 }
 
 /**
- * Card of a group (D067): its editable name (D071), its members with their VM and a Repair button,
+ * Card of a group (D067): its editable name (D071), its members with their VM and a Restart button,
  * and the actions to expand or collapse it and to ungroup (D070).
  */
 export function GroupCard({ state, group, onClose, pinned, onTogglePin }: Props) {
   const simulation = useSimulation();
   const view = presentGroup(state, group);
+  const first = view.members[0]?.node;
+  const cluster = first && (isSql(first) || first.type === 'elasticsearch') ? first.cluster : null;
 
   return (
     <>
       <header className={styles.header} {...DRAG_HANDLE}>
-        <h2 className={styles.heading}>Group of {view.typeName.toLowerCase()}s</h2>
+        <h2 className={styles.heading}>
+          {cluster === null ? `Group of ${view.typeName.toLowerCase()}s` : `${view.typeName} nodes`}
+        </h2>
         <div className={styles.headerButtons}>
           <PinButton pinned={pinned} onToggle={onTogglePin} />
           <button type="button" className={styles.close} aria-label="Close inspector" onClick={onClose}>
@@ -41,6 +46,7 @@ export function GroupCard({ state, group, onClose, pinned, onTogglePin }: Props)
       <GroupName group={group} />
       <p className={cx(styles.status, styles[view.tone])}>
         {view.running}/{view.members.length} running
+        {cluster !== null && ` · cluster ${cluster}${view.roles ? ` · ${view.roles}` : ''}`}
       </p>
 
       <dl className={styles.metrics}>
@@ -61,28 +67,46 @@ export function GroupCard({ state, group, onClose, pinned, onTogglePin }: Props)
             <li key={node.id} className={member.running ? undefined : styles.down}>
               <span>
                 {node.label}
-                <span className={styles.muted}> · {member.host?.name ?? 'no VM'}</span>
+                <span className={styles.muted}>
+                  {' '}
+                  · {memberRole(state, node)}
+                  {member.host?.name ?? 'no VM'}
+                </span>
               </span>
               {member.running ? (
-                <span className={styles.ok}>running</span>
+                isSql(node) && node.role === 'replica' ? (
+                  <button
+                    type="button"
+                    className={styles.button}
+                    title="Make it the cluster's primary (D031)"
+                    onClick={() => simulation.dispatch({ type: 'promote', nodeId: node.id })}
+                  >
+                    Promote
+                  </button>
+                ) : (
+                  <span className={styles.ok}>running</span>
+                )
+              ) : member.hostDown && member.host?.booting ? (
+                <span className={styles.muted}>{member.host.name} booting</span>
               ) : (
-                <RepairActionButton
+                <RestartActionButton
                   className={styles.button}
                   target={
                     member.hostDown && member.host
                       ? { kind: 'vm', id: member.host.id }
                       : { kind: 'node', id: node.id }
                   }
-                  label={member.hostDown ? 'Repair VM' : 'Repair'}
-                  title={member.hostDown && member.host ? `Repair VM ${member.host.name}` : undefined}
+                  label={member.hostDown ? 'Reboot VM' : 'Restart'}
+                  title={member.hostDown && member.host ? `Reboot VM ${member.host.name}` : undefined}
                 />
               )}
             </li>
           ))}
         </ul>
         <p className={styles.muted}>
-          A wire drawn to or from the group goes to every member. Drop an identical component on it to add it;
-          drag a member out of the expanded frame to take it out.
+          {cluster === null
+            ? 'A wire drawn to or from the group goes to every member. Drop an identical component on it to add it; drag a member out of the expanded frame to take it out.'
+            : `A wire drawn to or from the group goes to every member. Drop another node of cluster ${cluster} on it to add it, or link a node from the group's diamond: it joins the cluster and the group. Drag a member out of the expanded frame to take it out.`}
         </p>
       </section>
 
@@ -107,6 +131,13 @@ export function GroupCard({ state, group, onClose, pinned, onTogglePin }: Props)
       </div>
     </>
   );
+}
+
+/** A cluster member's role, followed by " · " (D096); empty for other kinds. */
+function memberRole(state: ReadonlySimState, node: ReadonlySimNode): string {
+  if (isSql(node)) return `${sqlRoleName(node.type, node.role)} · `;
+  if (node.type === 'elasticsearch') return searchNodeRole(state, node.id)?.master ? 'master · ' : '';
+  return '';
 }
 
 /** The group's name, edited in place (D071). */

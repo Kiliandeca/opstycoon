@@ -55,8 +55,8 @@ export function HelpPopup() {
         <li>Drag components from the bar at the bottom onto the diagram.</li>
         <li>Wire them by dragging from a right handle to a left handle. Invalid wires are refused.</li>
         <li>
-          Click a node to inspect it. Double-click to kill or repair it, or use Repair on a broken node: a
-          repair takes 5 seconds.
+          Click a node to inspect it. Double-click to kill or restart it, or use Restart on a crashed node: it
+          comes back once it has started, which takes longer for heavy software.
         </li>
         <li>Press Delete or Backspace to remove the selection.</li>
         <li>Click your website to change its number of users, and so its traffic.</li>
@@ -71,7 +71,7 @@ export function HelpPopup() {
         <li>
           Drop an app server, load balancer or Redis onto an identical one to group them into a stack (or
           select several and press Ctrl+G). A wire to the stack goes to every member; double-click it to see
-          inside.
+          inside. Postgres, MySQL and Elasticsearch nodes group the same way, within one cluster.
         </li>
         <li>
           Kill an app server and watch the load balancer route around it. Kill a database primary: queries

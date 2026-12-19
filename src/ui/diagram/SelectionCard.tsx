@@ -16,9 +16,21 @@ const selectPaneWidth = (state: ReactFlowState) => state.width;
 /** Stacking order of the cards: the last one touched is on top. */
 let topLayer = 0;
 
+/** Where a card's anchor is on the pane, in screen pixels relative to the React Flow pane. */
+export interface AnchorRect {
+  readonly left: number;
+  readonly right: number;
+  readonly top: number;
+}
+
 interface Props {
   readonly nodeId: NodeId;
   readonly children: ReactNode;
+  /**
+   * Anchor the card to something other than a React Flow node, such as a component chip inside a
+   * VM box (D108). Called on every render, which follows pan and zoom.
+   */
+  readonly anchor?: () => AnchorRect | null;
 }
 
 /**
@@ -27,23 +39,26 @@ interface Props {
  * node is too close to the right edge, the card opens on its left instead. Once the player drags
  * the card by its header, it stays where it was dropped (D061).
  */
-export function SelectionCard({ nodeId, children }: Props) {
+export function SelectionCard({ nodeId, children, anchor }: Props) {
   const [x, y, zoom] = useStore(selectTransform);
   const paneWidth = useStore(selectPaneWidth);
   const node = useInternalNode(nodeId);
   const { position, onPointerDown } = useDraggableCard();
   const [layer, setLayer] = useState(() => ++topLayer);
-  if (!node) return null;
+  let rect: AnchorRect | null = null;
+  if (anchor) rect = anchor();
+  else if (node) {
+    const { x: nodeX, y: nodeY } = node.internals.positionAbsolute;
+    const width = node.measured.width ?? NODE_WIDTH;
+    rect = { left: nodeX * zoom + x, right: (nodeX + width) * zoom + x, top: nodeY * zoom + y };
+  }
+  if (!rect) return null;
 
   let transform: string;
   if (position) {
     transform = `translate(${position.x}px, ${position.y}px)`;
   } else {
-    const { x: nodeX, y: nodeY } = node.internals.positionAbsolute;
-    const width = node.measured.width ?? NODE_WIDTH;
-    const nodeLeft = nodeX * zoom + x;
-    const nodeRight = (nodeX + width) * zoom + x;
-    const top = nodeY * zoom + y;
+    const { left: nodeLeft, right: nodeRight, top } = rect;
     transform =
       nodeRight + GAP + CARD_WIDTH <= paneWidth
         ? `translate(${nodeRight + GAP}px, ${top}px)`
@@ -70,15 +85,17 @@ interface CardLayerProps {
   /** Nodes whose card is pinned: it stays open when the selection changes (D061). */
   readonly pinnedIds: readonly NodeId[];
   readonly renderCard: (nodeId: NodeId) => ReactNode;
+  /** Anchor each card to something other than its React Flow node (see `SelectionCard`). */
+  readonly anchorOf?: (nodeId: NodeId) => () => AnchorRect | null;
 }
 
 /** The cards of the pinned nodes and of the selected one, each next to its node. */
-export function CardLayer({ selectedId, pinnedIds, renderCard }: CardLayerProps) {
+export function CardLayer({ selectedId, pinnedIds, renderCard, anchorOf }: CardLayerProps) {
   const ids = selectedId === null || pinnedIds.includes(selectedId) ? pinnedIds : [...pinnedIds, selectedId];
   return (
     <div className={styles.cardLayer}>
       {ids.map((id) => (
-        <SelectionCard key={id} nodeId={id}>
+        <SelectionCard key={id} nodeId={id} {...(anchorOf ? { anchor: anchorOf(id) } : {})}>
           {renderCard(id)}
         </SelectionCard>
       ))}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SIM_CONFIG } from '../config';
-import { run, runAndCollect, starterSim } from '../testing';
+import { run, runAndCollect, runUntilStarted, starterSim } from '../testing';
 import type { BackendHealth } from '../types';
 import { recordProbe } from './healthChecks';
 
@@ -49,6 +49,7 @@ describe('load balancer health checks in the simulation', () => {
     sim.dispatch({ type: 'setNodeUp', nodeId: 'app-2', up: false });
     run(sim, 5);
     sim.dispatch({ type: 'setNodeUp', nodeId: 'app-2', up: true });
+    runUntilStarted(sim);
     run(sim, (healthyThreshold + 1) * intervalSeconds);
     const served = runAndCollect(sim, 3).filter((o) => o.result === 'served');
     expect(served.length).toBeGreaterThan(0);

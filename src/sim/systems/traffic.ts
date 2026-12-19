@@ -2,6 +2,7 @@ import { isRunning } from '../vms';
 import type { RoutingContext } from '../components/definition';
 import { searchTarget } from '../components/appServer';
 import { routePacket } from '../components/registry';
+import { chargeCpu, requestCpuSeconds } from '../resources';
 import { isSql } from '../clusters';
 import { SIM_CONFIG } from '../config';
 import { writeRatioOf } from '../databases';
@@ -98,6 +99,7 @@ function arrive(state: SimState, ctx: RoutingContext, packet: Packet): boolean {
   }
 
   const decision = routePacket(node, packet, ctx);
+  if (decision.action !== 'fail') chargeCpu(state, node.id, requestCpuSeconds(node, packet, decision.action));
   switch (decision.action) {
     case 'serve':
       return answer(state, node, packet);

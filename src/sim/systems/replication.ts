@@ -1,5 +1,6 @@
 import { clusterMembers } from '../clusters';
 import { SIM_CONFIG } from '../config';
+import { chargeCpu } from '../resources';
 import { isRunning } from '../vms';
 import type { NodeId, ReplicationPacket, SimNode, SimState } from '../types';
 
@@ -16,6 +17,7 @@ export function streamWrite(state: SimState, primary: SimNode): void {
   for (const replica of clusterMembers(state, primary.cluster)) {
     if (replica.id === primary.id || replica.role !== 'replica' || !isRunning(state, replica)) continue;
     countStream(state, replica.id);
+    chargeCpu(state, replica.id, SIM_CONFIG.resources.cpuSeconds.sqlReplicaApply);
     if (!tooClose(state, primary.id, replica.id)) {
       state.replicationPackets.push({ from: primary.id, to: replica.id, progress: 0 });
     }

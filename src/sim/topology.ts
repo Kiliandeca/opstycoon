@@ -1,3 +1,4 @@
+import { beginStart } from './starts';
 import { markChanged, markTopologyChanged } from './changes';
 import { clusterMembers, clustersOfApp, isSql, joinCluster, newClusterName } from './clusters';
 import type { NodeParams } from './components/definition';
@@ -378,6 +379,10 @@ export function setNodeUp(state: SimState, nodeId: NodeId, up: boolean): Result 
   if (node.type === 'website') return error('A website cannot be killed');
   if (node.up === up) return OK;
   node.up = up;
+  delete node.oomKilled;
+  // A repaired component starts before it answers (D109); a killed one stops starting.
+  if (up) beginStart(state, node, 'start');
+  else delete node.starting;
   // Promote already demotes a former primary; this is a guard (D031).
   if (up) demoteIfOtherPrimary(state, node);
   markChanged(state, node);

@@ -1,5 +1,6 @@
 import {
   getDefinition,
+  isWaitingToRestart,
   isMarkedUnhealthy,
   isRunning,
   isSql,
@@ -19,7 +20,7 @@ import {
 } from '../../sim';
 import { formatBytes, formatRate, formatUsers } from './format';
 
-export type NodeTone = 'ok' | 'warning' | 'down';
+export type NodeTone = 'ok' | 'warning' | 'down' | 'starting';
 
 export interface NodeView {
   readonly title: string;
@@ -37,8 +38,10 @@ export interface NodeView {
   readonly running: boolean;
   /** The VM it runs on (D033), or null for a website. */
   readonly host: Readonly<Vm> | null;
-  /** Its own process runs but its VM is down: repairing the VM brings it back (D038). */
+  /** Its own process runs but its VM is down: rebooting the VM brings it back (D038, D116). */
   readonly hostDown: boolean;
+  /** Starting (D109) or restarting after the OOM killer (D111); null otherwise. */
+  readonly starting: 'start' | 'restart' | null;
   /** An Elasticsearch node's cluster health, shown on every node of the cluster (D094); else null. */
   readonly clusterHealth: IndexHealth | null;
 }
@@ -59,6 +62,7 @@ export function presentNode(state: ReadonlySimState, node: ReadonlySimNode): Nod
     running,
     host,
     hostDown,
+    starting: isLaunching(node) && !hostDown ? (node.starting?.kind ?? null) : null,
     clusterHealth: node.type === 'elasticsearch' ? (searchClusterView(state, node.id)?.health ?? null) : null,
   };
 }
@@ -187,7 +191,13 @@ function subtitleOf(state: ReadonlySimState, node: ReadonlySimNode): string | nu
   return null;
 }
 
+/** Starting or restarting, launched (D109, D111); not while waiting after an OOM kill (D114). */
+function isLaunching(node: ReadonlySimNode): boolean {
+  return node.up && node.starting !== undefined && !isWaitingToRestart(node);
+}
+
 function toneOf(node: ReadonlySimNode, running: boolean, unhealthy: boolean): NodeTone {
+  if (isLaunching(node)) return 'starting';
   if (!running) return 'down';
   if (unhealthy || node.metrics.failedPerSecond > 0) return 'warning';
   return 'ok';
@@ -201,8 +211,10 @@ function badgesOf(
   unhealthy: boolean,
 ): string[] {
   const badges: string[] = [];
-  if (downHost) badges.push(`${downHost.name} down`);
-  else if (!running) badges.push('down');
+  if (downHost) badges.push(`${downHost.name} ${downHost.booting ? 'booting' : 'down'}`);
+  else if (isLaunching(node)) {
+    badges.push(node.starting?.kind === 'restart' ? 'restarting' : 'starting');
+  } else if (!running) badges.push(node.oomKilled ? 'OOM killed' : 'down');
   if (node.type === 'website' && node.dnsOutageRemaining > 0) badges.push('DNS down');
   if (isSql(node)) badges.push(sqlRoleName(node.type, node.role));
   if (node.type === 'appServer' && node.websiteId === null) badges.push('no app');

@@ -9,7 +9,7 @@ import {
 } from '@xyflow/react';
 import { memo, useEffect, type CSSProperties, type PointerEvent } from 'react';
 import {
-  canLink,
+  canLinkEnds,
   canWire,
   getDefinition,
   isSql,
@@ -21,8 +21,8 @@ import {
 import { cx } from '../classNames';
 import { COMPONENT_STYLE, PROTOCOL_STYLE, type PortShape } from '../presenters/componentStyle';
 import { presentNode } from '../presenters/nodePresenter';
-import { useJustRepaired, useSimulation } from '../simulation/hooks';
-import type { RepairTarget } from '../simulation/repairs';
+import { useSimulation, useFlashWhenDone } from '../simulation/hooks';
+import type { RestartTarget } from '../simulation/restart';
 import type { InfraFlowNode } from './flowMapping';
 import {
   INPUT_OFFSET,
@@ -37,7 +37,7 @@ import {
   outputOffset,
 } from './geometry';
 import { setLinkDrag, useLinkDragSource } from './linkDrag';
-import { RepairButton } from './RepairButton';
+import { RestartButton, StartingButton } from './RestartButton';
 import styles from './InfraNode.module.css';
 
 /**
@@ -56,11 +56,8 @@ function InfraNodeView({ data, selected }: NodeProps<InfraFlowNode>) {
     ? `${getDefinition(node.type).input ?? ''}|${nodeOutputs(state, node).join(',')}`
     : '';
   useEffect(() => updateNodeInternals(data.nodeId), [portsKey, data.nodeId, updateNodeInternals]);
-  // Its own repair or its VM's: either brings it back, so either flashes it green (D095).
-  const justRepaired = useJustRepaired([
-    { kind: 'node', id: data.nodeId },
-    ...(node?.vmId ? [{ kind: 'vm', id: node.vmId } as const] : []),
-  ]);
+  // A finished start flashes it green: that's when it's really back (D111, D116).
+  const justStarted = useFlashWhenDone(node?.starting !== undefined && node.up);
   if (!node) return null;
 
   const view = presentNode(state, node);
@@ -68,16 +65,17 @@ function InfraNodeView({ data, selected }: NodeProps<InfraFlowNode>) {
   const outputs = nodeOutputs(state, node);
   const { tag, accent } = COMPONENT_STYLE[node.type];
   const style = { width: NODE_WIDTH, height: NODE_HEIGHT, '--accent': accent } as CSSProperties;
-  // Websites can't break, so they never need a repair (same rule as the inspector). When the
-  // process itself is fine but its VM is down, the button repairs the VM (D038), named by the badge.
-  const repairable = !node.up && node.type !== 'website';
+  // Websites can't crash, so they never need a restart (same rule as the inspector). When the
+  // process itself is fine but its VM is down, the button reboots the VM (D038, D116), named by the
+  // badge; nothing while it boots.
+  const restartable = !node.up && node.type !== 'website';
   const host = view.host;
 
-  const repairTarget: RepairTarget | null = !node.up
-    ? repairable
+  const restartTarget: RestartTarget | null = !node.up
+    ? restartable
       ? { kind: 'node', id: node.id }
       : null
-    : view.hostDown && host
+    : view.hostDown && host && !host.booting
       ? { kind: 'vm', id: host.id }
       : null;
 
@@ -88,7 +86,7 @@ function InfraNodeView({ data, selected }: NodeProps<InfraFlowNode>) {
         styles[view.tone],
         selected && styles.selected,
         acceptsLink && styles.linkTarget,
-        justRepaired && styles.repaired,
+        justStarted && styles.repaired,
       )}
       style={style}
     >
@@ -114,7 +112,7 @@ function InfraNodeView({ data, selected }: NodeProps<InfraFlowNode>) {
       </div>
       <div className={styles.footer}>
         {view.badges
-          .filter((badge) => !(repairable && badge === 'down'))
+          .filter((badge) => !(restartable && badge === 'down'))
           .map((badge) => (
             <span key={badge} className={styles.badge}>
               {badge}
@@ -131,13 +129,14 @@ function InfraNodeView({ data, selected }: NodeProps<InfraFlowNode>) {
           offset={outputOffset(outputs, protocol)}
         />
       ))}
-      {repairTarget && (
-        <RepairButton
-          target={repairTarget}
-          label={repairTarget.kind === 'vm' ? 'Repair VM' : 'Repair'}
+      {view.starting && <StartingButton nodeId={node.id} />}
+      {restartTarget && (
+        <RestartButton
+          target={restartTarget}
+          label={restartTarget.kind === 'vm' ? 'Reboot VM' : 'Restart'}
           title={
-            repairTarget.kind === 'vm' && host
-              ? `Repair VM ${host.name}: everything on it comes back`
+            restartTarget.kind === 'vm' && host
+              ? `Reboot VM ${host.name}: it boots, then everything on it starts`
               : undefined
           }
         />
@@ -159,7 +158,14 @@ export const InfraNode = memo(InfraNodeView);
  * same engine (anywhere on the node): that node joins this cluster as a replica. Not a React Flow
  * handle: the drag is handled by the diagram (LinkDragLayer), since the drop target is the whole node.
  */
-function LinkStarter({ nodeId, engine }: { nodeId: NodeId; engine: SqlEngine | 'elasticsearch' }) {
+export function LinkStarter({
+  nodeId,
+  engine,
+}: {
+  /** A node, or a collapsed cluster group (D096). */
+  nodeId: string;
+  engine: SqlEngine | 'elasticsearch';
+}) {
   const dragging = useLinkDragSource() === nodeId;
   const start = (event: PointerEvent<HTMLSpanElement>) => {
     if (event.button !== 0) return;
@@ -192,14 +198,14 @@ function useAcceptsLink(nodeId: NodeId): boolean {
   const simulation = useSimulation();
   const from = useLinkDragSource();
   if (from === null || from === nodeId) return false;
-  return canLink(simulation.getState(), from, nodeId).ok;
+  return canLinkEnds(simulation.getState(), from, nodeId).ok;
 }
 
 /**
  * Invisible handles at the node center. Replication lines are React Flow edges (so they can be
  * clicked and deleted) and need handles to attach to; LinkEdge draws them border to border.
  */
-function LinkAnchors() {
+export function LinkAnchors() {
   return (
     <>
       <Handle

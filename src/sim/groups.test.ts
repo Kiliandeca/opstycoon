@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { canLinkEnds } from './groups';
 import { parseSave } from './save';
-import { emptyScenario } from './scenarios/starter';
+import { emptyScenario, starterScenario } from './scenarios/starter';
 import { Simulation } from './simulation';
 import { runAndCollect, starterSim } from './testing';
 import type { ReadonlySimState } from './types';
@@ -38,7 +39,6 @@ describe('groups (D063 to D075)', () => {
       ok: false,
       error: expect.stringContaining('website') as unknown,
     });
-    expect(sim.dispatch({ type: 'group', items: ['pg-1', 'pg-2'] })).toMatchObject({ ok: false });
     expect(sim.dispatch({ type: 'group', items: ['app-1', 'redis'] })).toMatchObject({
       ok: false,
       error: expect.stringContaining('same kind') as unknown,
@@ -220,5 +220,82 @@ describe('groups (D063 to D075)', () => {
     delete old.world.ids.nextGroup;
     const migrated = parseSave(JSON.stringify(old));
     expect(migrated.ok && migrated.save.world.groups).toEqual([]);
+  });
+});
+
+describe('cluster groups (D096)', () => {
+  const fullStarter = () => new Simulation({ seed: 42, scenario: starterScenario });
+
+  it('groups nodes of one SQL cluster, named after the cluster, and runs exactly as before', () => {
+    const plain = starterSim();
+    const sim = starterSim();
+    expect(sim.dispatch({ type: 'group', items: ['pg-2', 'pg-1'] })).toEqual({ ok: true });
+    const cluster = sim.getState().nodes.get('pg-1');
+    expect(groups(sim)[0]).toMatchObject({
+      members: ['pg-2', 'pg-1'],
+      name: cluster?.type === 'postgres' ? cluster.cluster : '',
+    });
+    expect(runAndCollect(sim, 5)).toEqual(runAndCollect(plain, 5));
+  });
+
+  it('groups Elasticsearch and MySQL nodes of one cluster', () => {
+    const sim = fullStarter();
+    expect(sim.dispatch({ type: 'group', items: ['es-1', 'es-2', 'es-3'] })).toEqual({ ok: true });
+    expect(sim.dispatch({ type: 'group', items: ['my-1', 'my-2'] })).toEqual({ ok: true });
+    expect(groups(sim).map((group) => group.members)).toEqual([
+      ['es-1', 'es-2', 'es-3'],
+      ['my-1', 'my-2'],
+    ]);
+  });
+
+  it('refuses nodes of different clusters: link them first', () => {
+    const sim = fullStarter();
+    expect(sim.dispatch({ type: 'group', items: ['pg-1', 'pg-3'] })).toMatchObject({
+      ok: false,
+      error: expect.stringContaining('link it first') as unknown,
+    });
+    sim.dispatch({ type: 'addNode', componentType: 'elasticsearch', position: { x: 0, y: 0 }, host: 'new' });
+    const lone = [...sim.getState().nodes.keys()].at(-1) as string;
+    expect(sim.dispatch({ type: 'group', items: ['es-1', lone] })).toMatchObject({ ok: false });
+  });
+
+  it('allows a part of a cluster: two of three nodes', () => {
+    const sim = fullStarter();
+    expect(sim.dispatch({ type: 'group', items: ['es-1', 'es-2'] })).toEqual({ ok: true });
+    expect(groups(sim)[0]?.members).toEqual(['es-1', 'es-2']);
+  });
+
+  it('a node linked from a group joins it and adopts its wires', () => {
+    const sim = starterSim();
+    sim.dispatch({ type: 'group', items: ['pg-1', 'pg-2'] });
+    const groupId = groups(sim)[0]?.id as string;
+    sim.dispatch({ type: 'addNode', componentType: 'postgres', position: { x: 0, y: 0 }, host: 'new' });
+    const added = [...sim.getState().nodes.keys()].at(-1) as string;
+    expect(sim.dispatch({ type: 'link', source: groupId, target: added })).toEqual({ ok: true });
+    expect(groups(sim)[0]?.members).toEqual(['pg-1', 'pg-2', added]);
+    expect(wiredTo(sim.getState(), added).sort()).toEqual(APPS);
+  });
+
+  it('a linked node with other wires joins the cluster but stays beside the group', () => {
+    const sim = fullStarter();
+    sim.dispatch({ type: 'group', items: ['pg-1', 'pg-2'] });
+    expect(sim.dispatch({ type: 'link', source: 'pg-1', target: 'pg-3' })).toEqual({ ok: true });
+    expect(groups(sim)[0]?.members).toEqual(['pg-1', 'pg-2']);
+  });
+
+  it('a member that leaves its cluster leaves its group, and a group of one dissolves', () => {
+    const sim = starterSim();
+    sim.dispatch({ type: 'group', items: ['pg-1', 'pg-2'] });
+    for (const app of APPS) sim.dispatch({ type: 'disconnect', edgeId: `${app}->pg-2` });
+    expect(groups(sim)[0]?.members).toEqual(['pg-1', 'pg-2']);
+    expect(sim.dispatch({ type: 'unlink', nodeId: 'pg-2' })).toEqual({ ok: true });
+    expect(groups(sim)).toEqual([]);
+  });
+
+  it('refuses linking a group as the node that joins', () => {
+    const sim = fullStarter();
+    sim.dispatch({ type: 'group', items: ['my-1', 'my-2'] });
+    const groupId = groups(sim)[0]?.id as string;
+    expect(canLinkEnds(sim.getState(), 'pg-3', groupId)).toMatchObject({ ok: false });
   });
 });

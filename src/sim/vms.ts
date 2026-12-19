@@ -1,6 +1,8 @@
 import { markChanged, markTopologyChanged, markVmChanged } from './changes';
 import { clusterMembers, isSql } from './clusters';
-import type { DeepReadonly, NodeId, Position, SimNode, SimState, Vm, VmId } from './types';
+import { SIM_CONFIG } from './config';
+import { beginStart } from './starts';
+import type { DeepReadonly, NodeId, Position, SimNode, SimState, Vm, VmId, VmSizeId } from './types';
 
 /**
  * VMs (D033): components run on them, several may share one (D034), and when a VM goes down
@@ -21,7 +23,7 @@ type VmView = DeepReadonly<Pick<SimState, 'nodes' | 'vms'>>;
 
 /** True if the node answers right now: its process is up and so is its VM. */
 export function isRunning(state: VmView, node: DeepReadonly<SimNode>): boolean {
-  if (!node.up) return false;
+  if (!node.up || node.starting) return false;
   if (node.vmId === null) return true;
   return state.vms.get(node.vmId)?.up ?? false;
 }
@@ -41,6 +43,7 @@ export interface CreateVmOptions {
   readonly id?: VmId;
   readonly name?: string;
   readonly position?: Position;
+  readonly size?: VmSizeId;
 }
 
 export function createVm(state: SimState, options: CreateVmOptions = {}): Vm {
@@ -52,6 +55,7 @@ export function createVm(state: SimState, options: CreateVmOptions = {}): Vm {
     name: options.name ?? uniqueName(state, `vm-${index}`),
     position: options.position ?? freeSlot(state),
     up: true,
+    size: options.size ?? SIM_CONFIG.resources.defaultVmSize,
     rev: 0,
   };
   state.vms.set(id, vm);
@@ -94,6 +98,17 @@ export function renameVm(state: SimState, vmId: VmId, name: string): Result {
   return OK;
 }
 
+/** Resize a VM (D105): free in the sandbox, instant for now. */
+export function setVmSize(state: SimState, vmId: VmId, size: VmSizeId): Result {
+  const vm = state.vms.get(vmId);
+  if (!vm) return error('Unknown VM');
+  if (!SIM_CONFIG.resources.vmSizes.some((known) => known.id === size)) return error('Unknown VM size');
+  if (vm.size === size) return OK;
+  vm.size = size;
+  markVmChanged(state, vm);
+  return OK;
+}
+
 export function moveVm(state: SimState, vmId: VmId, position: Position): Result {
   const vm = state.vms.get(vmId);
   if (!vm) return error('Unknown VM');
@@ -103,17 +118,44 @@ export function moveVm(state: SimState, vmId: VmId, position: Position): Result 
 }
 
 /**
- * Kill or repair a VM (D038). Down: everything on it stops answering. Repaired: what was running
- * comes back; a component killed on its own stays down.
+ * Kill or reboot a VM (D038, D116). Down: everything on it stops answering. Up: it boots first
+ * (`vmBootSeconds` of game time), then what was running on it starts again; a component killed on
+ * its own stays down.
  */
 export function setVmUp(state: SimState, vmId: VmId, up: boolean): Result {
   const vm = state.vms.get(vmId);
   if (!vm) return error('Unknown VM');
-  if (vm.up === up) return OK;
-  vm.up = up;
-  if (up) for (const node of nodesOnVm(state, vmId)) demoteIfOtherPrimary(state, node);
+  if (up) {
+    if (vm.up || vm.booting) return OK;
+    const seconds = SIM_CONFIG.resources.vmBootSeconds;
+    vm.booting = { remaining: seconds, total: seconds };
+    markVmChanged(state, vm);
+    return OK;
+  }
+  if (!vm.up && !vm.booting) return OK;
+  vm.up = false;
+  delete vm.booting;
+  for (const node of nodesOnVm(state, vmId)) delete node.starting;
   markVmChanged(state, vm);
   return OK;
+}
+
+/** Advance VM boots by `dt` of game time (D116): a booted VM is up, and its components start. */
+export function advanceBoots(state: SimState, dt: number): void {
+  for (const vm of state.vms.values()) {
+    const booting = vm.booting;
+    if (!booting) continue;
+    booting.remaining -= dt;
+    if (booting.remaining > 1e-9) continue;
+    delete vm.booting;
+    vm.up = true;
+    // Everything that was running on it starts again (D109); what crashed on its own stays down.
+    for (const node of nodesOnVm(state, vm.id)) {
+      demoteIfOtherPrimary(state, node);
+      beginStart(state, node, 'start');
+    }
+    markVmChanged(state, vm);
+  }
 }
 
 /** Delete a VM, only when nothing runs on it, so a database can't be deleted by accident (D038). */

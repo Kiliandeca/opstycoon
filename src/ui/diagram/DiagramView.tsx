@@ -44,7 +44,7 @@ import {
 } from '../../sim';
 import { isComponentDrag, readComponentDrag, type ComponentDrag } from '../dragAndDrop';
 import { HostPicker } from '../panels/HostPicker';
-import { useOnWorldLoaded, useRepairs, useSimRevision, useSimulation } from '../simulation/hooks';
+import { useOnWorldLoaded, useSimRevision, useSimulation } from '../simulation/hooks';
 import { cx } from '../classNames';
 import controls from '../controls.module.css';
 import styles from './DiagramView.module.css';
@@ -69,6 +69,7 @@ import {
 } from './groupLayout';
 import { GroupFrame, GroupNode } from './GroupNode';
 import { InfraNode } from './InfraNode';
+import { arrangeClusterGroupOf } from './arrangeCluster';
 import { LinkDragLayer } from './LinkDragLayer';
 import { LinkEdge } from './LinkEdge';
 import { StaleEdge } from './StaleEdge';
@@ -102,7 +103,6 @@ export function DiagramView(props: DiagramViewProps) {
 
 function Diagram({ selectedNodeId, onSelectNode, pinnedNodeIds, renderCard }: DiagramViewProps) {
   const simulation = useSimulation();
-  const repairs = useRepairs();
   const revision = useSimRevision();
   const { screenToFlowPosition } = useReactFlow();
   const containerRef = useRef<HTMLDivElement>(null);
@@ -291,7 +291,7 @@ function Diagram({ selectedNodeId, onSelectNode, pinnedNodeIds, renderCard }: Di
     return check.ok ? null : check.error;
   })();
 
-  // Double-click kills a node or starts its 5 s repair (D095), and expands a stack (D067).
+  // Double-click kills a node or restarts it (D116), and expands a stack (D067).
   const onNodeDoubleClick = useCallback<NodeMouseHandler<DiagramFlowNode>>(
     (_event, flowNode) => {
       if (flowNode.type === 'groupStack') {
@@ -302,9 +302,9 @@ function Diagram({ selectedNodeId, onSelectNode, pinnedNodeIds, renderCard }: Di
       const node = simulation.getState().nodes.get(flowNode.id);
       if (!node) return;
       if (node.up) simulation.dispatch({ type: 'setNodeUp', nodeId: node.id, up: false });
-      else if (node.type !== 'website') repairs.start({ kind: 'node', id: node.id });
+      else if (node.type !== 'website') simulation.dispatch({ type: 'setNodeUp', nodeId: node.id, up: true });
     },
-    [simulation, repairs],
+    [simulation],
   );
 
   const onSelectionChange = useCallback<OnSelectionChangeFunc>(
@@ -321,6 +321,7 @@ function Diagram({ selectedNodeId, onSelectNode, pinnedNodeIds, renderCard }: Di
   const groupSelection = useCallback(() => {
     const result = simulation.dispatch({ type: 'group', items: selectedItems });
     setGroupError(result.ok ? null : result.error);
+    if (result.ok && selectedItems[0] !== undefined) arrangeClusterGroupOf(simulation, selectedItems[0]);
   }, [simulation, selectedItems]);
   useEffect(() => {
     if (selectedItems.length < 2) return;
@@ -379,7 +380,9 @@ function Diagram({ selectedNodeId, onSelectNode, pinnedNodeIds, renderCard }: Di
       if (node.type === 'groupStack')
         simulation.dispatch({ type: 'moveGroup', groupId: node.id, position: slot });
       else simulation.dispatch({ type: 'moveNode', nodeId: node.id, position: slot });
-      simulation.dispatch({ type: 'group', items: [intent.targetId, node.id] });
+      const result = simulation.dispatch({ type: 'group', items: [intent.targetId, node.id] });
+      // A cluster group is then laid out so its cluster lines show when expanded (D097).
+      if (result.ok) arrangeClusterGroupOf(simulation, intent.targetId);
     },
     [simulation, flowPoint, frozen],
   );

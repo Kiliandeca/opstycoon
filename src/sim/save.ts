@@ -2,6 +2,7 @@ import { markTopologyChanged } from './changes';
 import { COMPONENT_TYPES } from './components/registry';
 import { SIM_CONFIG } from './config';
 import { MIDDLE_START_BYTES, NEUTRAL_TRAITS, newWebsiteDatabase } from './databases';
+import { isVmSizeId } from './resources';
 import { initialResolvers } from './systems/dns';
 import { VM_GRID } from './vms';
 import type {
@@ -118,10 +119,19 @@ export function parseSave(text: string): ParseResult {
   world = fillPacketPaths(world);
   if (world.replicationPackets === undefined) world = { ...world, replicationPackets: [] };
   world = fillSearch(world);
+  world = fillVmSizes(world);
   return {
     ok: true,
     save: { format: SAVE_FORMAT, version: SAVE_VERSION, world: world as unknown as SavedWorld },
   };
+}
+
+/** Saves from before VM sizes (D105, same format version): every VM gets the default size. */
+function fillVmSizes(world: Record<string, unknown>): Record<string, unknown> {
+  const vms = (world.vms as Record<string, unknown>[]).map((vm) =>
+    isVmSizeId(vm.size) ? vm : { ...vm, size: SIM_CONFIG.resources.defaultVmSize },
+  );
+  return { ...world, vms };
 }
 
 /**
@@ -278,7 +288,7 @@ function migrateToV4(world: Record<string, unknown>): Record<string, unknown> {
       x: (slot % VM_GRID.columns) * VM_GRID.width,
       y: Math.floor(slot / VM_GRID.columns) * VM_GRID.height,
     };
-    vms.push({ id, name: id, position, up: true, rev: 0 });
+    vms.push({ id, name: id, position, up: true, size: SIM_CONFIG.resources.defaultVmSize, rev: 0 });
     return { ...node, vmId: id };
   });
   const ids = { ...(world.ids as Record<string, unknown>), nextVm: vms.length };
@@ -325,6 +335,8 @@ export function restoreSave(state: SimState, save: SaveFile): void {
   state.edgeResponseCounters = new Map();
   state.replicationRates = new Map();
   state.replicationCounters = new Map();
+  state.cpuRates = new Map();
+  state.cpuWork = new Map();
   state.ids = world.ids;
   // Every node must re-render: bump each node's rev past anything the UI has seen.
   for (const node of state.nodes.values()) node.rev = state.revision + 1;

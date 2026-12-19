@@ -4,7 +4,7 @@ import { parseSave } from '../save';
 import type { Simulation } from '../simulation';
 import type { SimState } from '../types';
 import { streamWrite } from './replication';
-import { run, runAndCollect, starterSim } from '../testing';
+import { run, runAndCollect, runUntilStarted, starterSim } from '../testing';
 
 /** Step `seconds` and count the replication packets that started during it (D079). */
 function countStreamed(sim: Simulation, seconds: number): number {
@@ -79,6 +79,7 @@ describe('replication packets (D079)', () => {
     sim.dispatch({ type: 'setNodeUp', nodeId: 'pg-1', up: false });
     sim.dispatch({ type: 'promote', nodeId: 'pg-2' });
     sim.dispatch({ type: 'setNodeUp', nodeId: 'pg-1', up: true });
+    runUntilStarted(sim);
     runAndCollect(sim, 3);
     const packets = sim.getState().replicationPackets;
     expect(packets.length).toBeGreaterThan(0);
