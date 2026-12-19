@@ -51,13 +51,16 @@ export function StartingButton({ nodeId }: { nodeId: NodeId }) {
   return <Progress label={verb} remaining={starting.remaining} total={starting.total} />;
 }
 
-/** The same button while a VM boots after a reboot (D116). */
+/** The same button while a VM stops before a resize (D123), then boots (D116). */
 export function BootingButton({ vmId }: { vmId: VmId }) {
   const simulation = useSimulation();
-  const booting = simulation.getState().vms.get(vmId)?.booting;
-  useTicking(booting !== undefined);
-  if (!booting) return null;
-  return <Progress label="Booting" remaining={booting.remaining} total={booting.total} />;
+  const vm = simulation.getState().vms.get(vmId);
+  const phase = vm?.stopping ?? vm?.booting;
+  useTicking(phase !== undefined);
+  if (!phase) return null;
+  return (
+    <Progress label={vm?.stopping ? 'Stopping' : 'Booting'} remaining={phase.remaining} total={phase.total} />
+  );
 }
 
 /** Re-render a few times a second while active: progress moves with the game, not with changes. */

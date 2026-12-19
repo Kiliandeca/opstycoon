@@ -1,6 +1,7 @@
 import { markChanged } from '../changes';
 import { SIM_CONFIG } from '../config';
-import type { NodeMetrics, SimState } from '../types';
+import { vmSize, vmUsage } from '../resources';
+import type { NodeMetrics, SimState, VmId, VmSample } from '../types';
 
 /** Turn the window counters into per-second rates once per metrics window. */
 export function updateMetrics(state: SimState, dt: number): void {
@@ -39,6 +40,7 @@ export function updateMetrics(state: SimState, dt: number): void {
   for (const [nodeId, work] of state.cpuWork) cpuRates.set(nodeId, work / seconds);
   state.cpuRates = cpuRates;
   state.cpuWork = new Map();
+  sampleVms(state);
 
   state.metrics = { servedPerSecond: window.served / seconds, failedPerSecond: window.failed / seconds };
   state.metricsWindow = { elapsed: 0, served: 0, failed: 0 };
@@ -49,3 +51,23 @@ const sameMetrics = (a: NodeMetrics, b: NodeMetrics): boolean =>
   a.servedPerSecond === b.servedPerSecond &&
   a.failedPerSecond === b.failedPerSecond &&
   a.forwardedPerSecond === b.forwardedPerSecond;
+
+/** Add a point to each VM's graphs (D120), and keep only the last `vmHistorySeconds`. */
+function sampleVms(state: SimState): void {
+  const keep = Math.round(SIM_CONFIG.vmHistorySeconds / SIM_CONFIG.metricsWindowSeconds);
+  const history = new Map<VmId, VmSample[]>();
+  for (const vm of state.vms.values()) {
+    // A booting VM shows its OS starting (D122); only a down one leaves a gap.
+    const usage = vm.up || vm.booting || vm.stopping ? vmUsage(state, vm.id) : null;
+    const size = vmSize(vm.size);
+    const sample: VmSample = {
+      time: state.time,
+      cpuCores: usage ? usage.cpuDemandCores : null,
+      memoryMb: usage ? usage.memoryMb : null,
+      vcpus: size.vcpus,
+      memoryLimitMb: size.memoryMb,
+    };
+    history.set(vm.id, [...(state.vmHistory.get(vm.id) ?? []), sample].slice(-keep));
+  }
+  state.vmHistory = history;
+}

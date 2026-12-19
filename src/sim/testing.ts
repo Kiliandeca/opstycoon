@@ -55,7 +55,7 @@ export function runUntilStarted(sim: Simulation, maxSeconds = 60): void {
     const state = sim.getState();
     const busy =
       [...state.nodes.values()].some((node) => node.starting) ||
-      [...state.vms.values()].some((vm) => vm.booting);
+      [...state.vms.values()].some((vm) => vm.booting || vm.stopping);
     if (!busy) return;
     sim.step();
   }

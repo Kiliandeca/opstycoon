@@ -259,9 +259,10 @@ function HostControl({
           </option>
         ))}
       </select>
-      {host.booting ? (
+      {host.booting || host.stopping ? (
         <p className={styles.muted}>
-          {host.name} is booting: {node.label} starts once it's up.
+          {host.name} is {host.stopping ? 'stopping for a resize' : 'booting'}: {node.label} starts once it's
+          up.
         </p>
       ) : !host.up ? (
         <p className={styles.danger}>

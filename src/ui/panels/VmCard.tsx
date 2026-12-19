@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { canRemoveVm, SIM_CONFIG, VM_SIZES, vmSizeLabel, type VmId, type VmSizeId } from '../../sim';
+import { canRemoveVm, VM_SIZES, type VmId } from '../../sim';
 import { cx } from '../classNames';
 import { presentNode } from '../presenters/nodePresenter';
 import { nodesOnVm, presentVmUsage } from '../presenters/vmPresenter';
@@ -7,7 +7,10 @@ import { useSimState, useSimulation } from '../simulation/hooks';
 import styles from './Inspector.module.css';
 import { PinButton } from './PinButton';
 import { DRAG_HANDLE } from './useDraggableCard';
+import { CardTabs, type CardTab } from './CardTabs';
 import { RestartActionButton } from './RestartActionButton';
+import { UsageGraph } from './UsageGraph';
+import { VmSizePicker } from './VmSizePicker';
 
 interface Props {
   readonly selectedVmId: VmId | null;
@@ -24,6 +27,7 @@ interface Props {
 export function VmCard({ selectedVmId, onClose, pinned, onTogglePin }: Props) {
   const state = useSimState();
   const simulation = useSimulation();
+  const [tab, setTab] = useState<VmTab>('overview');
   const vm = selectedVmId === null ? undefined : state.vms.get(selectedVmId);
   if (!vm) return null;
   const nodes = nodesOnVm(state, vm.id);
@@ -41,74 +45,89 @@ export function VmCard({ selectedVmId, onClose, pinned, onTogglePin }: Props) {
         </div>
       </header>
       <NameControl key={vm.id} vmId={vm.id} name={vm.name} />
-      <p className={cx(styles.status, vm.up ? styles.ok : styles.down)}>
+      <p
+        className={cx(
+          styles.status,
+          vm.up ? styles.ok : vm.booting || vm.stopping ? styles.starting : styles.down,
+        )}
+      >
         {vm.up
           ? 'Running'
-          : vm.booting
-            ? 'Booting: everything on it starts once it is up'
-            : 'Down: everything on it is down'}
+          : vm.stopping
+            ? 'Stopping: it boots with its new size once stopped'
+            : vm.booting
+              ? 'Booting: everything on it starts once it is up'
+              : 'Down: everything on it is down'}
       </p>
 
-      <section className={styles.section}>
-        <h3 className={styles.heading}>Size</h3>
-        <select
-          className={styles.textInput}
-          aria-label="VM size"
-          value={vm.size}
-          onChange={(event) => {
-            simulation.dispatch({
-              type: 'setVmSize',
-              vmId: vm.id,
-              size: event.currentTarget.value as VmSizeId,
-            });
-          }}
-        >
-          {VM_SIZES.map((size) => (
-            <option key={size.id} value={size.id}>
-              {vmSizeLabel(size.id)}
-            </option>
-          ))}
-        </select>
-        {vm.up && (
-          <p className={styles.muted}>
-            Resizing stops the VM: it boots with its new size, then everything on it starts.
-          </p>
-        )}
-      </section>
-
-      {vm.up && <UsageSection vmId={vm.id} />}
-
-      <section className={styles.section}>
-        <h3 className={styles.heading}>Runs</h3>
-        {nodes.length === 0 ? (
-          <p className={styles.muted}>Nothing. Drag a component here, or pick this VM when placing one.</p>
+      <CardTabs tabs={VM_TABS} active={tab} onChange={setTab}>
+        {tab === 'usage' ? (
+          <UsageSection vmId={vm.id} />
         ) : (
-          <ul className={styles.backends}>
-            {nodes.map((node) => {
-              const view = presentNode(state, node);
-              return (
-                <li key={node.id} className={view.running ? styles.ok : styles.down}>
-                  <span>{node.label}</span>
-                  <span>
-                    {view.running
-                      ? view.typeName
-                      : view.starting
-                        ? `${view.starting === 'restart' ? 'restarting' : 'starting'}`
-                        : node.oomKilled
-                          ? 'OOM killed'
-                          : node.up
-                            ? 'down with the VM'
-                            : 'crashed'}
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
+          <>
+            <section className={styles.section}>
+              <h3 className={styles.heading}>Size</h3>
+              <VmSizePicker key={vm.id} vmId={vm.id} size={vm.size} />
+              {vm.up && (
+                <p className={styles.muted}>
+                  Resizing stops the VM: it boots with its new size, then everything on it starts.
+                </p>
+              )}
+            </section>
+
+            <section className={styles.section}>
+              <h3 className={styles.heading}>Runs</h3>
+              {nodes.length === 0 ? (
+                <p className={styles.muted}>
+                  Nothing. Drag a component here, or pick this VM when placing one.
+                </p>
+              ) : (
+                <ul className={styles.backends}>
+                  {nodes.map((node) => {
+                    const view = presentNode(state, node);
+                    // On a booting VM, what was running starts once it is up (D116).
+                    const waitsForBoot =
+                      !view.running &&
+                      !view.starting &&
+                      node.up &&
+                      (vm.booting !== undefined || vm.stopping !== undefined);
+                    return (
+                      <li
+                        key={node.id}
+                        className={
+                          view.running
+                            ? styles.ok
+                            : view.starting || waitsForBoot
+                              ? styles.starting
+                              : styles.down
+                        }
+                      >
+                        <span>{node.label}</span>
+                        <span>
+                          {view.running
+                            ? view.typeName
+                            : view.starting
+                              ? `${view.starting === 'restart' ? 'restarting' : 'starting'}`
+                              : node.oomKilled
+                                ? 'OOM killed'
+                                : waitsForBoot
+                                  ? 'starts after boot'
+                                  : node.up
+                                    ? 'down with the VM'
+                                    : 'crashed'}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </section>
+          </>
         )}
-      </section>
+      </CardTabs>
 
       <div className={styles.actions}>
-        {vm.up || vm.booting ? (
+        {vm.up || vm.booting || vm.stopping ? (
           <button
             type="button"
             className={styles.button}
@@ -170,21 +189,42 @@ function NameControl({ vmId, name }: { vmId: VmId; name: string }) {
   );
 }
 
+/** The VM card's tabs (D120): what it is and runs, and what it uses. */
+type VmTab = 'overview' | 'usage';
+
+const VM_TABS: readonly CardTab<VmTab>[] = [
+  { id: 'overview', label: 'Overview' },
+  { id: 'usage', label: 'Usage' },
+];
+
 /** Colors of the components in the usage breakdown, in order (D102, mockup 1D). */
 const BREAKDOWN_COLORS = ['#8b9cc9', '#336791', '#c084fc', '#f472b6', '#2dd4bf', '#fbbf24'];
 
-/** CPU and memory of the VM, split per component (D102, mockup 1D). */
+/**
+ * The Usage tab (D102, D120): CPU and memory now, their last two minutes, and the split per
+ * component (mockup 1D).
+ */
 function UsageSection({ vmId }: { vmId: VmId }) {
   const state = useSimState();
   const usage = presentVmUsage(state, vmId);
   const vm = state.vms.get(vmId);
-  if (!usage || !vm) return null;
+  if (!vm) return null;
+  const history = state.vmHistory.get(vmId) ?? [];
+  // A booting VM shows its OS starting (D122); only a down one uses nothing.
+  if ((!vm.up && !vm.booting && !vm.stopping) || !usage)
+    return (
+      <section className={styles.section}>
+        <p className={styles.muted}>Down: no usage right now.</p>
+        <UsageGraph samples={history} metric="cpu" now={state.time} label="CPU" />
+        <UsageGraph samples={history} metric="memory" now={state.time} label="Memory" />
+      </section>
+    );
   const memoryMb = VM_SIZES.find((size) => size.id === vm.size)?.memoryMb ?? 1;
   const color = (index: number) => BREAKDOWN_COLORS[index % BREAKDOWN_COLORS.length];
-  const osMb: number = SIM_CONFIG.resources.memory.osMb;
+  const osMb = usage.os.memoryMb;
   const cpuScale = Math.max(
     100,
-    usage.rows.reduce((sum, row) => sum + row.cpuPercent, 0),
+    usage.rows.reduce((sum, row) => sum + row.cpuPercent, usage.os.cpuPercent),
   );
   const memoryScale = Math.max(
     memoryMb,
@@ -192,7 +232,6 @@ function UsageSection({ vmId }: { vmId: VmId }) {
   );
   return (
     <section className={styles.section}>
-      <h3 className={styles.heading}>Usage</h3>
       <div className={styles.usageRow}>
         <span>CPU</span>
         <span
@@ -212,7 +251,14 @@ function UsageSection({ vmId }: { vmId: VmId }) {
             style={{ width: `${(row.cpuPercent / cpuScale) * 100}%`, background: color(index) }}
           />
         ))}
+        <i
+          style={{
+            width: `${(usage.os.cpuPercent / cpuScale) * 100}%`,
+            background: 'var(--color-muted)',
+          }}
+        />
       </div>
+      <UsageGraph samples={history} metric="cpu" now={state.time} label="CPU" />
       <div className={styles.usageRow}>
         <span>Memory</span>
         <span className={usage.memoryOver ? styles.danger : undefined}>{usage.memoryLabel}</span>
@@ -226,6 +272,7 @@ function UsageSection({ vmId }: { vmId: VmId }) {
         ))}
         <i style={{ width: `${(osMb / memoryScale) * 100}%`, background: 'var(--color-muted)' }} />
       </div>
+      <UsageGraph samples={history} metric="memory" now={state.time} label="Memory" />
       <ul className={styles.backends}>
         {usage.rows.map((row, index) => (
           <li key={row.nodeId}>
@@ -243,7 +290,10 @@ function UsageSection({ vmId }: { vmId: VmId }) {
             <span className={styles.swatch} style={{ background: 'var(--color-muted)' }} />
             Linux
           </span>
-          <span className={styles.usageNumbers}>{formatMb(SIM_CONFIG.resources.memory.osMb)}</span>
+          <span className={styles.usageNumbers}>
+            {usage.os.cpuPercent > 0 && `${usage.os.cpuPercent}% CPU · `}
+            {formatMb(osMb)}
+          </span>
         </li>
       </ul>
     </section>

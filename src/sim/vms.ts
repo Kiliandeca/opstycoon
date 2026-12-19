@@ -108,7 +108,13 @@ export function setVmSize(state: SimState, vmId: VmId, size: VmSizeId): Result {
   if (!SIM_CONFIG.resources.vmSizes.some((known) => known.id === size)) return error('Unknown VM size');
   if (vm.size === size) return OK;
   vm.size = size;
+  // A running VM stops, then boots with its new size (D118, D123); a booting one starts its boot
+  // over; a stopping one boots with the new size once stopped.
   if (vm.up) {
+    setVmUp(state, vmId, false);
+    const seconds = SIM_CONFIG.resources.vmStopSeconds;
+    vm.stopping = { remaining: seconds, total: seconds };
+  } else if (vm.booting) {
     setVmUp(state, vmId, false);
     setVmUp(state, vmId, true);
   }
@@ -133,23 +139,38 @@ export function setVmUp(state: SimState, vmId: VmId, up: boolean): Result {
   const vm = state.vms.get(vmId);
   if (!vm) return error('Unknown VM');
   if (up) {
-    if (vm.up || vm.booting) return OK;
+    // A stopping VM boots on its own once stopped (D123).
+    if (vm.up || vm.booting || vm.stopping) return OK;
     const seconds = SIM_CONFIG.resources.vmBootSeconds;
     vm.booting = { remaining: seconds, total: seconds };
     markVmChanged(state, vm);
     return OK;
   }
-  if (!vm.up && !vm.booting) return OK;
+  if (!vm.up && !vm.booting && !vm.stopping) return OK;
   vm.up = false;
   delete vm.booting;
+  delete vm.stopping;
   for (const node of nodesOnVm(state, vmId)) delete node.starting;
   markVmChanged(state, vm);
   return OK;
 }
 
-/** Advance VM boots by `dt` of game time (D116): a booted VM is up, and its components start. */
+/**
+ * Advance VM stops and boots by `dt` of game time (D116, D123): a stopped VM starts booting, a
+ * booted VM is up, and its components start.
+ */
 export function advanceBoots(state: SimState, dt: number): void {
   for (const vm of state.vms.values()) {
+    const stopping = vm.stopping;
+    if (stopping) {
+      stopping.remaining -= dt;
+      if (stopping.remaining > 1e-9) continue;
+      delete vm.stopping;
+      const seconds = SIM_CONFIG.resources.vmBootSeconds;
+      vm.booting = { remaining: seconds, total: seconds };
+      markVmChanged(state, vm);
+      continue;
+    }
     const booting = vm.booting;
     if (!booting) continue;
     booting.remaining -= dt;

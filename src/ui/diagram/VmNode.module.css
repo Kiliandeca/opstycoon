@@ -70,6 +70,11 @@
   color: var(--color-danger);
 }
 
+/* Stopping or booting (D116, D123): on its way back, not failed. */
+.stateTransition {
+  color: var(--color-muted);
+}
+
 .empty {
   margin: auto 0;
   color: var(--color-muted);

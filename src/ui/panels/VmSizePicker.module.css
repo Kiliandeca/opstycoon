@@ -1,0 +1,45 @@
+/* The VM size and its size cards (D121). */
+.current {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.value {
+  font-variant-numeric: tabular-nums;
+}
+
+.button {
+  composes: button from '../controls.module.css';
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.card {
+  composes: button from '../controls.module.css';
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 6px 8px;
+  text-align: left;
+}
+
+.cardCurrent {
+  composes: active from '../controls.module.css';
+  cursor: default;
+}
+
+.cpu {
+  font-weight: 600;
+}
+
+.memory {
+  color: var(--color-muted);
+  font-size: 12px;
+}

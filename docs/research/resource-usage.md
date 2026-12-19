@@ -35,6 +35,8 @@ How long the process takes from launch until it accepts requests, on a small VM 
 
 A cloud VM takes tens of seconds from a start or reboot until its OS is up, then its services start _(unverified)_. The game boots a VM in 10 s (D116).
 
+During a boot the kernel, systemd and cloud-init keep the CPU busy, and memory climbs to the OS's idle footprint _(unverified: no measured figure found)_. Where a graph sees it depends on the source: the cloud's own CPU metric (AWS CloudWatch `CPUUtilization`) is measured by the hypervisor, so it covers the boot, while an agent on the VM (node*exporter, the CloudWatch agent) only reports once it has started, leaving a gap. The game shows the boot (D122), at 1 vCPU for the OS *(unverified)\_.
+
 The game caps Elasticsearch at 15 s (owner, 2026-12-19: 30 s felt slow). Apps start in 5 s until apps have a language (I-134).
 
 ### CPU during a start

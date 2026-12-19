@@ -909,7 +909,7 @@ Append-only. Each entry: date, decision, why, and alternatives considered. To re
 
 ## D118: Resizing a running VM stops it, then it boots with its new size (2026-12-19)
 
-- **Decision:** resizing a running VM works like a cloud resize: the VM **stops** (everything on it goes down at once), **boots** with its new size (10 s, D116), then **everything on it starts** (D109). A down VM just changes size. The VM card says so under the size picker. For now the stop is a hard stop: requests in flight on it fail. Stopping apps gracefully is proposed in I-144.
+- **Decision:** resizing a running VM works like a cloud resize: the VM **stops** (everything on it goes down at once), **boots** with its new size (10 s, D116), then **everything on it starts** (D109). Resizing a **booting** VM starts its 10 s boot over (owner's request, 2026-12-19). A down VM just changes size. The VM card says so under the size picker. For now the stop is a hard stop: requests in flight on it fail. Stopping apps gracefully is proposed in I-144.
 - **Why:** The owner's direction (2026-12-19): "When resizing a node it should stop first then start, then all the app start". Real clouds need the VM stopped to change its type.
 
 ## D119: A JVM's memory grows with its requests, and its heap is garbage collected (2026-12-19)
@@ -919,3 +919,24 @@ Append-only. Each entry: date, decision, why, and alternatives considered. To re
   - **Heap used**, what the JVM sees: it climbs with allocations, and when it reaches **about 70%** of the heap a **garbage collection** drops it back to the live data: a sawtooth. The engine tracks it now; it shows once component cards get graphs (D102).
   - Later, with memory settings (I-143): pre-touching or locking the heap makes it all resident at start; a heap too small for its data makes GC run constantly, then fail with the JVM's own `OutOfMemoryError`.
 - **Why:** The owner's request (2026-12-19): memory rising at start, then growing with requests up to the max, and garbage collection visible later in the memory graph. Approval of I-145 as proposed. The split between resident memory and heap used is how a real JVM behaves: garbage collection frees heap for the JVM, not memory for Linux.
+
+## D120: VM graphs live in a Usage tab of the VM card (2026-12-19)
+
+- **Decision:** the VM card splits into two tabs: **Overview** (state, size, what runs on it, Kill or Reboot, Delete) and **Usage**. The Usage tab shows, for CPU and for memory, the current bar with its value and, right under it, a **graph of its recent history**, then the per-component breakdown. The graphs come first on the VM card; component cards and the website's throughput and latency graph (D102) will reuse the same layout.
+- **Graphs:** each shows the **last 2 minutes of game time**, one point per second (the metrics window), as **one total line** in absolute units (cores, MB) with the VM's limit dashed. The limit follows the VM's size over time, so a resize shows as a step in it (owner's request, 2026-12-19), and the scale's top is the highest limit or value in the window; the breakdown below says who uses what now. The VM's memory graph shows what Linux sees (resident memory, D119); Elasticsearch's heap used and its garbage-collection sawtooth go in its own card when component cards get graphs.
+- **Why:** The owner's choice (2026-12-19) between graphs next to the existing usage and a separate Metrics tab: one place answers "what is this VM doing", the value now and how it got there, as a Grafana panel shows both. It extends D102's usage tab instead of adding another place. The window, the single line and the place of the GC sawtooth are the owner's picks among the options shown.
+
+## D121: The VM size is text with a Change size button that opens size cards (2026-12-19)
+
+- **Decision:** in the VM card's Overview tab, the size shows as text ("2 vCPU · 4 GB") with a **Change size** button instead of a select. The button opens a grid of cards, one per size (vCPUs and memory), the current one marked; clicking another card resizes at once (a running or booting VM reboots, D118) and closes the grid, and Cancel closes it without a change.
+- **Why:** The owner's pick (2026-12-19) among three proposals (I-146): size cards, a list with a fit check, or pick then confirm. The owner chose to try the quickest, one-click cards.
+
+## D122: A booting VM uses CPU and memory for its OS (2026-12-19)
+
+- **Decision:** while a VM boots (D116), its operating system uses **1 vCPU** (capped at the VM's vCPUs) and its memory rises from nothing to the OS's 256 MB with the boot's progress, like a component's start (D113). The VM's bars, its Usage tab ("Linux" row) and its graphs (D120) show it, as the cloud's own metrics would. Nothing else changes: components still start once the boot ends, so the boot's usage can't starve or OOM kill anything.
+- **Why:** The owner's choice (2026-12-19, I-147): a boot uses the machine (kernel, systemd, cloud-init), and showing it makes a resize or reboot visible in the graphs instead of a gap. The 1 vCPU figure is a game choice _(unverified)_.
+
+## D123: A resize first stops the VM for 1 s (2026-12-19)
+
+- **Decision:** resizing a running VM (D118) goes through a **Stopping** phase of 1 s of game time before it boots: its components go down at once (still a hard stop for requests in flight, I-144), the VM shows "Stopping" with its OS still in memory, then it boots (10 s, D116) with its new size and everything on it starts. Resizing during the stop only changes the size; resizing a booting VM still starts its boot over. **Kill** stays instant, like pulling the plug or a host failure. Killing a stopping VM leaves it down.
+- **Why:** The owner's request (2026-12-19): a stop takes time on a real cloud, and a resize should show it. The owner chose to keep Kill instant. Graceful levels (draining requests during the stop) stay in I-144.

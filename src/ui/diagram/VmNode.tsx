@@ -28,7 +28,8 @@ function VmNodeView({ data, selected }: NodeProps<VmFlowNode>) {
   const justBooted = useFlashWhenDone(vm?.booting !== undefined);
   if (!vm) return null;
   const nodes = nodesOnVm(state, vm.id);
-  const usage = vm.up ? presentVmUsage(state, vm.id) : null;
+  // A booting VM shows its OS starting (D122).
+  const usage = vm.up || vm.booting || vm.stopping ? presentVmUsage(state, vm.id) : null;
 
   const onDragOver = (event: DragEvent) => {
     if (!isHostDrag(event)) return;
@@ -63,8 +64,13 @@ function VmNodeView({ data, selected }: NodeProps<VmFlowNode>) {
       <div className={styles.header}>
         <span className={styles.tag}>VM</span>
         <span className={styles.name}>{vm.name}</span>
-        <span className={cx(styles.state, !vm.up && styles.stateDown)}>
-          {vm.up ? 'running' : vm.booting ? 'booting' : 'down'}
+        <span
+          className={cx(
+            styles.state,
+            !vm.up && (vm.booting || vm.stopping ? styles.stateTransition : styles.stateDown),
+          )}
+        >
+          {vm.up ? 'running' : vm.stopping ? 'stopping' : vm.booting ? 'booting' : 'down'}
         </span>
       </div>
       {usage && (
@@ -122,7 +128,7 @@ function VmNodeView({ data, selected }: NodeProps<VmFlowNode>) {
           })}
         </ul>
       )}
-      {vm.booting ? (
+      {vm.booting || vm.stopping ? (
         <BootingButton vmId={vm.id} />
       ) : (
         !vm.up && (

@@ -86,8 +86,10 @@ export function GroupCard({ state, group, onClose, pinned, onTogglePin }: Props)
                 ) : (
                   <span className={styles.ok}>running</span>
                 )
-              ) : member.hostDown && member.host?.booting ? (
-                <span className={styles.muted}>{member.host.name} booting</span>
+              ) : member.hostDown && (member.host?.booting || member.host?.stopping) ? (
+                <span className={styles.muted}>
+                  {member.host.name} {member.host.stopping ? 'stopping' : 'booting'}
+                </span>
               ) : (
                 <RestartActionButton
                   className={styles.button}

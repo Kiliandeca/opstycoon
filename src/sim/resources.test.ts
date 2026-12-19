@@ -280,9 +280,9 @@ describe('OOM killer (D107)', () => {
     const [es] = nodeOf(sim, 'elasticsearch');
     allocate(sim, es, 10000);
     expect(jvmHeap(sim.getState(), es as SimNode)?.residentMb).toBe(4096);
-    // A resize stops the VM, which boots with its new size, then everything starts (D118).
+    // A resize stops the VM, which boots with its new size, then everything starts (D118, D123).
     sim.dispatch({ type: 'setVmSize', vmId, size: '1c-2g' });
-    expect(sim.getState().vms.get(vmId)?.booting).toBeDefined();
+    expect(sim.getState().vms.get(vmId)?.stopping).toBeDefined();
     runUntilStarted(sim);
     expect(jvmHeap(sim.getState(), es as SimNode)).toEqual({ residentMb: 256, usedMb: 256, maxMb: 1024 });
   });
@@ -329,5 +329,60 @@ describe('CPU during a start (D115)', () => {
     expect(vmUsage(tight.sim.getState(), tight.vmId)?.cpuShare).toBeCloseTo(1, 1);
     run(tight.sim, start.jvm * 0.5 + 0.1);
     expect(es?.starting).toBeUndefined();
+  });
+});
+
+describe('VM history for the graphs (D120)', () => {
+  it('records CPU and memory with the VM size each second, null while down, for the last 2 minutes', () => {
+    const { sim, vmId } = vmWith(['postgres']);
+    const history = () => sim.getState().vmHistory.get(vmId) ?? [];
+    const before = history().length;
+    run(sim, 3);
+    expect(history().length).toBe(Math.min(before + 3, 120));
+    const last = history().at(-1);
+    expect(last?.memoryMb).toBeCloseTo(vmUsage(sim.getState(), vmId)?.memoryMb ?? 0, 5);
+    expect(last?.cpuCores).toBeGreaterThanOrEqual(0);
+    expect(last).toMatchObject({ vcpus: 2, memoryLimitMb: 4096 });
+
+    // A resize shows as a step in the limit; the VM reboots meanwhile (D118), and its boot shows (D122).
+    sim.dispatch({ type: 'setVmSize', vmId, size: '4c-8g' });
+    run(sim, 1);
+    expect(history().at(-1)).toMatchObject({ cpuCores: 1, vcpus: 4, memoryLimitMb: 8192 });
+
+    sim.dispatch({ type: 'setVmUp', vmId, up: false });
+    run(sim, 1);
+    expect(history().at(-1)).toMatchObject({ cpuCores: null, memoryMb: null });
+
+    run(sim, SIM_CONFIG.vmHistorySeconds + 5);
+    expect(history().length).toBe(SIM_CONFIG.vmHistorySeconds);
+  });
+});
+
+describe('VM boot usage (D122)', () => {
+  it('uses 1 vCPU for the OS while booting, its memory rising to the OS footprint', () => {
+    const { sim, vmId } = vmWith(['postgres']);
+    const { osMb } = SIM_CONFIG.resources.memory;
+    sim.dispatch({ type: 'setVmUp', vmId, up: false });
+    sim.dispatch({ type: 'setVmUp', vmId, up: true });
+    expect(vmUsage(sim.getState(), vmId)).toMatchObject({ cpuDemandCores: 1, memoryMb: 0 });
+
+    run(sim, SIM_CONFIG.resources.vmBootSeconds / 2);
+    const half = vmUsage(sim.getState(), vmId);
+    expect(half?.os.cpuCores).toBe(1);
+    expect(half?.memoryMb).toBeCloseTo(osMb / 2, -1);
+    // Nothing else runs yet: the components start once the boot ends.
+    expect(half?.nodes.every((row) => row.cpuCores === 0 && row.memoryMb === 0)).toBe(true);
+
+    run(sim, SIM_CONFIG.resources.vmBootSeconds / 2 + 0.1);
+    expect(vmUsage(sim.getState(), vmId)?.os).toEqual({ cpuCores: 0, memoryMb: osMb });
+  });
+
+  it('caps the boot CPU at the VM vCPUs and uses nothing while down', () => {
+    const { sim, vmId } = vmWith(['redis']);
+    sim.dispatch({ type: 'setVmUp', vmId, up: false });
+    expect(vmUsage(sim.getState(), vmId)).toMatchObject({ cpuDemandCores: 0, memoryMb: 0 });
+    sim.dispatch({ type: 'setVmSize', vmId, size: '1c-2g' });
+    sim.dispatch({ type: 'setVmUp', vmId, up: true });
+    expect(vmUsage(sim.getState(), vmId)?.os.cpuCores).toBeLessThanOrEqual(1);
   });
 });

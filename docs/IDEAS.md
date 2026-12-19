@@ -197,7 +197,7 @@ When a VM is stopped on purpose (a resize, D118; later a planned reboot or a rol
 2. **Drain on SIGTERM:** the process stops accepting new connections but finishes the requests it's processing, then exits, within a grace period (like Kubernetes' `terminationGracePeriodSeconds`, 30 s by default). New requests sent to it in the meantime are refused, so the load balancer retries or fails them.
 3. **Out of the load balancer first:** the backend is taken out of the load balancer before it stops (HAProxy `set server ... state drain`, AWS connection draining / deregistration delay): the LB stops sending it new requests, the ones in flight finish, then it stops. No request is lost, if another backend can take the load.
 
-Open questions: whether the levels are a setting, an upgrade per website or a global unlock; how long the drain takes in the game; and whether databases get their own version (a clean Postgres shutdown, so the next start needs no crash recovery, I-141's later point).
+A 1 s Stopping phase before a resize's boot was added in D123 (still a hard stop for requests). Open questions: whether the levels are a setting, an upgrade per website or a global unlock; how long the drain takes in the game; and whether databases get their own version (a clean Postgres shutdown, so the next start needs no crash recovery, I-141's later point).
 
 ### I-145: JVM memory that grows with requests, and garbage collection (owner idea, 2026-12-19)
 
@@ -921,3 +921,24 @@ Open: _(answered by D073: any kind, same rules, except websites and SQL nodes)_ 
 
 Status: Parked
 A fake terminal for ops commands (`kubectl`-like), saving a topology as an IaC template, a chaos engineering mode, multi-region.
+
+### I-146: VM size shown as text, with a button to change it (owner idea, 2026-12-19)
+
+Status: **Accepted (D121)**, option A.
+
+The VM card's size select becomes the current size as text ("2 vCPU · 4 GB") with a **Change size** button. The button opens one of:
+
+- **A. Size cards:** a 2×2 grid of the four sizes, the current one marked; a click resizes at once (the VM reboots, D118).
+- **B. List with fit check:** a list of the sizes, each with whether what runs on the VM fits in its memory (from the current resident memory), so a too-small size is flagged before an OOM. A click resizes.
+- **C. Pick, then confirm:** a row of size buttons, then a summary of the change (2 → 4 vCPU, 4 → 8 GB) and what a resize does (stop, 10 s boot, starts), with Resize and Cancel. Guards against a misclick that reboots a VM.
+
+### I-147: Show the OS boot in the VM graphs (owner question, 2026-12-19)
+
+Status: **Accepted (D122)**, option A.
+
+Today a booting VM has no usage: its graphs show a gap for the 10 s boot (D116, D120). A real boot does use the machine: the kernel, systemd and cloud-init keep a vCPU busy for most of it, and memory climbs to the OS baseline. Two real views exist: the cloud's own metrics (CloudWatch's CPUUtilization comes from the hypervisor) see the boot, while an agent on the VM (node_exporter, the CloudWatch agent) only reports once it has started, so its graphs have a gap.
+
+- **A. Show the boot:** while booting, the VM uses about 1 vCPU for the OS (capped at its vCPUs), and its memory ramps from 0 to the OS's 256 MB with the boot's progress, like a component's start (D113). The graphs draw it; the bars in the Usage tab show it as "Linux". Nothing else changes: components only start once the boot ends.
+- **B. Keep the gap:** like an agent-based monitoring view; the boot stays visible only as the gap and the Booting status.
+
+Suggested: A, because it shows what a resize or reboot costs, and the 1 vCPU figure is _(unverified)_ and could go in `docs/research/resource-usage.md` once checked.

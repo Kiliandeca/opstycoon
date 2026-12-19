@@ -44,6 +44,8 @@ export interface VmUsageView {
   readonly memoryLabel: string;
   /** Per component, biggest CPU user first, for the VM's card (D102). */
   readonly rows: readonly { nodeId: string; label: string; cpuPercent: number; memoryMb: number }[];
+  /** The OS itself (D122): CPU while it boots, and its memory. */
+  readonly os: { readonly cpuPercent: number; readonly memoryMb: number };
 }
 
 /** CPU and memory of a VM, shaped for its box and card (D102, D103). */
@@ -78,6 +80,10 @@ export function presentVmUsage(state: ReadonlySimState, vmId: VmId): VmUsageView
     cpuLabel: `${formatCores(usage.cpuDemandCores)} / ${size.vcpus} vCPU`,
     memoryLabel: `${formatGb(usage.memoryMb)} / ${size.memoryMb / 1024} GB`,
     rows,
+    os: {
+      cpuPercent: Math.round((usage.os.cpuCores / size.vcpus) * 100),
+      memoryMb: Math.round(usage.os.memoryMb),
+    },
   };
 }
 

@@ -211,7 +211,8 @@ function badgesOf(
   unhealthy: boolean,
 ): string[] {
   const badges: string[] = [];
-  if (downHost) badges.push(`${downHost.name} ${downHost.booting ? 'booting' : 'down'}`);
+  if (downHost)
+    badges.push(`${downHost.name} ${downHost.stopping ? 'stopping' : downHost.booting ? 'booting' : 'down'}`);
   else if (isLaunching(node)) {
     badges.push(node.starting?.kind === 'restart' ? 'restarting' : 'starting');
   } else if (!running) badges.push(node.oomKilled ? 'OOM killed' : 'down');

@@ -187,6 +187,49 @@ describe('VMs (D033 to D039)', () => {
 });
 
 describe('VM reboot (D116)', () => {
+  it('a resize stops the VM for 1 s, then boots it; Kill during the stop leaves it down (D123)', () => {
+    const sim = starterSim();
+    runUntilStarted(sim);
+    const vmId = [...sim.getState().vms.keys()][0] ?? '';
+    const vm = () => sim.getState().vms.get(vmId);
+    const size = vm()?.size === '4c-8g' ? '2c-4g' : '4c-8g';
+    sim.dispatch({ type: 'setVmSize', vmId, size });
+    expect(vm()).toMatchObject({ up: false, stopping: { remaining: SIM_CONFIG.resources.vmStopSeconds } });
+    expect(vm()?.booting).toBeUndefined();
+    // Reboot while stopping changes nothing: it boots on its own.
+    sim.dispatch({ type: 'setVmUp', vmId, up: true });
+    expect(vm()?.booting).toBeUndefined();
+
+    run(sim, SIM_CONFIG.resources.vmStopSeconds + 0.05);
+    expect(vm()?.stopping).toBeUndefined();
+    expect(vm()?.booting?.remaining).toBeGreaterThan(SIM_CONFIG.resources.vmBootSeconds - 0.1);
+
+    runUntilStarted(sim);
+    expect(vm()?.up).toBe(true);
+
+    sim.dispatch({ type: 'setVmSize', vmId, size: '1c-2g' });
+    sim.dispatch({ type: 'setVmUp', vmId, up: false });
+    run(sim, 3);
+    expect(vm()).toMatchObject({ up: false });
+    expect(vm()?.stopping ?? vm()?.booting).toBeUndefined();
+  });
+
+  it('a resize while booting starts the boot over (D118)', () => {
+    const sim = starterSim();
+    runUntilStarted(sim);
+    const vmId = [...sim.getState().vms.keys()][0] ?? '';
+    sim.dispatch({ type: 'setVmUp', vmId, up: false });
+    sim.dispatch({ type: 'setVmUp', vmId, up: true });
+    run(sim, 6);
+    expect(sim.getState().vms.get(vmId)?.booting?.remaining).toBeCloseTo(4, 1);
+
+    const size = sim.getState().vms.get(vmId)?.size === '4c-8g' ? '2c-4g' : '4c-8g';
+    sim.dispatch({ type: 'setVmSize', vmId, size });
+    const booting = sim.getState().vms.get(vmId)?.booting;
+    expect(booting?.remaining).toBe(SIM_CONFIG.resources.vmBootSeconds);
+    expect(sim.getState().vms.get(vmId)?.up).toBe(false);
+  });
+
   it('keeps a VM booting across a save, and lets a kill cancel the boot', () => {
     const sim = starterSim();
     sim.dispatch({ type: 'setVmUp', vmId: 'vm-app-3', up: false });

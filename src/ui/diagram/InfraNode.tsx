@@ -75,7 +75,7 @@ function InfraNodeView({ data, selected }: NodeProps<InfraFlowNode>) {
     ? restartable
       ? { kind: 'node', id: node.id }
       : null
-    : view.hostDown && host && !host.booting
+    : view.hostDown && host && !host.booting && !host.stopping
       ? { kind: 'vm', id: host.id }
       : null;
 

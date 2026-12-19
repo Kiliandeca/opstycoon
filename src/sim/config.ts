@@ -11,6 +11,8 @@ export const SIM_CONFIG = {
   outcomeTtlSeconds: 0.6,
   /** Window over which per-node rates are computed. */
   metricsWindowSeconds: 1,
+  /** How far back a VM's graphs go, in game seconds (D120). */
+  vmHistorySeconds: 120,
   /** Share of user requests that are writes; the rest are reads. */
   writeRatio: 0.3,
   website: {
@@ -155,6 +157,10 @@ export const SIM_CONFIG = {
     },
     /** Game seconds a VM takes to boot after a reboot, before its components start (D116). */
     vmBootSeconds: 10,
+    /** How long a VM takes to stop before a resize's boot (D123). */
+    vmStopSeconds: 1,
+    /** CPU the OS uses while a VM boots (D122), capped at the VM's vCPUs. _(unverified)_ */
+    bootCpuCores: 1,
     /** Game seconds the service manager waits before launching an OOM-killed component again (D114). */
     restartDelaySeconds: 2,
     /** Memory footprints (D106), in MB unless noted. */

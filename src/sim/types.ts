@@ -38,6 +38,22 @@ export interface NodeCounters {
   forwarded: number;
 }
 
+/**
+ * One point of a VM's graphs (D120), in absolute units so a resize shows as a step in its limit:
+ * usage is null while the VM is down.
+ */
+export interface VmSample {
+  /** Simulation time of the sample, in seconds. */
+  readonly time: number;
+  /** CPU its components wanted, in cores: past `vcpus` when they're starved. */
+  readonly cpuCores: number | null;
+  /** Memory resident, in MB (never past `memoryLimitMb`, D107). */
+  readonly memoryMb: number | null;
+  /** Its size at that moment (D105). */
+  readonly vcpus: number;
+  readonly memoryLimitMb: number;
+}
+
 /** A running JVM's heap (D119), in MB. */
 export interface JvmHeap {
   /** What Linux sees: the part of the heap touched so far. Only grows while the process runs. */
@@ -328,6 +344,11 @@ export interface Vm {
   size: VmSizeId;
   /** Set while it boots after a reboot (D116): still down until `remaining` game seconds pass. */
   booting?: { remaining: number; readonly total: number };
+  /**
+   * Set while it stops before a resize's boot (D123): already down, it boots once `remaining` game
+   * seconds pass.
+   */
+  stopping?: { remaining: number; readonly total: number };
   /** Bumped whenever something visible about this VM changes. */
   rev: number;
 }
@@ -497,6 +518,8 @@ export interface SimState {
   cpuRates: Map<NodeId, number>;
   /** CPU seconds each node spent in the current metrics window. Not saved. */
   cpuWork: Map<NodeId, number>;
+  /** Each VM's recent CPU and memory, one sample per metrics window, oldest first (D120). Not saved. */
+  vmHistory: Map<VmId, VmSample[]>;
   /** Elasticsearch clusters by name (D084). */
   searchClusters: Map<string, SearchCluster>;
   /** Messages inside Elasticsearch clusters (D088). */

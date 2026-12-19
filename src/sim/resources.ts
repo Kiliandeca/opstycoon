@@ -247,16 +247,33 @@ export interface VmUsage {
   readonly memoryShare: number;
   /** Per component on it, for the VM's card (D102). */
   readonly nodes: readonly NodeUsage[];
+  /** What the operating system itself uses: its memory, and CPU while it boots (D122). */
+  readonly os: { readonly cpuCores: number; readonly memoryMb: number };
 }
 
-/** CPU and memory of a VM and of each component on it. A down VM uses nothing. */
+/**
+ * CPU and memory of a VM and of each component on it. A down VM uses nothing; a booting one uses
+ * CPU for its OS, and the OS's memory rises with the boot's progress (D122).
+ */
 export function vmUsage(state: DeepReadonly<SimState>, vmId: VmId): VmUsage | null {
   const vm = state.vms.get(vmId);
   if (!vm) return null;
   const size = vmSize(vm.size);
   const nodes: NodeUsage[] = [];
-  let cpu = 0;
-  let memory = vm.up ? SIM_CONFIG.resources.memory.osMb : 0;
+  const { osMb } = SIM_CONFIG.resources.memory;
+  const booting = vm.booting;
+  // A stopping VM's OS is still in memory until it is off (D123).
+  const os =
+    vm.up || vm.stopping
+      ? { cpuCores: 0, memoryMb: osMb }
+      : booting
+        ? {
+            cpuCores: Math.min(SIM_CONFIG.resources.bootCpuCores, size.vcpus),
+            memoryMb: osMb * Math.min(1, Math.max(0, 1 - booting.remaining / booting.total)),
+          }
+        : { cpuCores: 0, memoryMb: 0 };
+  let cpu = os.cpuCores;
+  let memory = os.memoryMb;
   for (const node of state.nodes.values()) {
     if (node.vmId !== vmId) continue;
     const running = isRunning(state, node);
@@ -282,6 +299,7 @@ export function vmUsage(state: DeepReadonly<SimState>, vmId: VmId): VmUsage | nu
     memoryMb: memory,
     memoryShare: memory / size.memoryMb,
     nodes,
+    os,
   };
 }
 
