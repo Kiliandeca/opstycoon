@@ -386,3 +386,22 @@ describe('VM boot usage (D122)', () => {
     expect(vmUsage(sim.getState(), vmId)?.os.cpuCores).toBeLessThanOrEqual(1);
   });
 });
+
+describe('component history for the graphs (D124)', () => {
+  it('records its CPU and resident memory each second, null while it is down', () => {
+    const { sim, vmId } = vmWith(['postgres']);
+    const id = [...sim.getState().nodes.values()].find((node) => node.type === 'postgres')?.id ?? '';
+    const history = () => sim.getState().nodeHistory.get(id) ?? [];
+    run(sim, 2);
+    const row = vmUsage(sim.getState(), vmId)?.nodes.find((n) => n.nodeId === id);
+    expect(history().at(-1)?.memoryMb).toBeCloseTo(row?.memoryMb ?? -1, 5);
+    expect(history().at(-1)?.cpuCores).toBeGreaterThanOrEqual(0);
+
+    sim.dispatch({ type: 'setNodeUp', nodeId: id, up: false });
+    run(sim, 1);
+    expect(history().at(-1)).toMatchObject({ cpuCores: null, memoryMb: null });
+
+    run(sim, SIM_CONFIG.vmHistorySeconds + 2);
+    expect(history().length).toBe(SIM_CONFIG.vmHistorySeconds);
+  });
+});

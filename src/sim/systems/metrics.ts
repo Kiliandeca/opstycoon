@@ -1,7 +1,8 @@
 import { markChanged } from '../changes';
 import { SIM_CONFIG } from '../config';
 import { vmSize, vmUsage } from '../resources';
-import type { NodeMetrics, SimState, VmId, VmSample } from '../types';
+import type { NodeId, NodeMetrics, NodeSample, SimState, VmId, VmSample } from '../types';
+import { isRunning, nodesOnVm } from '../vms';
 
 /** Turn the window counters into per-second rates once per metrics window. */
 export function updateMetrics(state: SimState, dt: number): void {
@@ -52,10 +53,14 @@ const sameMetrics = (a: NodeMetrics, b: NodeMetrics): boolean =>
   a.failedPerSecond === b.failedPerSecond &&
   a.forwardedPerSecond === b.forwardedPerSecond;
 
-/** Add a point to each VM's graphs (D120), and keep only the last `vmHistorySeconds`. */
+/**
+ * Add a point to each VM's graphs (D120) and each component's (D124), and keep only the last
+ * `vmHistorySeconds`.
+ */
 function sampleVms(state: SimState): void {
   const keep = Math.round(SIM_CONFIG.vmHistorySeconds / SIM_CONFIG.metricsWindowSeconds);
   const history = new Map<VmId, VmSample[]>();
+  const nodeHistory = new Map<NodeId, NodeSample[]>();
   for (const vm of state.vms.values()) {
     // A booting VM shows its OS starting (D122); only a down one leaves a gap.
     const usage = vm.up || vm.booting || vm.stopping ? vmUsage(state, vm.id) : null;
@@ -68,6 +73,19 @@ function sampleVms(state: SimState): void {
       memoryLimitMb: size.memoryMb,
     };
     history.set(vm.id, [...(state.vmHistory.get(vm.id) ?? []), sample].slice(-keep));
+
+    const rows = new Map(usage?.nodes.map((row) => [row.nodeId, row]));
+    for (const node of nodesOnVm(state, vm.id)) {
+      const row = rows.get(node.id);
+      const active = row && (isRunning(state, node) || (vm.up && node.up && node.starting));
+      const point: NodeSample = {
+        time: state.time,
+        cpuCores: active ? row.cpuCores : null,
+        memoryMb: active ? row.memoryMb : null,
+      };
+      nodeHistory.set(node.id, [...(state.nodeHistory.get(node.id) ?? []), point].slice(-keep));
+    }
   }
   state.vmHistory = history;
+  state.nodeHistory = nodeHistory;
 }

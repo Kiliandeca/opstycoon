@@ -54,6 +54,15 @@ export interface VmSample {
   readonly memoryLimitMb: number;
 }
 
+/** One point of a component's graphs (D124): null while it isn't running or starting. */
+export interface NodeSample {
+  readonly time: number;
+  /** CPU it wanted, in cores. */
+  readonly cpuCores: number | null;
+  /** Memory resident, what Linux sees, in MB. */
+  readonly memoryMb: number | null;
+}
+
 /** A running JVM's heap (D119), in MB. */
 export interface JvmHeap {
   /** What Linux sees: the part of the heap touched so far. Only grows while the process runs. */
@@ -520,6 +529,8 @@ export interface SimState {
   cpuWork: Map<NodeId, number>;
   /** Each VM's recent CPU and memory, one sample per metrics window, oldest first (D120). Not saved. */
   vmHistory: Map<VmId, VmSample[]>;
+  /** Each component's recent CPU and memory, like `vmHistory` (D124). Not saved. */
+  nodeHistory: Map<NodeId, NodeSample[]>;
   /** Elasticsearch clusters by name (D084). */
   searchClusters: Map<string, SearchCluster>;
   /** Messages inside Elasticsearch clusters (D088). */

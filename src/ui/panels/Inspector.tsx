@@ -22,6 +22,7 @@ import { formatBytes, formatRate, formatUsers } from '../presenters/format';
 import { appProfile, appRequirements, presentNode } from '../presenters/nodePresenter';
 import { useSimState, useSimulation } from '../simulation/hooks';
 import { CardTabs, type CardTab } from './CardTabs';
+import { ComponentUsage } from './ComponentUsage';
 import { GroupCard } from './GroupCard';
 import styles from './Inspector.module.css';
 import { PinButton } from './PinButton';
@@ -84,11 +85,20 @@ const WEBSITE_TABS: readonly CardTab<WebsiteTab>[] = [
 ];
 
 /** An Elasticsearch card (D112): this node's own details, or its whole cluster's. */
-type SearchTab = 'node' | 'cluster';
+type SearchTab = 'node' | 'cluster' | 'usage';
 
 const SEARCH_TABS: readonly CardTab<SearchTab>[] = [
   { id: 'node', label: 'Node' },
   { id: 'cluster', label: 'Cluster' },
+  { id: 'usage', label: 'Usage' },
+];
+
+/** Any other component's card (D124): what it is and does, and what it uses. */
+type ComponentTab = 'overview' | 'usage';
+
+const COMPONENT_TABS: readonly CardTab<ComponentTab>[] = [
+  { id: 'overview', label: 'Overview' },
+  { id: 'usage', label: 'Usage' },
 ];
 
 function NodeDetails({ state, node, onClose, pinned, onTogglePin }: DetailsProps) {
@@ -96,6 +106,7 @@ function NodeDetails({ state, node, onClose, pinned, onTogglePin }: DetailsProps
   const view = presentNode(state, node);
   const [websiteTab, setWebsiteTab] = useState<WebsiteTab>('overview');
   const [searchTab, setSearchTab] = useState<SearchTab>('node');
+  const [componentTab, setComponentTab] = useState<ComponentTab>('overview');
 
   const metrics = (
     <dl className={styles.metrics}>
@@ -159,24 +170,31 @@ function NodeDetails({ state, node, onClose, pinned, onTogglePin }: DetailsProps
               <SearchNodeSection state={state} nodeId={node.id} />
               <ShardList state={state} nodeId={node.id} />
             </>
-          ) : (
+          ) : searchTab === 'cluster' ? (
             <>
               <SearchClusterSection state={state} nodeId={node.id} />
               <IndexList state={state} nodeId={node.id} />
             </>
+          ) : (
+            <ComponentUsage state={state} nodeId={node.id} />
           )}
         </CardTabs>
       ) : (
-        metrics
+        <CardTabs tabs={COMPONENT_TABS} active={componentTab} onChange={setComponentTab}>
+          {componentTab === 'usage' ? (
+            <ComponentUsage state={state} nodeId={node.id} />
+          ) : (
+            <>
+              {metrics}
+              {view.host && <HostControl state={state} node={node} host={view.host} />}
+              {node.type === 'appServer' && <AppSection state={state} node={node} />}
+              {isSql(node) && <ClusterControl key={node.id} node={node} />}
+              {isSql(node) && <DatabaseList state={state} node={node} />}
+              {node.type === 'loadBalancer' && <BackendList state={state} backends={node.backends} />}
+            </>
+          )}
+        </CardTabs>
       )}
-
-      {view.host && node.type !== 'elasticsearch' && (
-        <HostControl state={state} node={node} host={view.host} />
-      )}
-      {node.type === 'appServer' && <AppSection state={state} node={node} />}
-      {isSql(node) && <ClusterControl key={node.id} node={node} />}
-      {isSql(node) && <DatabaseList state={state} node={node} />}
-      {node.type === 'loadBalancer' && <BackendList state={state} backends={node.backends} />}
 
       <div className={styles.actions}>
         {isSql(node) && node.role === 'replica' && (
