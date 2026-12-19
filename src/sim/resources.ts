@@ -2,7 +2,7 @@ import { SIM_CONFIG } from './config';
 import { markChanged } from './changes';
 import { beginStart, startProgress } from './starts';
 import { isRunning } from './vms';
-import type { DeepReadonly, NodeId, Packet, SimNode, SimState, VmId, VmSizeId } from './types';
+import type { DeepReadonly, JvmHeap, NodeId, Packet, SimNode, SimState, VmId, VmSizeId } from './types';
 
 /**
  * Capacity (D098 to D106): every component on a VM draws from the VM's CPU and memory. CPU comes
@@ -91,7 +91,8 @@ export function cpuCores(state: DeepReadonly<SimState>, nodeId: NodeId): number 
  * Runtime families (D106): components of one family share a memory profile, so a Java app added
  * later uses the JVM profile Elasticsearch uses.
  * - `jvm`: a heap sized as a share of the VM's RAM (capped), plus memory outside the heap.
- * - `native`: a C or C++ server: a fixed part, plus a cache sized from the RAM by its usual config.
+ * - `native`: a C or C++ server: a fixed part, plus a cache. Database caches are at their defaults
+ *   for now, the same on any VM (D117); tuning them from the RAM comes later (I-143).
  * - `app`: today's applications, whose language isn't modeled yet (I-134): a fixed stand-in.
  */
 export type MemoryProfile =
@@ -130,22 +131,91 @@ export function memoryProfile(node: DeepReadonly<SimNode>): MemoryProfile | null
   }
 }
 
-/** Postgres `shared_buffers` at the docs' suggested 25% of RAM. */
-function postgresSharedBuffersMb(vmMemoryMb: number): number {
-  return vmMemoryMb * SIM_CONFIG.resources.memory.postgresSharedBuffersShare;
+/** Postgres `shared_buffers` at its default (D117): the same on any VM. */
+function postgresSharedBuffersMb(): number {
+  return SIM_CONFIG.resources.memory.postgresSharedBuffersMb;
 }
 
-/** InnoDB buffer pool as `innodb_dedicated_server` sizes it: 128 MB under 1 GB, 50% to 4 GB, 75% above. */
-function mysqlBufferPoolMb(vmMemoryMb: number): number {
-  if (vmMemoryMb < 1024) return 128;
-  return vmMemoryMb <= 4096 ? vmMemoryMb * 0.5 : vmMemoryMb * 0.75;
+/** The InnoDB buffer pool at its default (D117): `innodb_dedicated_server` is off, so the same on any VM. */
+function mysqlBufferPoolMb(): number {
+  return SIM_CONFIG.resources.memory.mysqlBufferPoolMb;
+}
+
+/**
+ * Memory a running component has resident (D106, D119). A JVM has only part of its heap resident:
+ * its baseline once started, more as its requests allocate. Other profiles take their footprint.
+ */
+function residentMb(node: DeepReadonly<SimNode>, profile: MemoryProfile, vmMemoryMb: number): number {
+  if (profile.runtime !== 'jvm') return footprintMb(profile, vmMemoryMb);
+  return heapOf(node, vmMemoryMb).residentMb + profile.offHeapMb;
+}
+
+/** A JVM's maximum heap on a VM with this much RAM (D106). */
+function maxHeapMb(profile: Extract<MemoryProfile, { runtime: 'jvm' }>, vmMemoryMb: number): number {
+  return Math.min(vmMemoryMb * profile.heapShare, profile.maxHeapMb);
+}
+
+/** Its heap, or the baseline of one just started (D119). */
+function heapOf(node: DeepReadonly<SimNode>, vmMemoryMb: number): JvmHeap {
+  if (node.heap) return node.heap;
+  const profile = memoryProfile(node);
+  const max = profile?.runtime === 'jvm' ? maxHeapMb(profile, vmMemoryMb) : 0;
+  const baseline = max * SIM_CONFIG.resources.memory.jvmBaselineHeapShare;
+  return { residentMb: baseline, usedMb: baseline };
+}
+
+/** A JVM's heap right now, for display: resident, used and maximum, in MB (D119). Null for others. */
+export function jvmHeap(
+  state: DeepReadonly<SimState>,
+  node: DeepReadonly<SimNode>,
+): (JvmHeap & { readonly maxMb: number }) | null {
+  const profile = memoryProfile(node);
+  const vm = node.vmId === null ? undefined : state.vms.get(node.vmId);
+  if (profile?.runtime !== 'jvm' || !vm || !isRunning(state, node)) return null;
+  const memoryMb = vmSize(vm.size).memoryMb;
+  return { ...heapOf(node, memoryMb), maxMb: maxHeapMb(profile, memoryMb) };
+}
+
+/** Heap a JVM allocates for a request it served or forwarded, in MB (D119); 0 for other runtimes. */
+export function requestHeapMb(
+  node: DeepReadonly<SimNode>,
+  packet: DeepReadonly<Packet>,
+  action: CpuAction,
+): number {
+  if (node.type !== 'elasticsearch') return 0;
+  const mb = SIM_CONFIG.resources.heapAllocationMb;
+  if (action === 'forward') return mb.searchCoordinate;
+  return packet.searchOp === 'index' ? mb.searchIndex : mb.searchQuery;
+}
+
+/**
+ * A running JVM allocates `mb` of heap (D119). Fresh allocations touch pages not used yet, so
+ * more of the heap becomes resident, up to all of it; it never shrinks while the process runs.
+ * Heap used climbs too, and a garbage collection drops it back to the live data at its trigger.
+ */
+export function allocateHeap(state: SimState, node: SimNode, mb: number): void {
+  if (mb <= 0 || node.vmId === null) return;
+  const vm = state.vms.get(node.vmId);
+  const profile = memoryProfile(node);
+  if (!vm || profile?.runtime !== 'jvm') return;
+  const vmMemoryMb = vmSize(vm.size).memoryMb;
+  const max = maxHeapMb(profile, vmMemoryMb);
+  const heap = node.heap ?? { ...heapOf(node, vmMemoryMb) };
+  node.heap = heap;
+  const before = Math.floor((heap.residentMb / max) * 100);
+  heap.residentMb = Math.min(max, heap.residentMb + mb);
+  heap.usedMb += mb;
+  const memory = SIM_CONFIG.resources.memory;
+  if (heap.usedMb >= max * memory.jvmGcTriggerShare) heap.usedMb = max * memory.jvmLiveHeapShare;
+  // Redraw the VM's memory bar per percent of heap, not per request.
+  if (Math.floor((heap.residentMb / max) * 100) !== before) markChanged(state, node);
 }
 
 /** Memory a profile takes on a VM with this much RAM. */
 export function footprintMb(profile: MemoryProfile, vmMemoryMb: number): number {
   switch (profile.runtime) {
     case 'jvm':
-      return Math.min(vmMemoryMb * profile.heapShare, profile.maxHeapMb) + profile.offHeapMb;
+      return maxHeapMb(profile, vmMemoryMb) + profile.offHeapMb;
     case 'native':
       return profile.fixedMb + profile.cacheMb(vmMemoryMb);
     case 'app':
@@ -198,7 +268,7 @@ export function vmUsage(state: DeepReadonly<SimState>, vmId: VmId): VmUsage | nu
       nodeId: node.id,
       // A start uses CPU too (D115).
       cpuCores: running || progress !== null ? cpuCores(state, node.id) : 0,
-      memoryMb: share > 0 && profile ? footprintMb(profile, size.memoryMb) * share : 0,
+      memoryMb: share > 0 && profile ? residentMb(node, profile, size.memoryMb) * share : 0,
     };
     cpu += usage.cpuCores;
     memory += usage.memoryMb;

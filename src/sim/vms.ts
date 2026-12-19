@@ -98,13 +98,20 @@ export function renameVm(state: SimState, vmId: VmId, name: string): Result {
   return OK;
 }
 
-/** Resize a VM (D105): free in the sandbox, instant for now. */
+/**
+ * Resize a VM (D105, D118): free in the sandbox. Like a cloud resize, a running VM is stopped,
+ * then boots with its new size, then its components start (D116). A down VM just changes size.
+ */
 export function setVmSize(state: SimState, vmId: VmId, size: VmSizeId): Result {
   const vm = state.vms.get(vmId);
   if (!vm) return error('Unknown VM');
   if (!SIM_CONFIG.resources.vmSizes.some((known) => known.id === size)) return error('Unknown VM size');
   if (vm.size === size) return OK;
   vm.size = size;
+  if (vm.up) {
+    setVmUp(state, vmId, false);
+    setVmUp(state, vmId, true);
+  }
   markVmChanged(state, vm);
   return OK;
 }

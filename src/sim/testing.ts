@@ -49,7 +49,7 @@ export function run(sim: Simulation, seconds: number): void {
  * Run until no VM is booting and no component is starting any more (D109, D116): new, restarted
  * and rebooted components answer only once started. Stops after `maxSeconds` (a crash loop never ends).
  */
-export function runUntilStarted(sim: Simulation, maxSeconds = 30): void {
+export function runUntilStarted(sim: Simulation, maxSeconds = 60): void {
   const maxTicks = Math.round(maxSeconds / SIM_CONFIG.tickSeconds);
   for (let i = 0; i < maxTicks; i++) {
     const state = sim.getState();

@@ -65,3 +65,16 @@ Two consequences worth knowing:
 
 - **Servers that size themselves from the RAM assume they own the machine.** Elasticsearch takes half, a tuned Postgres a quarter, MySQL with `innodb_dedicated_server` up to three quarters. Put two of them on one VM and the total can pass 100%.
 - When memory runs out on a VM without swap (the usual cloud image), the kernel's **OOM killer** kills the process with the highest `oom_score` (mostly the biggest one) ([OOM killer](https://docs.kernel.org/admin-guide/mm/concepts.html#oom-killer)).
+
+### How much of its heap an Elasticsearch node really uses
+
+The auto-sized heap (half the RAM) is a **maximum**, but Elasticsearch requires `-Xms` (initial heap) equal to `-Xmx` ([Elasticsearch JVM settings](https://www.elastic.co/docs/reference/elasticsearch/jvm-settings)), so the JVM reserves the whole heap at start and never gives it back. On Linux, reserved memory only becomes resident (counted by the OOM killer) when its pages are first touched:
+
+- **At start**, an empty node's resident memory is well below its heap, unless the pages are touched up front: `-XX:+AlwaysPreTouch` (common in tuned `jvm.options`, not in Elastic's own guidance) or `bootstrap.memory_lock: true` (the docs' advice against swapping, which locks the whole heap in RAM) _(unverified for the default install)_.
+- **Once it works**, the garbage collector cycles through the heap's regions, so resident memory climbs towards the full heap even with little data, and stays there: with `-Xms` = `-Xmx` the heap never shrinks _(unverified how fast)_.
+- **On top of the heap**, the process uses memory outside it (direct buffers, thread stacks, metaspace): Elastic notes it's normal for the process to use more than `-Xmx`.
+- **The other half of the RAM** is left to the filesystem cache, which Linux reclaims when processes need memory: it doesn't trigger the OOM killer.
+
+So an empty node on a 16 GB VM gets an 8 GB heap, starts with much less resident, and grows to about 8 GB plus off-heap as it works. Not all 16 GB.
+
+The game (D119) starts a JVM with a quarter of its heap resident, allocates about 2 MB of heap per search, 1 MB per indexing write and 0.1 MB per forwarded request, collects garbage when heap used reaches 70%, and keeps 20% as live data: all orders of magnitude _(unverified)_. In real G1, young collections run when the young generation (eden) fills, often several times a second on a busy node, and the heap used after them depends on the live data.

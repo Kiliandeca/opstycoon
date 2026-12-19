@@ -1,8 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { SIM_CONFIG } from './config';
-import { footprintMb, memoryProfile, requestCpuSeconds, vmSize, vmUsage } from './resources';
+import {
+  allocateHeap,
+  footprintMb,
+  jvmHeap,
+  memoryProfile,
+  requestCpuSeconds,
+  vmSize,
+  vmUsage,
+} from './resources';
 import { createSave, parseSave } from './save';
-import { emptyScenario } from './scenarios/starter';
+import { emptyScenario, starterScenario } from './scenarios/starter';
 import { Simulation } from './simulation';
 import { isWaitingToRestart } from './starts';
 import { run, runUntilStarted, starterSim } from './testing';
@@ -131,22 +139,81 @@ describe('Memory footprints by runtime family (D106)', () => {
     expect(footprint('elasticsearch', 16384)).toBe(8192 + mem.jvmOffHeapMb);
   });
 
-  it('sizes Postgres shared_buffers at 25% and the InnoDB buffer pool as innodb_dedicated_server does', () => {
-    expect(footprint('postgres', 4096)).toBe(1024 + mem.postgresProcessesMb);
-    expect(footprint('mysql', 4096)).toBe(2048 + mem.mysqlProcessMb);
-    expect(footprint('mysql', 8192)).toBe(6144 + mem.mysqlProcessMb);
+  it('keeps Postgres and MySQL caches at their 128 MB defaults on any VM (D117)', () => {
+    const postgres = mem.postgresSharedBuffersMb + mem.postgresProcessesMb;
+    const mysql = mem.mysqlBufferPoolMb + mem.mysqlProcessMb;
+    expect(footprint('postgres', 4096)).toBe(postgres);
+    expect(footprint('postgres', 16384)).toBe(postgres);
+    expect(footprint('mysql', 4096)).toBe(mysql);
+    expect(footprint('mysql', 16384)).toBe(mysql);
   });
 
-  it('counts the OS and every running component, and overflows when two self-sizing servers share a VM', () => {
-    const { sim, vmId } = vmWith(['postgres', 'elasticsearch']);
+  it('counts the OS and every running component: a JVM starts with a quarter of its heap resident (D119)', () => {
+    const { sim, vmId } = vmWith(['mysql', 'elasticsearch']);
     const usage = vmUsage(sim.getState(), vmId);
-    const expected = mem.osMb + 1024 + mem.postgresProcessesMb + 2048 + mem.jvmOffHeapMb;
-    expect(usage?.memoryMb).toBe(expected);
-    // 4 GB: Linux, a quarter for Postgres, half for Elasticsearch: no room left for an app.
-    expect(usage?.memoryMb).toBeGreaterThan(4096 - mem.appMb);
+    // 4 GB: Elasticsearch's heap is 2,048 MB, a quarter of it resident once started.
+    const baseline = 2048 * mem.jvmBaselineHeapShare + mem.jvmOffHeapMb;
+    expect(usage?.memoryMb).toBe(mem.osMb + mem.mysqlBufferPoolMb + mem.mysqlProcessMb + baseline);
 
     sim.dispatch({ type: 'setVmUp', vmId, up: false });
     expect(vmUsage(sim.getState(), vmId)?.memoryMb).toBe(0);
+  });
+});
+
+/** Make a JVM node allocate `mb` of heap, as its requests would (D119). */
+function allocate(sim: Simulation, node: DeepReadonly<SimNode> | undefined, mb: number): void {
+  if (!node) throw new Error('no node');
+  allocateHeap(sim.getState() as SimState, node as SimNode, mb);
+}
+
+describe('JVM heap (D119)', () => {
+  const mem = SIM_CONFIG.resources.memory;
+
+  it('makes more of the heap resident as requests allocate, up to all of it, and never less', () => {
+    const { sim, vmId } = vmWith(['elasticsearch']);
+    const [es] = [...sim.getState().nodes.values()];
+    expect(jvmHeap(sim.getState(), es as SimNode)).toEqual({ residentMb: 512, usedMb: 512, maxMb: 2048 });
+    allocate(sim, es, 500);
+    expect(jvmHeap(sim.getState(), es as SimNode)?.residentMb).toBe(1012);
+    allocate(sim, es, 5000);
+    const heap = jvmHeap(sim.getState(), es as SimNode);
+    expect(heap?.residentMb).toBe(2048);
+    expect(vmUsage(sim.getState(), vmId)?.memoryMb).toBe(mem.osMb + 2048 + mem.jvmOffHeapMb);
+  });
+
+  it('collects garbage when heap used reaches 70%, back to the live data: a sawtooth', () => {
+    const { sim } = vmWith(['elasticsearch']);
+    const [es] = [...sim.getState().nodes.values()];
+    const used = () => jvmHeap(sim.getState(), es as SimNode)?.usedMb ?? 0;
+    const seen: number[] = [];
+    for (let i = 0; i < 200; i++) {
+      allocate(sim, es, 20);
+      seen.push(used());
+    }
+    // It climbs, drops to 20% of 2,048 MB at each collection, and climbs again.
+    expect(Math.max(...seen)).toBeLessThan(2048 * mem.jvmGcTriggerShare);
+    expect(seen.filter((mb, k) => k > 0 && mb < (seen[k - 1] ?? 0)).length).toBeGreaterThan(2);
+    expect(Math.min(...seen)).toBeGreaterThanOrEqual(2048 * mem.jvmLiveHeapShare);
+  });
+
+  it('grows with the searches a node serves', () => {
+    const sim = new Simulation({ seed: 1, scenario: starterScenario });
+    run(sim, 2);
+    const nodes = [...sim.getState().nodes.values()].filter((node) => node.type === 'elasticsearch');
+    run(sim, 30);
+    const heaps = nodes.map((node) => jvmHeap(sim.getState(), node as SimNode));
+    const busy = heaps.filter((heap) => heap && heap.residentMb > heap.maxMb * mem.jvmBaselineHeapShare);
+    expect(busy.length).toBeGreaterThan(0);
+  });
+
+  it('starts over at its baseline when its process restarts', () => {
+    const { sim } = vmWith(['elasticsearch']);
+    const [es] = [...sim.getState().nodes.values()];
+    allocate(sim, es, 5000);
+    sim.dispatch({ type: 'setNodeUp', nodeId: es?.id ?? '', up: false });
+    sim.dispatch({ type: 'setNodeUp', nodeId: es?.id ?? '', up: true });
+    runUntilStarted(sim);
+    expect(jvmHeap(sim.getState(), es as SimNode)?.residentMb).toBe(512);
   });
 });
 
@@ -163,69 +230,61 @@ describe('OOM killer (D107)', () => {
     sim.dispatch({ type: 'addNode', componentType: 'postgres', position: origin, host: vmId });
     expect(vmUsage(sim.getState(), vmId)?.memoryMb).toBe(mem.osMb);
     run(sim, start.postgres / 2);
-    const half = (1024 + mem.postgresProcessesMb) / 2;
+    const postgres = mem.postgresSharedBuffersMb + mem.postgresProcessesMb;
+    const half = postgres / 2;
     expect(vmUsage(sim.getState(), vmId)?.memoryMb).toBeCloseTo(mem.osMb + half, -1);
     runUntilStarted(sim);
-    expect(vmUsage(sim.getState(), vmId)?.memoryMb).toBe(mem.osMb + 1024 + mem.postgresProcessesMb);
+    expect(vmUsage(sim.getState(), vmId)?.memoryMb).toBe(mem.osMb + postgres);
   });
 
-  it('kills a start that runs out of memory partway, shows it OOM killed, then restarts it: a crash loop', () => {
-    // 2 GB: Linux 256 + Postgres 612 leave 1,180 MB; Elasticsearch needs 1,280 MB once started.
-    const { sim, vmId } = vmWith(['postgres'], '1c-2g');
-    sim.dispatch({ type: 'addNode', componentType: 'elasticsearch', position: origin, host: vmId });
+  it('kills a JVM whose heap grows past the free memory minutes after it started, then restarts it', () => {
+    // 2 GB: Linux 256 + Postgres 228 + MySQL 228 + Redis 100 leave 1,236 MB. Elasticsearch starts
+    // with 512 MB resident (a quarter of its 1,024 MB heap, plus off-heap): it fits.
+    const { sim, vmId } = vmWith(['postgres', 'mysql', 'redis', 'elasticsearch'], '1c-2g');
     const [es] = nodeOf(sim, 'elasticsearch');
-    // On 1 vCPU its start gets 1 of the 1.5 cores it wants (D115), so it takes 1.5 times as long.
-    const slowStart = start.jvm * (SIM_CONFIG.resources.startCpuCores.jvm / 1);
-    // Killed at about 92% of its start, before it ever answers.
-    run(sim, slowStart * 0.97);
+    expect(es?.oomKilled).toBeUndefined();
+    // Under load its heap becomes resident; past about 960 MB of heap it no longer fits.
+    allocate(sim, es, 1000);
+    run(sim, 0.1);
     expect(es?.oomKilled).toBe(true);
-    expect(es?.starting).toMatchObject({ kind: 'restart' });
     expect(isWaitingToRestart(es as SimNode)).toBe(true);
     expect(vmUsage(sim.getState(), vmId)?.memoryShare).toBeLessThanOrEqual(1);
-    // The service manager launches it again after a moment (D114).
+    // It shows OOM killed for a moment (D114), restarts, and fits again at its baseline.
     run(sim, delay + 0.1);
-    expect(isWaitingToRestart(es as SimNode)).toBe(false);
     expect(es?.starting?.kind).toBe('restart');
-    expect(es?.oomKilled).toBe(true);
-    // And it's killed again partway, over and over.
-    let elapsed = 0;
-    while (!isWaitingToRestart(es as SimNode) && elapsed < slowStart * 2) {
-      run(sim, 0.25);
-      elapsed += 0.25;
-    }
-    expect(isWaitingToRestart(es as SimNode)).toBe(true);
-    expect(elapsed).toBeLessThan(slowStart);
-    expect(nodeOf(sim, 'postgres')[0]?.oomKilled).toBeUndefined();
+    runUntilStarted(sim);
+    expect(es?.oomKilled).toBeUndefined();
+    expect(jvmHeap(sim.getState(), es as SimNode)?.residentMb).toBe(256);
   });
 
   it('kills the biggest process by then: a starting component can push out a running one', () => {
-    // 4 GB: Linux 256 + Postgres 1,124 + Elasticsearch 2,304 = 3,684 MB. A second Elasticsearch
-    // grows past the free 412 MB while still small, so the running one, the biggest, is killed.
-    const { sim, vmId } = vmWith(['postgres', 'elasticsearch']);
+    // 2 GB: Linux 256 + Postgres 228 + a busy Elasticsearch with its whole heap resident (1,280 MB)
+    // leave 284 MB. A second Elasticsearch passes that halfway through its start, while still the
+    // smaller: the running one, the biggest, is killed.
+    const { sim, vmId } = vmWith(['postgres', 'elasticsearch'], '1c-2g');
     const [running] = nodeOf(sim, 'elasticsearch');
+    allocate(sim, running, 5000);
     sim.dispatch({ type: 'addNode', componentType: 'elasticsearch', position: origin, host: vmId });
-    run(sim, start.jvm / 2);
+    let elapsed = 0;
+    while (!running?.oomKilled && elapsed < 40) {
+      run(sim, 0.25);
+      elapsed += 0.25;
+    }
     expect(running?.oomKilled).toBe(true);
     expect(nodeOf(sim, 'elasticsearch')[1]?.oomKilled).toBeUndefined();
     expect(vmUsage(sim.getState(), vmId)?.memoryShare).toBeLessThanOrEqual(1);
   });
 
-  it('kills when a smaller size no longer fits, and the restart clears the mark once it fits', () => {
-    const { sim, vmId } = vmWith(['postgres', 'elasticsearch'], '4c-8g');
-    expect([...sim.getState().nodes.values()].some((node) => node.oomKilled)).toBe(false);
-    // 2 GB: Linux 256 + Postgres 612 + Elasticsearch 1,280 = 2,148 MB: Elasticsearch, the biggest, goes.
+  it('reboots a resized VM, so a JVM starts over with the heap of its new size', () => {
+    const { sim, vmId } = vmWith(['elasticsearch'], '4c-8g');
+    const [es] = nodeOf(sim, 'elasticsearch');
+    allocate(sim, es, 10000);
+    expect(jvmHeap(sim.getState(), es as SimNode)?.residentMb).toBe(4096);
+    // A resize stops the VM, which boots with its new size, then everything starts (D118).
     sim.dispatch({ type: 'setVmSize', vmId, size: '1c-2g' });
-    const es = [...sim.getState().nodes.values()].find((node) => node.type === 'elasticsearch');
-    expect(es?.oomKilled).toBe(true);
-    expect(vmUsage(sim.getState(), vmId)?.memoryMb).toBe(mem.osMb + 512 + mem.postgresProcessesMb);
-
-    // Back to 8 GB: the restart finishes and clears the mark.
-    sim.dispatch({ type: 'setVmSize', vmId, size: '4c-8g' });
+    expect(sim.getState().vms.get(vmId)?.booting).toBeDefined();
     runUntilStarted(sim);
-    const back = sim.getState().nodes.get(es?.id ?? '');
-    expect(back?.up).toBe(true);
-    expect(back?.starting).toBeUndefined();
-    expect(back?.oomKilled).toBeUndefined();
+    expect(jvmHeap(sim.getState(), es as SimNode)).toEqual({ residentMb: 256, usedMb: 256, maxMb: 1024 });
   });
 });
 

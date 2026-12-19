@@ -50,6 +50,8 @@ export function beginStart(state: SimState, node: SimNode, kind: StartKind): voi
   if (seconds <= 0 || !node.up) return;
   const waiting = kind === 'restart' ? SIM_CONFIG.resources.restartDelaySeconds : 0;
   node.starting = { kind, remaining: seconds, total: seconds, ...(waiting > 0 ? { waiting } : {}) };
+  // A new process: its heap starts over (D119).
+  delete node.heap;
   markChanged(state, node);
 }
 

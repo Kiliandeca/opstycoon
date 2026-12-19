@@ -38,6 +38,14 @@ export interface NodeCounters {
   forwarded: number;
 }
 
+/** A running JVM's heap (D119), in MB. */
+export interface JvmHeap {
+  /** What Linux sees: the part of the heap touched so far. Only grows while the process runs. */
+  residentMb: number;
+  /** What the JVM sees: live and dead objects, dropped back by each garbage collection. */
+  usedMb: number;
+}
+
 /** Why a component is starting (D111): a first start (new, repaired, its VM back) or a restart after a crash. */
 export type StartKind = 'start' | 'restart';
 
@@ -68,6 +76,8 @@ interface NodeBase<T extends ComponentType> {
   oomKilled?: boolean;
   /** Set while it starts (D109): it doesn't answer until `remaining` (game seconds) reaches 0. */
   starting?: Starting;
+  /** A JVM's heap while it runs (D119). Absent: just started, at its baseline. */
+  heap?: JvmHeap;
   /** VM it runs on (D033), or null for a website, which is a traffic source, not a host (D039). */
   vmId: VmId | null;
   /** Bumped whenever something visible about this node changes (lets the UI skip unchanged nodes). */

@@ -166,15 +166,34 @@ export const SIM_CONFIG = {
       appMb: 512,
       /** Stand-in until Redis data is modeled: a small cache. */
       redisMb: 100,
-      /** `shared_buffers` at the docs' suggested 25% of RAM, plus processes. */
-      postgresSharedBuffersShare: 0.25,
+      /**
+       * Database caches at their real defaults (D117): Postgres `shared_buffers` and the InnoDB
+       * buffer pool are 128 MB whatever the RAM, until the player can tune them (I-143).
+       */
+      postgresSharedBuffersMb: 128,
       postgresProcessesMb: 100,
+      mysqlBufferPoolMb: 128,
       mysqlProcessMb: 100,
       /** Elasticsearch sizes its JVM heap to about half the RAM, capped to keep compressed pointers. */
       elasticsearchHeapShare: 0.5,
       jvmMaxHeapMb: 31 * 1024,
       /** What a JVM uses outside its heap: direct buffers, metaspace, thread stacks. */
       jvmOffHeapMb: 256,
+      /** Share of its heap a JVM has resident once started (D119). */
+      jvmBaselineHeapShare: 0.25,
+      /** Heap used at which a garbage collection runs (D119). */
+      jvmGcTriggerShare: 0.7,
+      /**
+       * Heap still used after a garbage collection: the live data (D119). Below the baseline, so
+       * heap used never passes what's resident.
+       */
+      jvmLiveHeapShare: 0.2,
+    },
+    /** Heap a JVM allocates per request, in MB (D119): it makes more of its heap resident. */
+    heapAllocationMb: {
+      searchQuery: 2,
+      searchIndex: 1,
+      searchCoordinate: 0.1,
     },
     /** A VM box turns amber from this share of its CPU (D103); red when its components are starved. */
     cpuWarningShare: 0.8,

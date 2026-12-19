@@ -42,7 +42,11 @@ export function VmCard({ selectedVmId, onClose, pinned, onTogglePin }: Props) {
       </header>
       <NameControl key={vm.id} vmId={vm.id} name={vm.name} />
       <p className={cx(styles.status, vm.up ? styles.ok : styles.down)}>
-        {vm.up ? 'Running' : 'Down: everything on it is down'}
+        {vm.up
+          ? 'Running'
+          : vm.booting
+            ? 'Booting: everything on it starts once it is up'
+            : 'Down: everything on it is down'}
       </p>
 
       <section className={styles.section}>
@@ -65,6 +69,11 @@ export function VmCard({ selectedVmId, onClose, pinned, onTogglePin }: Props) {
             </option>
           ))}
         </select>
+        {vm.up && (
+          <p className={styles.muted}>
+            Resizing stops the VM: it boots with its new size, then everything on it starts.
+          </p>
+        )}
       </section>
 
       {vm.up && <UsageSection vmId={vm.id} />}

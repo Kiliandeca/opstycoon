@@ -1,6 +1,6 @@
 import { markChanged } from '../changes';
 import { SIM_CONFIG } from '../config';
-import { chargeCpu } from '../resources';
+import { allocateHeap, chargeCpu } from '../resources';
 import type { Rng } from '../rng';
 import { copyOn, findIndex, isElasticsearch, leastLoadedNode, searchNodesOf } from '../search';
 import type {
@@ -375,6 +375,7 @@ export function replicateIndexWrite(state: SimState, primary: SimNode, packet: P
       continue;
     }
     chargeCpu(state, copy.nodeId, SIM_CONFIG.resources.cpuSeconds.searchIndex);
+    allocateHeap(state, replica, SIM_CONFIG.resources.heapAllocationMb.searchIndex);
     const last = lastOnLine(state, 'replicate', primary.id, copy.nodeId);
     const ride = last && last.progress < SIM_CONFIG.replication.minPacketSpacing ? last : undefined;
     waiting.push((ride ?? sendStream(state, 'replicate', primary.id, copy.nodeId)).id);

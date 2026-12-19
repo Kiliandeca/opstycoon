@@ -833,7 +833,7 @@ Append-only. Each entry: date, decision, why, and alternatives considered. To re
 
 - **Decision:** in the first version each component takes a **fixed amount of memory**, the one its real usual configuration takes, for example Elasticsearch's JVM heap auto-sized to half the VM's RAM, Postgres's `shared_buffers` plus its processes. Footprints belong to a **runtime family**, so components of the same family share a profile: a Java app added later will use the same JVM profile as Elasticsearch (a heap plus what the JVM needs outside it). Putting components with big footprints on one VM can overflow it, as in real life. Memory that grows with load (connections, requests in flight, Redis data) comes later. The numbers come from `docs/research/`.
 - **Why:** The owner's choice (2026-12-19) between real fixed footprints and memory growing with load now (which needs the queue model and Redis data first), with the owner's addition that footprints are tied to a language family so future components reuse them.
-- **Settled during implementation (to review):** three families for now: `jvm` (Elasticsearch: heap 50% of RAM up to 31 GB, plus 256 MB off-heap; a Java app would use 25%, the JVM's default), `native` (a fixed part plus a cache sized from the RAM: Postgres 25% + 100 MB, MySQL as `innodb_dedicated_server` + 100 MB, Redis 100 MB, a load balancer 50 MB) and `app` (today's apps: a 512 MB stand-in until they get a language, I-134). Linux takes 256 MB on every running VM. Numbers in research/resource-usage.md, most unverified.
+- **Settled during implementation (to review):** three families for now: `jvm` (Elasticsearch: heap 50% of RAM up to 31 GB, plus 256 MB off-heap; a Java app would use 25%, the JVM's default), `native` (a fixed part plus a cache sized from the RAM: Postgres 25% + 100 MB, MySQL as `innodb_dedicated_server` + 100 MB, Redis 100 MB, a load balancer 50 MB; **the database caches are replaced by their 128 MB defaults in D117**) and `app` (today's apps: a 512 MB stand-in until they get a language, I-134). Linux takes 256 MB on every running VM. Numbers in research/resource-usage.md, most unverified.
 
 ## D107: A VM out of memory runs the OOM killer (2026-12-19)
 
@@ -901,3 +901,21 @@ Append-only. Each entry: date, decision, why, and alternatives considered. To re
   - **The 5 s repair is gone** (amends D095, D110). The cost of a breakdown is now the start time: heavy software (Elasticsearch, 15 s) costs more than light software (a load balancer, 1 s). The green flash stays, when the start (or the boot) is done.
   - Real breakdowns (a dead disk, corrupted data, a bad config) will get their own longer fixes later, with incidents (I-137).
 - **Why:** The owner's question (2026-12-19): a 5 s repair followed by a start were two waits for one action, while a repair in the game is only a restart after a crash. Approval of I-142 as proposed.
+
+## D117: Postgres and MySQL use their real default memory (2026-12-19)
+
+- **Decision:** Postgres's `shared_buffers` and MySQL's InnoDB buffer pool are at their **real defaults, 128 MB**, plus their processes (about 230 MB each), the same on any VM. This replaces D106's "to review" sizing (Postgres 25% of the RAM, MySQL as `innodb_dedicated_server`), which are tuning choices for a database alone on its server, not defaults. Elasticsearch keeps its auto-sized heap, half the RAM, its real default. A memory setting in each database's and Elasticsearch's card comes later (I-143).
+- **Why:** The owner's report (2026-12-19): upgrading a VM with MySQL and Elasticsearch on it made both grow and crash-loop, since both sized themselves as if alone and never fit together at any size. Approval of I-143 as proposed.
+
+## D118: Resizing a running VM stops it, then it boots with its new size (2026-12-19)
+
+- **Decision:** resizing a running VM works like a cloud resize: the VM **stops** (everything on it goes down at once), **boots** with its new size (10 s, D116), then **everything on it starts** (D109). A down VM just changes size. The VM card says so under the size picker. For now the stop is a hard stop: requests in flight on it fail. Stopping apps gracefully is proposed in I-144.
+- **Why:** The owner's direction (2026-12-19): "When resizing a node it should stop first then start, then all the app start". Real clouds need the VM stopped to change its type.
+
+## D119: A JVM's memory grows with its requests, and its heap is garbage collected (2026-12-19)
+
+- **Decision:** a JVM component (Elasticsearch today, Java apps later) tracks two numbers, as in reality:
+  - **Resident memory**, what Linux sees (the VM's memory bar, the OOM killer): it rises during the start to a **baseline of about a quarter of the heap**, plus off-heap. Once running, every request **allocates** heap (about 2 MB for a search, 1 MB for an indexing write, 0.1 MB to coordinate), which makes more of the heap resident, up to the full heap. It never goes down while the process runs. So an idle node stays near its baseline, a busy one reaches its full heap within minutes, and a VM can run out of memory **minutes after** a node started (a delayed OOM).
+  - **Heap used**, what the JVM sees: it climbs with allocations, and when it reaches **about 70%** of the heap a **garbage collection** drops it back to the live data: a sawtooth. The engine tracks it now; it shows once component cards get graphs (D102).
+  - Later, with memory settings (I-143): pre-touching or locking the heap makes it all resident at start; a heap too small for its data makes GC run constantly, then fail with the JVM's own `OutOfMemoryError`.
+- **Why:** The owner's request (2026-12-19): memory rising at start, then growing with requests up to the max, and garbage collection visible later in the memory graph. Approval of I-145 as proposed. The split between resident memory and heap used is how a real JVM behaves: garbage collection frees heap for the JVM, not memory for Linux.

@@ -175,6 +175,46 @@ Proposal:
 - **Later**, real breakdowns get their own fix, longer than a restart (with incidents, I-137).
 - Open: the green flash when it's back (D095) stays, at the end of the start.
 
+### I-143: Databases use their real default memory, tuning comes later (owner report, 2026-12-19)
+
+Status: **Accepted (D117)**, the first point; the reboot on resize too (D118). The memory settings in the cards stay for later.
+The owner upgraded a VM running MySQL and Elasticsearch: both grew with it and kept being OOM killed. The cause is D106's "to review" choice: Elasticsearch takes 50% of the RAM and MySQL 75% above 4 GB (`innodb_dedicated_server`), both sized as if alone on the machine. Together they need more than the VM at every size: 4,708 MB on 4 GB, 10,852 MB on 8 GB, 21,092 MB on 16 GB. So a bigger VM never helps, it only scales both.
+
+The facts (research/resource-usage.md): Elasticsearch's 50% heap **is** its default (auto-sized heap). But `innodb_dedicated_server` is **off** by default: MySQL's real default buffer pool is 128 MB. Postgres's `shared_buffers` default is 128 MB too; 25% of RAM is only the docs' advice for a tuned server.
+
+Proposal:
+
+- **Now:** Postgres and MySQL use their **real defaults**: a 128 MB cache plus their processes, about 230 MB whatever the VM's size. Elasticsearch keeps its 50% heap, its real default. MySQL and Elasticsearch then fit together on 4 GB (2,788 MB), and a bigger VM gives room instead of a crash loop.
+- **Later:** a memory setting in the card of each database and Elasticsearch: `shared_buffers`, `innodb_buffer_pool_size` (or `innodb_dedicated_server`), the JVM heap (`-Xms`/`-Xmx`). Tuning them is real ops work: a bigger cache for a database alone on its VM, a smaller heap to share one. It pays off once memory affects performance (cache hit rate, I-136).
+- Related, for later: resizing a cloud VM really needs a stop and a start, so resizing could reboot the VM (D116).
+
+### I-144: Graceful shutdown, in levels that can be upgrades (owner idea, 2026-12-19)
+
+Status: Proposed.
+When a VM is stopped on purpose (a resize, D118; later a planned reboot or a rolling deploy), its components can stop more or less gracefully. Today every stop is hard. The owner's idea, with several levels, some unlocked later (I-140):
+
+1. **Hard stop** (today): the process is killed (SIGKILL). Requests in flight on it fail, and the load balancer keeps sending it requests until its health check notices.
+2. **Drain on SIGTERM:** the process stops accepting new connections but finishes the requests it's processing, then exits, within a grace period (like Kubernetes' `terminationGracePeriodSeconds`, 30 s by default). New requests sent to it in the meantime are refused, so the load balancer retries or fails them.
+3. **Out of the load balancer first:** the backend is taken out of the load balancer before it stops (HAProxy `set server ... state drain`, AWS connection draining / deregistration delay): the LB stops sending it new requests, the ones in flight finish, then it stops. No request is lost, if another backend can take the load.
+
+Open questions: whether the levels are a setting, an upgrade per website or a global unlock; how long the drain takes in the game; and whether databases get their own version (a clean Postgres shutdown, so the next start needs no crash recovery, I-141's later point).
+
+### I-145: JVM memory that grows with requests, and garbage collection (owner idea, 2026-12-19)
+
+Status: **Accepted (D119)**, points 1 to 4; point 5 stays with I-143.
+Today a JVM component (Elasticsearch) holds its full heap as soon as it has started (D106, D113). In reality (research/resource-usage.md, "How much of its heap an Elasticsearch node really uses") it reserves the whole heap but only part of it is resident at first, and it grows as it works. Two numbers matter, and they behave differently:
+
+- **Resident memory (what Linux sees):** counted in the VM's memory bar and by the OOM killer. It only **grows**: every page of the heap the JVM touches stays resident, and with `-Xms` = `-Xmx` it's never given back. Garbage collection doesn't lower it.
+- **Heap used (what the JVM sees):** the **sawtooth**. Requests allocate objects, so it climbs; a garbage collection frees the dead ones and it drops back to the live data. It shows in JVM metrics (`_nodes/stats`, `jstat`), not in the VM's memory.
+
+Proposal, all numbers _(unverified, orders of magnitude)_:
+
+1. **Start:** resident memory rises during the start (D113) to a **baseline, about a quarter of the heap**, plus off-heap, instead of the whole heap.
+2. **Running:** each request **allocates** heap: about 2 MB for a search, 1 MB for an indexing write, 0.1 MB to coordinate. Allocated memory touches new pages until the whole heap has been touched, so resident memory climbs from the baseline to the full heap, faster under heavy traffic (a few minutes of game time at the starter's load). An idle node stays near its baseline.
+3. **Garbage collection:** heap used climbs with allocations; when it reaches about 70% of the heap a collection drops it back to the live data, about 30% (more with more indexed data, later). The engine tracks it now; it shows as a sawtooth in the component's usage tab once that tab has graphs (D102).
+4. **OOM:** a VM can be fine when the node starts and run out minutes later, as the heap becomes resident under load: a delayed OOM, like in real life. A clue that arrives before the incident (I-137).
+5. Later, with memory settings (I-143): `bootstrap.memory_lock` or `AlwaysPreTouch` make the whole heap resident at start, so an overcommitted VM fails at once instead of later; a heap too small for the live data makes GC run constantly and then fail with `OutOfMemoryError` (the JVM's own, not the kernel's).
+
 ### I-011: Failure condition
 
 Status: Proposed. Open question.
