@@ -4,12 +4,14 @@ import styles from './Dropdown.module.css';
 
 interface Props {
   readonly label: string;
+  /** Which edge of the button the card lines up with: its left (default) or its right. */
+  readonly align?: 'start' | 'end';
   /** Rendered only while open; receives a function to close the dropdown. */
   readonly children: (close: () => void) => ReactNode;
 }
 
 /** A top-bar button that opens a floating card below it. Closes on outside click or Escape. */
-export function Dropdown({ label, children }: Props) {
+export function Dropdown({ label, align = 'start', children }: Props) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
 
@@ -40,7 +42,7 @@ export function Dropdown({ label, children }: Props) {
         {label} ▾
       </button>
       {open && (
-        <div className={styles.card} role="dialog" aria-label={label}>
+        <div className={cx(styles.card, align === 'end' && styles.end)} role="dialog" aria-label={label}>
           {children(() => setOpen(false))}
         </div>
       )}

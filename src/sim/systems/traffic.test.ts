@@ -4,8 +4,10 @@ import { availability } from '../selectors';
 import { Simulation } from '../simulation';
 import { parseSave } from '../save';
 import { emptyScenario } from '../scenarios/starter';
-import type { Outcome } from '../types';
+import { createRngState, Rng } from '../rng';
+import type { Outcome, WebsiteNode } from '../types';
 import { run, runAndCollect, starterSim, TEST_SEED, twoLbScenario, handledBy } from '../testing';
+import { poisson, websiteRateAt } from './traffic';
 
 describe('traffic', () => {
   it('serves all traffic on a healthy starter topology', () => {
@@ -64,7 +66,7 @@ describe('traffic', () => {
     sent(); // warm up: let the first packets reach their destination
     expect(sent()).toBeGreaterThanOrEqual(195);
     sim.dispatch({ type: 'setWebsiteUsers', nodeId: 'website', users: 4000 });
-    run(sim, 2);
+    run(sim, 3);
     expect(sent()).toBeGreaterThanOrEqual(395);
   });
 
@@ -86,7 +88,8 @@ describe('traffic', () => {
   it('keeps sending a dead load balancer its share: those requests fail (D040)', () => {
     const sim = new Simulation({ seed: TEST_SEED, scenario: twoLbScenario });
     sim.dispatch({ type: 'setNodeUp', nodeId: 'lb-2', up: false });
-    run(sim, 2);
+    // Served outcomes lag behind failures by a round trip and the components' work (D130).
+    run(sim, 3);
     const outcomes = runAndCollect(sim, 10);
     const failed = outcomes.filter((o) => o.result === 'failed');
     expect(failed.every((o) => o.nodeId === 'lb-2' && o.reason === 'nodeDown')).toBe(true);
@@ -99,11 +102,19 @@ describe('traffic', () => {
     run(sim, 10);
     const rates = sim.getState().edgeRates;
     const rate = (source: string, target: string) => rates.get(`${source}->${target}`) ?? 0;
-    // 2,000 users send about 20 req/s, all through the load balancer.
-    expect(rate('website', 'lb')).toBeGreaterThan(17);
-    expect(rate('website', 'lb')).toBeLessThan(23);
-    const toApps = rate('lb', 'app-1') + rate('lb', 'app-2') + rate('lb', 'app-3');
-    expect(toApps).toBeCloseTo(rate('website', 'lb'), 0);
+    // 2,000 users send about 20 req/s, at random moments (D135): average 10 windows, all through
+    // the load balancer.
+    let sent = 0;
+    let toApps = 0;
+    for (let i = 0; i < 10; i++) {
+      run(sim, SIM_CONFIG.metricsWindowSeconds);
+      const now = sim.getState().edgeRates;
+      sent += now.get('website->lb') ?? 0;
+      toApps += ['app-1', 'app-2', 'app-3'].reduce((sum, app) => sum + (now.get(`lb->${app}`) ?? 0), 0);
+    }
+    expect(sent / 10).toBeGreaterThan(16);
+    expect(sent / 10).toBeLessThan(24);
+    expect(Math.abs(toApps - sent) / sent).toBeLessThan(0.05);
     // Apps send nothing to the replica (D046); a cache miss going back counts as a response (I-130).
     expect(rate('app-1', 'pg-2')).toBe(0);
     expect(rate('app-1', 'redis')).toBeGreaterThan(0);
@@ -211,4 +222,75 @@ describe('responses travel back (I-130, experiment)', () => {
     }
     return { outcome: undefined };
   }
+});
+
+describe('traffic fluctuation (D135)', () => {
+  const site = (id: string, users = 2000) => ({ id, users }) as WebsiteNode;
+
+  it('drifts each website around its average by at most 15%, in slow waves of its own', () => {
+    const rates = (id: string) => Array.from({ length: 600 }, (_, t) => websiteRateAt(site(id), t));
+    const a = rates('shop');
+    const b = rates('blog');
+    for (const rate of [...a, ...b]) {
+      expect(rate).toBeGreaterThanOrEqual(20 * (1 - SIM_CONFIG.website.waveShare) - 1e-9);
+      expect(rate).toBeLessThanOrEqual(20 * (1 + SIM_CONFIG.website.waveShare) + 1e-9);
+    }
+    expect(Math.max(...a) - Math.min(...a)).toBeGreaterThan(3);
+    // Slow: under 1 req/s of change from one second to the next.
+    expect(a.every((rate, t) => t === 0 || Math.abs(rate - (a[t - 1] ?? rate)) < 1)).toBe(true);
+    expect(a).not.toEqual(b);
+    // About its average over 10 minutes.
+    expect(a.reduce((sum, rate) => sum + rate, 0) / a.length).toBeGreaterThan(18);
+    expect(a.reduce((sum, rate) => sum + rate, 0) / a.length).toBeLessThan(22);
+  });
+
+  it('draws a random number of requests each step, with the right average', () => {
+    const rng = new Rng(createRngState(TEST_SEED));
+    for (const mean of [0.33, 3, 50]) {
+      const draws = Array.from({ length: 20000 }, () => poisson(rng, mean));
+      const average = draws.reduce((sum, n) => sum + n, 0) / draws.length;
+      const variance = draws.reduce((sum, n) => sum + (n - average) ** 2, 0) / draws.length;
+      expect(average).toBeCloseTo(mean, mean < 1 ? 1 : 0);
+      // A Poisson count's variance equals its mean.
+      expect(variance / mean).toBeGreaterThan(0.9);
+      expect(variance / mean).toBeLessThan(1.1);
+    }
+    expect(poisson(rng, 0)).toBe(0);
+  });
+
+  it('sends a different number of requests each second at the same number of users', () => {
+    const sim = starterSim();
+    run(sim, 2);
+    const perSecond: number[] = [];
+    for (let i = 0; i < 20; i++) {
+      run(sim, SIM_CONFIG.metricsWindowSeconds);
+      perSecond.push(sim.getState().edgeRates.get('website->lb') ?? 0);
+    }
+    expect(new Set(perSecond).size).toBeGreaterThan(5);
+    expect(Math.min(...perSecond)).toBeLessThan(19);
+    expect(Math.max(...perSecond)).toBeGreaterThan(21);
+  });
+});
+
+describe('app servers serve what they handle (D136)', () => {
+  it('counts each answer the users get as served by its app, while the database counts its query', () => {
+    const sim = starterSim();
+    run(sim, 5);
+    let appsServed = 0;
+    let usersServed = 0;
+    for (let i = 0; i < 10; i++) {
+      run(sim, SIM_CONFIG.metricsWindowSeconds);
+      const state = sim.getState();
+      for (const id of ['app-1', 'app-2', 'app-3'])
+        appsServed += state.nodes.get(id)?.metrics.servedPerSecond ?? 0;
+      usersServed += state.metrics.servedPerSecond;
+    }
+    // The same answers, counted at the apps a hop before the website.
+    expect(Math.abs(appsServed - usersServed) / usersServed).toBeLessThan(0.05);
+    const state = sim.getState();
+    // The apps still forward their queries; the load balancer only forwards.
+    expect(state.nodes.get('app-1')?.metrics.forwardedPerSecond).toBeGreaterThan(0);
+    expect(state.nodes.get('lb')?.metrics.servedPerSecond).toBe(0);
+    expect(state.nodes.get('pg-1')?.metrics.servedPerSecond).toBeGreaterThan(0);
+  });
 });

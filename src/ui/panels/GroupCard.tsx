@@ -52,8 +52,12 @@ export function GroupCard({ state, group, onClose, pinned, onTogglePin }: Props)
       <dl className={styles.metrics}>
         <dt>Served</dt>
         <dd>{formatRate(view.metrics.servedPerSecond)}</dd>
-        <dt>Forwarded</dt>
-        <dd>{formatRate(view.metrics.forwardedPerSecond)}</dd>
+        {view.showsForwarded && (
+          <>
+            <dt>Forwarded</dt>
+            <dd>{formatRate(view.metrics.forwardedPerSecond)}</dd>
+          </>
+        )}
         <dt>Failed</dt>
         <dd className={view.metrics.failedPerSecond > 0 ? styles.danger : undefined}>
           {formatRate(view.metrics.failedPerSecond)}

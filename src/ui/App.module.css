@@ -3,7 +3,7 @@
   grid-template-areas:
     'top'
     'diagram'
-    'status';
+    'bottom';
   grid-template-rows: auto 1fr auto;
   height: 100vh;
 }
@@ -38,6 +38,13 @@
   pointer-events: none;
 }
 
-.status {
-  grid-area: status;
+/* The bottom bar, the full width of the screen under the diagram, with the game speed at its
+   right end (D139). */
+.bottom {
+  display: flex;
+  grid-area: bottom;
+  justify-content: flex-end;
+  padding: 6px 16px;
+  border-top: 1px solid var(--color-border);
+  background: var(--color-panel);
 }

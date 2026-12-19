@@ -8,10 +8,12 @@ import { HelpPopup } from './panels/HelpPopup';
 import { Inspector } from './panels/Inspector';
 import { Palette } from './panels/Palette';
 import { NewVmButton } from './panels/NewVmButton';
-import { StatusBar } from './panels/StatusBar';
+import { SpeedControls } from './panels/SpeedControls';
+import { ViewTabs } from './panels/ViewTabs';
 import { VmCard } from './panels/VmCard';
 import { useOnWorldLoaded } from './simulation/hooks';
 import { SimulationProvider } from './simulation/SimulationProvider';
+import { readView, writeView } from './viewMemory';
 
 /** The logical view (components and wires) or the infrastructure view (VMs), toggled (D033). */
 export type WorldView = 'logical' | 'infrastructure';
@@ -25,7 +27,12 @@ export function App() {
 }
 
 function Game() {
-  const [view, setView] = useState<WorldView>('logical');
+  // A reload comes back to the view that was open (D140).
+  const [view, setViewState] = useState<WorldView>(readView);
+  const setView = (next: WorldView) => {
+    setViewState(next);
+    writeView(next);
+  };
   const [selectedNodeId, setSelectedNodeId] = useState<NodeId | null>(null);
   const [selectedVmId, setSelectedVmId] = useState<VmId | null>(null);
   // A component chip selected in the infrastructure view opens the component's card there (D108).
@@ -46,7 +53,8 @@ function Game() {
   return (
     <div className={styles.layout}>
       <div className={styles.top}>
-        <ControlBar view={view} onViewChange={setView} />
+        <ControlBar />
+        <ViewTabs view={view} onViewChange={setView} />
       </div>
       <main className={styles.diagram}>
         {view === 'logical' ? (
@@ -103,9 +111,9 @@ function Game() {
         </div>
         <div className={styles.paletteDock}>{view === 'logical' ? <Palette /> : <NewVmButton />}</div>
       </main>
-      <div className={styles.status}>
-        <StatusBar />
-      </div>
+      <footer className={styles.bottom}>
+        <SpeedControls />
+      </footer>
     </div>
   );
 }

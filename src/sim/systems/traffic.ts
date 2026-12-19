@@ -2,33 +2,98 @@ import { isRunning } from '../vms';
 import type { RoutingContext } from '../components/definition';
 import { searchTarget } from '../components/appServer';
 import { routePacket } from '../components/registry';
-import { allocateHeap, chargeCpu, requestCpuSeconds, requestHeapMb } from '../resources';
+import { allocateHeap, chargeDemand, requestCpuSeconds, requestHeapMb } from '../resources';
 import { isSql } from '../clusters';
 import { SIM_CONFIG } from '../config';
-import { writeRatioOf } from '../databases';
+import { applyWrite, writeRatioOf } from '../databases';
 import type { Rng } from '../rng';
 import { edgeIdOf, outgoingNodes } from '../topology';
 import { resolveNextTarget } from './dns';
 import { streamWrite } from './replication';
+import { enqueue, lineFull, processQueues, searchPoolFull } from './queues';
 import { pendingAcks, replicateIndexWrite } from './searchCluster';
-import type { DeepReadonly, FailureReason, NodeId, Packet, SimNode, SimState, WebsiteNode } from '../types';
+import type {
+  DeepReadonly,
+  FailureReason,
+  NodeId,
+  Packet,
+  QueuedAction,
+  QueuedRequest,
+  SimNode,
+  SimState,
+  WebsiteNode,
+} from '../types';
 
-/** Requests per second a website's users generate. */
+/** Requests per second a website's users generate on average. */
 export function websiteRequestRate(node: DeepReadonly<WebsiteNode>): number {
   return node.users * SIM_CONFIG.website.requestsPerUserPerSecond;
 }
 
 /**
- * Emit packets from every website: its users generate requests at a steady rate (D019), sent to
- * the targets their resolver caches hand out, round robin, dead or alive (D040, D041). A cached
- * target that was deleted can't be reached: the request fails at the website.
+ * Its rate at a moment (D135): the average, drifting by up to `waveShare` in two slow waves. Their
+ * periods and phases come from the website's id, so each website has its own and a save resumes
+ * them exactly.
+ */
+export function websiteRateAt(node: DeepReadonly<WebsiteNode>, time: number): number {
+  const { waveShare, slowWaveSeconds, fastWaveSeconds } = SIM_CONFIG.website;
+  const seed = hashOf(node.id);
+  const wave = (range: readonly number[], salt: number) => {
+    const low = range[0] ?? 60;
+    const high = range[1] ?? low;
+    const period = low + (high - low) * fraction(seed, salt);
+    return Math.sin((2 * Math.PI * time) / period + 2 * Math.PI * fraction(seed, salt + 1));
+  };
+  const drift = 0.6 * wave(slowWaveSeconds, 1) + 0.4 * wave(fastWaveSeconds, 3);
+  return websiteRequestRate(node) * (1 + waveShare * drift);
+}
+
+/** A 32-bit hash of a string (FNV-1a). */
+function hashOf(text: string): number {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 0x01000193);
+  return hash >>> 0;
+}
+
+/** A fraction in [0, 1) drawn from a hash and a salt. */
+function fraction(hash: number, salt: number): number {
+  let x = Math.imul(hash ^ Math.imul(salt, 0x9e3779b1), 0x85ebca6b);
+  x ^= x >>> 13;
+  x = Math.imul(x, 0xc2b2ae35);
+  x ^= x >>> 16;
+  return (x >>> 0) / 4294967296;
+}
+
+/** How many requests arrive in a step when `mean` are expected: a Poisson draw (D135). */
+export function poisson(rng: Rng, mean: number): number {
+  if (mean <= 0) return 0;
+  // Knuth's method, fine for the few requests a step brings; a normal approximation past 30.
+  if (mean > 30) return Math.max(0, Math.round(mean + Math.sqrt(mean) * normal(rng)));
+  const limit = Math.exp(-mean);
+  let count = 0;
+  let product = rng.next();
+  while (product > limit) {
+    count++;
+    product *= rng.next();
+  }
+  return count;
+}
+
+/** A standard normal draw (Box-Muller). */
+function normal(rng: Rng): number {
+  return Math.sqrt(-2 * Math.log(1 - rng.next())) * Math.cos(2 * Math.PI * rng.next());
+}
+
+/**
+ * Emit packets from every website: its users' requests arrive at random moments around a rate
+ * that drifts in slow waves (D019, D135), sent to the targets their resolver caches hand out,
+ * round robin, dead or alive (D040, D041). A cached target that was deleted can't be reached: the
+ * request fails at the website.
  */
 export function spawnPackets(state: SimState, rng: Rng, dt: number): void {
   for (const node of state.nodes.values()) {
     if (node.type !== 'website') continue;
-    node.spawnAccumulator += websiteRequestRate(node) * dt;
-    while (node.spawnAccumulator >= 1) {
-      node.spawnAccumulator -= 1;
+    const arrivals = poisson(rng, websiteRateAt(node, state.time) * dt);
+    for (let i = 0; i < arrivals; i++) {
       const targetId = resolveNextTarget(state, rng, node);
       if (targetId === null) continue;
       const packet: Packet = {
@@ -99,16 +164,65 @@ function arrive(state: SimState, ctx: RoutingContext, packet: Packet): boolean {
   }
 
   const decision = routePacket(node, packet, ctx);
-  if (decision.action !== 'fail') {
-    chargeCpu(state, node.id, requestCpuSeconds(node, packet, decision.action));
-    allocateHeap(state, node, requestHeapMb(node, packet, decision.action));
+  if (decision.action === 'fail') {
+    recordFailure(state, node, packet, decision.reason);
+    return false;
   }
+  // What the component is asked to do counts even when it can't take it (D130): a refusing
+  // component shows as starved.
+  const cost = requestCpuSeconds(node, packet, decision.action);
+  chargeDemand(state, node.id, cost);
+  // Elasticsearch rejects at once when the thread pool's queue is full (D131).
+  if (node.type === 'elasticsearch') {
+    const indexing =
+      (decision.action === 'forward' ? decision.update?.searchOp : undefined) ?? packet.searchOp;
+    if (searchPoolFull(state, node.id, indexing === 'index')) {
+      recordFailure(state, node, packet, 'rejected');
+      return false;
+    }
+  }
+  // A full line refuses at once (D133).
+  if (lineFull(state, node)) {
+    recordFailure(state, node, packet, 'refused');
+    return false;
+  }
+  // The request waits its turn for the component's CPU, then goes on (D130).
+  enqueue(state, node.id, { packet, cpuLeft: cost, since: state.time, then: decision });
+  return false;
+}
+
+/**
+ * Process every component's waiting line for one step (D130): requests whose processing is done
+ * go on, those past their timeout fail where they wait (D131).
+ */
+export function processRequestQueues(state: SimState, dt: number): void {
+  processQueues(state, dt, {
+    done: (node, request) => {
+      if (proceed(state, node, request)) {
+        request.packet.progress = 0;
+        state.packets.push(request.packet);
+      }
+    },
+    fail: (node, request, reason) => recordFailure(state, node, request.packet, reason),
+  });
+}
+
+/**
+ * A component has processed a request: it answers it or sends it on. True if it keeps travelling.
+ * One that timed out was processed all the same (a write is committed), but nobody waits for it.
+ */
+function proceed(state: SimState, node: SimNode, request: QueuedRequest): boolean {
+  const { packet, then } = request;
+  allocateHeap(state, node, requestHeapMb(node, packet, then.action));
+  if (then.action === 'serve' && isSql(node)) applyWrite(state, node, packet);
+  if (request.timedOut) return false;
+  return act(state, node, packet, then);
+}
+
+function act(state: SimState, node: SimNode, packet: Packet, decision: QueuedAction): boolean {
   switch (decision.action) {
     case 'serve':
       return answer(state, node, packet);
-    case 'fail':
-      recordFailure(state, node, packet, decision.reason);
-      return false;
     case 'forward':
       if (!state.nodes.has(decision.to)) {
         recordFailure(state, node, packet, 'noRoute');
@@ -181,6 +295,8 @@ function indexWrite(state: SimState, node: SimNode, packet: Packet): 'none' | 's
  * website), count the request as served. A node on the way that was deleted breaks the connection: it fails where it is.
  */
 function sendBack(state: SimState, node: SimNode, packet: Packet): boolean {
+  // The app answers the user's request: its queries were sub-requests (D136).
+  if (node.type === 'appServer' && packet.response && packet.answeredBy !== node.id) node.counters.served++;
   const next = packet.returnPath.pop();
   if (next === undefined) {
     recordServed(state, node, packet);

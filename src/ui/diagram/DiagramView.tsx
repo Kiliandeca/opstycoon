@@ -78,6 +78,7 @@ import { CardLayer } from './SelectionCard';
 import { WirePopup } from './WirePopup';
 import { WireEdge } from './WireEdge';
 import { usePinnedScroll } from './usePinnedScroll';
+import { viewportProps } from './viewportMemory';
 
 const nodeTypes = { infra: InfraNode, groupStack: GroupNode, groupFrame: GroupFrame };
 const edgeTypes = { wire: WireEdge, link: LinkEdge, stale: StaleEdge };
@@ -106,6 +107,8 @@ function Diagram({ selectedNodeId, onSelectNode, pinnedNodeIds, renderCard }: Di
   const revision = useSimRevision();
   const { screenToFlowPosition } = useReactFlow();
   const containerRef = useRef<HTMLDivElement>(null);
+  // Back where the player left this view, after a reload or a tab switch (D141).
+  const [viewport] = useState(() => viewportProps('logical'));
   usePinnedScroll(containerRef, '.react-flow');
   const [nodes, setNodes] = useState<DiagramFlowNode[]>(() => syncFlowNodes([], simulation.getState()));
   const [edges, setEdges] = useState<Edge[]>(() => syncFlowEdges([], simulation.getState()));
@@ -449,8 +452,7 @@ function Diagram({ selectedNodeId, onSelectNode, pinnedNodeIds, renderCard }: Di
         deleteKeyCode={DELETE_KEYS}
         zoomOnDoubleClick={false}
         minZoom={0.1}
-        fitView
-        fitViewOptions={{ padding: 0.15 }}
+        {...viewport}
         colorMode="dark"
         proOptions={{ hideAttribution: true }}
       >

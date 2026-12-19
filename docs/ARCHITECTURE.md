@@ -37,13 +37,13 @@ src/
 │   ├── balance.ts            # Balance report: reference infrastructures across user counts (D125)
 │   ├── types.ts / state.ts / rng.ts / changes.ts
 │   ├── components/           # One file per component type + registry
-│   ├── systems/              # Behaviors over time: traffic, health checks, metrics
+│   ├── systems/              # Behaviors over time: traffic, waiting lines, health checks, metrics
 │   └── scenarios/            # Starting topologies, and the scaling ladder's stages (ladder.ts, D126)
 └── ui/
     ├── App.tsx               # Layout
     ├── simulation/           # Provider, game loop and hooks connecting React to the engine
     ├── diagram/              # The ONLY place that imports React Flow (D010): logical view (DiagramView), infrastructure view (InfraView, D033); groupLayout.ts places stacks and frames (D066, D067)
-    ├── panels/               # Control bar, palette, inspector, VM card, host picker, status bar
+    ├── panels/               # Control bar, palette, inspector, VM card, host picker, frame rate counter
     ├── presenters/           # Pure functions turning sim state into display text and colors
     └── saves.ts              # Autosave and named saves in localStorage (D028)
 scripts/

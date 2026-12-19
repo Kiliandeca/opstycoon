@@ -23,7 +23,8 @@ function world(count: number, wireSearch = true): Simulation {
         id: 'site',
         type: 'website',
         position: { x: 0, y: 0 },
-        users: 4000,
+        // Within one app's capacity (D127, D133).
+        users: 1500,
         app: { sql: 'postgres', redis: 'none', search: true },
       },
       { id: 'app', type: 'appServer', position: { x: 200, y: 0 }, websiteId: 'site' },

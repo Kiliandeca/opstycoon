@@ -1,0 +1,13 @@
+/* At the right of the bottom bar (D139). */
+.bar {
+  display: flex;
+  gap: 4px;
+}
+
+.button {
+  composes: button from '../controls.module.css';
+}
+
+.active {
+  composes: active from '../controls.module.css';
+}

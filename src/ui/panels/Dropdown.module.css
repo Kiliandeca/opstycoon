@@ -21,3 +21,8 @@
   flex-direction: column;
   gap: 12px;
 }
+
+.end {
+  right: 0;
+  left: auto;
+}

@@ -976,3 +976,65 @@ Append-only. Each entry: date, decision, why, and alternatives considered. To re
 
 - **Decision:** ladder stage 2 (D126) ends when its **database's CPU** is full, around **10,000 users**: its 3 app servers hold about 6,000, so the player adds app servers, and around 10,000 the single database is what stops them. To get there, Postgres and MySQL requests cost **50 times** their real CPU (was 10 times, D128): a read 10 ms, a write 50 ms, a replica applying one change 5 ms. The app stays at 10 times (100 ms). The balance report checks the database's own projected ceiling for stage 2, within ±25%, whatever fills first with 3 apps.
 - **Why:** The owner's choice (2026-12-19) of the proposed stage 2 anchor. Measured before the change: the database used 0.084 cores at 2,000 users, so it would only fill around 48,000; about five times heavier queries bring it near 10,000.
+
+## D130: Each component holds its requests in a queue and shares the VM's CPU fairly (2026-12-19)
+
+- **Decision:** every running component keeps a **waiting line** of the requests it has to process. A request waits its turn, then takes its CPU time (D100) before it moves on, at most **1 core** at a time (one request runs on one thread). The VM's vCPUs are shared between the components that have work, **in proportion to what each wants**, like Linux's fair scheduler (research/linux-cpu.md). Latency comes out of the waiting and the work, not from a formula. A component that isn't running loses its line: the requests in it fail.
+- **Why:** The owner's choice (2026-12-19) in I-136, question 8, between a real queue per component and I-062's utilization formula. The engine already moves requests one by one, and D099 and D101 ask for requests that really pile up in front of a full component.
+
+## D131: A request has 30 s at each component, and a component still processes the ones that timed out (2026-12-19)
+
+- **Decision:** a request gets **30 s** at each component it reaches (waiting plus processing). Past it, it **fails there**, at that component (`timeout`); the components it went through before don't keep track of it. The component doesn't know the user left: the request **stays in its line and is still processed** when its turn comes, and its answer is thrown away. So a long overload wastes CPU on requests nobody waits for, the line keeps growing, and almost nothing is served in time until the load drops or capacity is added. Elasticsearch also rejects at once with 429 (`rejected`) when its search line holds 1,000 requests or its write line 10,000 (its real queue sizes, research/elasticsearch.md).
+- **Why:** The owner's choices (2026-12-19). One timeout for all instead of real per-layer defaults (nginx's 60 s, a browser's 5 minutes, none for Postgres), so an overload shows in reasonable game time with or without a load balancer. Per component, in the owner's words: the request "has 30s to be processed by each" and fails "only on postgres" when Postgres is the slow one. Processing timed-out requests anyway is what real servers do, and without it "the postgres is never fully overloaded and still process some requests in time so it's less realistic".
+
+## D132: A request that timed out before it started costs a tenth of its CPU (2026-12-19)
+
+- **Decision:** amends D131. A request that times out while still waiting, before the component started on it, costs only **a tenth of its CPU** (`queues.abandonedCostShare`, a game value) when its turn comes: the component sees the closed connection and drops it. One that was already being processed when it timed out finishes at full cost. So an overloaded component keeps serving about its capacity, each served request about 30 s late, and the rest time out; some traffic still gets through.
+- **Why:** The owner asked whether real traffic collapses completely ("IRL is that how it would happen? Or will some requests still go throught?") and proposed that a timed-out request "is processed but don't take as much time, because the connection is closed". Real servers range from full cost (plain defaults, Postgres's `client_connection_check_interval` off) to dropping abandoned requests before starting them (HAProxy's `option abortonclose`, apps that check the connection first); the owner picked the cheap drop (research/load-balancer.md, research/postgres.md).
+
+## D133: A component's waiting line has a size limit; past it, new requests are refused at once (2026-12-19)
+
+- **Decision:** each component's line (D130) holds at most a set number of requests, the timed-out ones still in it included; a request arriving at a full line fails at once there (`refused`: a 502 or 503 from the load balancer in front, `too many clients` at Postgres). Game values: an **app server 100** (its workers plus a small backlog), **Postgres and MySQL 100** (`max_connections`' default), **Redis 10,000**, a **load balancer 10,000**; Elasticsearch keeps its thread pool queues (D131). An overloaded component then serves its capacity with a wait of a few seconds and refuses the excess fast; the 30 s timeout (D131, D132) still fails requests at a component that is slow but under its limit.
+- **Why:** The owner asked how it looks in real life, whether some requests still get through. They do in most real setups, because real lines are short: the kernel's listen backlog and an app's fixed workers, Postgres's `max_connections` and the app's connection pool; total collapse comes from lines much longer than the timeout. The owner chose to limit lines (2026-12-19). The values are game values: a real backlog is 511 (nginx) to 4,096 (Linux's `somaxconn`), and `max_connections` counts connections, not queries.
+
+## D134: A component's waiting line shows as a gauge at its input, flashing red when it refuses (2026-12-19)
+
+- **Decision:** a component whose line (D130) is **at least half full** shows a **thin vertical gauge** just left of its box, at its inputs, filled by how full its line is against its limit (D133; Elasticsearch: the fuller of its two thread pool queues). The fill is **orange from 50%, red from 90%**; below 50% nothing shows. A request refused at a full line (`refused`, or Elasticsearch's 429) makes a **red ring flash** on the gauge. No count on the diagram: the exact numbers belong in the card (D102).
+- **Why:** The owner asked that "the packets waiting should be represented in the UI so the player can understand what is happening", asked for several display options (pile on the wire, badge, gauge, pile and badge), first picked the pile, built and shown, then switched to the line gauge (2026-12-19), shown "only when it's almost full (80%) orange the red at 90%", then from 50% ("the bar should start displaying at 50%"). It shows how close a component is to refusing, which the pile couldn't. It answers I-136 question 5's "requests waiting in front of a full node", left for later then.
+
+## D135: A website's requests arrive at random moments, around a rate that drifts in slow waves (2026-12-19)
+
+- **Decision:** a website's users no longer send exactly `users × 0.01` requests a second, evenly spaced. Requests **arrive at random moments**, like independent users (a Poisson process: 20 req/s gives roughly 15 to 25 in a given second), around a rate that **drifts up and down by up to about 15% in slow waves** over one to a few minutes, different per website. The average stays `users × 0.01`. A daily curve and spikes stay for later (I-014).
+- **Why:** The owner noticed that "the amount of request never fluctuate with the same number of users" and asked for fluctuation (2026-12-19), and picked random arrivals plus waves over random arrivals alone or a daily curve. Independent users make arrivals random in reality; the waves make a component near its limit sometimes tip over and recover.
+
+## D136: An app server counts the requests it handles as served, while it still forwards its queries (2026-12-19)
+
+- **Decision:** a request counts as **served by its app server** when its answer comes back through that app on its way to the user (once per request, after a search app's indexing too). The app keeps counting what it forwards to Redis, SQL or Elasticsearch, and the component that answered keeps counting its own served. A load balancer only forwards, and counts nothing as served. An app server's node, card and group card **don't show its forwards** (the owner: "remove the forwarded for the app server"): only served and failed; the engine still counts them, for the wires' rates.
+- **Why:** The owner asked why an app server showed everything forwarded and nothing served, and decided "it should be served, because we assume the app does something to the request, a LB only forward it" (2026-12-19). In reality the app answers the user's HTTP request, and its database calls are sub-queries.
+
+## D137: No status bar; the frame rate sits in the top bar (2026-12-19)
+
+- **Decision:** the bar at the bottom of the screen is **removed with everything in it**: served and failed per second, availability, the alert for a SQL cluster without a primary, and the packet color legend. The **frame rate** counter moves to the right end of the top bar.
+- **Why:** The owner, focusing on the UI: "Remove the bar at the bottom and everything in it. Only move the fps to be displayed in the top bar" (2026-12-19). It replaces the status bar alerts of D031 and D046.
+
+## D138: The two views are big tabs above the canvas (2026-12-19)
+
+- **Decision:** the Logical / Infrastructure switch (D033) leaves the top bar's buttons and becomes **two large tabs with an icon each, just above the canvas**, set apart from the settings. The selected tab joins the canvas, like a folder tab. The top bar keeps the game speed, Reset, Clear, the menus and the frame rate.
+- **Why:** The owner: the two views are "very important view and critical part of the game, they should be more visible thant the standard top bar setting thing" (2026-12-19), and picked the big tabs (I-151 A) over a centered switch, a floating pill and a left rail.
+
+## D139: Game speed at the bottom right; the top bar has one Settings menu (2026-12-19)
+
+- **Decision:** the game speed buttons (Pause, 1×, 2×, 4×) leave the top bar and go to the **bottom right corner**, on the palette's level. The top bar keeps only the title, a single **Settings ▾** dropdown and the frame rate (D137). Settings lists Display, Export the world and Import a world, each opening its page inside the dropdown with a back link, then Reset to the starter world and Clear to an empty world.
+- **Why:** The owner: "The pause 1x 2x 4x should be in the bottom bar, far right corner" and "In the top bar things should be consolidated under a single "setting" that drop down to everything" (2026-12-19).
+- **Amended (2026-12-19):** the owner: "settings should go to the right" and "The bottom bar should take all the screen, and the component button should not overlap with it". Settings sits at the right end of the top bar, after the frame rate. The speed sits in a **fixed bottom bar the full width of the screen**, under the diagram, at its right end; the component tiles keep floating over the bottom of the diagram (D015), "No keep the component adding button floating like they were. Only the the time selector should be in the fixed bar".
+- **Settled during implementation (to review):** the menu's labels and its pages-with-back layout.
+
+## D140: A reload comes back to the view that was open (2026-12-19)
+
+- **Decision:** the open view, Logical or Infrastructure (D033, D138), is remembered per browser, like the display settings (D078), and a reload opens it again. The first visit opens Logical.
+- **Why:** The owner: "When the page reload it should go back to where we were, if we are in the infrastructure tab it should go back there" (2026-12-19).
+
+## D141: Each view keeps where the player left its pan and zoom (2026-12-19)
+
+- **Decision:** the Logical and Infrastructure views each remember their pan and zoom, per browser, saved each time the player stops moving. A reload, or switching tabs, comes back to that position. A view with nothing kept (first visit) fits the whole diagram, as before.
+- **Why:** The owner: "Is it possible to keep the view position? if we moved it isn't saved and we are back to the center" (2026-12-19).

@@ -4,7 +4,6 @@
   align-items: center;
   gap: 20px;
   padding: 8px 16px;
-  border-bottom: 1px solid var(--color-border);
   background: var(--color-panel);
 }
 
@@ -15,15 +14,6 @@
   letter-spacing: 0.02em;
 }
 
-.group {
-  display: flex;
-  gap: 4px;
-}
-
-.button {
-  composes: button from '../controls.module.css';
-}
-
-.active {
-  composes: active from '../controls.module.css';
+.spacer {
+  flex: 1;
 }

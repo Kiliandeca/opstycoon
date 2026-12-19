@@ -20,6 +20,7 @@ import { CardLayer, type AnchorRect } from './SelectionCard';
 import { usePinnedScroll } from './usePinnedScroll';
 import { VmNode } from './VmNode';
 import { syncVmNodes, type VmFlowNode } from './vmFlowMapping';
+import { viewportProps } from './viewportMemory';
 
 const nodeTypes = { vm: VmNode };
 
@@ -58,6 +59,8 @@ function Infra({
   const simulation = useSimulation();
   const revision = useSimRevision();
   const containerRef = useRef<HTMLDivElement>(null);
+  // Back where the player left this view, after a reload or a tab switch (D141).
+  const [viewport] = useState(() => viewportProps('infrastructure'));
   usePinnedScroll(containerRef, '.react-flow');
   const [nodes, setNodes] = useState<VmFlowNode[]>(() => syncVmNodes([], simulation.getState()));
 
@@ -140,8 +143,7 @@ function Infra({
           deleteKeyCode={null}
           zoomOnDoubleClick={false}
           minZoom={0.1}
-          fitView
-          fitViewOptions={{ padding: 0.15 }}
+          {...viewport}
           colorMode="dark"
           proOptions={{ hideAttribution: true }}
         >

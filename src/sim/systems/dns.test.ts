@@ -144,9 +144,10 @@ describe('DNS provider outage (D042, D043)', () => {
     const middle = failedShare(sim, 2);
     expect(middle).toBeGreaterThan(0.35);
     expect(middle).toBeLessThan(0.65);
-    // Served outcomes lag by a round trip (I-130): measure at the very end of the outage.
-    run(sim, outage / 2 - 2);
-    expect(failedShare(sim, 1)).toBeGreaterThan(0.9);
+    // Served outcomes lag by a round trip (I-130) and the components' work (D130): measure at the
+    // very end of the outage, where the few still served were sent a round trip earlier.
+    run(sim, outage / 2 - 1.5);
+    expect(failedShare(sim, 0.5)).toBeGreaterThan(0.85);
   });
 
   it('ends on its own after a fixed time, and users resolve again', () => {

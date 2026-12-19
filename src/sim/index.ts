@@ -17,6 +17,7 @@ export {
 export { groupOfNode } from './groupMembership';
 export { isSql, replicationLinks, SQL_TYPES, type ReplicationLink } from './clusters';
 export { websiteRequestRate } from './systems/traffic';
+export { lineDetails, lineFullness, type LineDetails } from './systems/queues';
 export {
   bytesPerWrite,
   databaseList,

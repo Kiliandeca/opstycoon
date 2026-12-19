@@ -11,6 +11,7 @@ import type {
   Group,
   Outcome,
   Packet,
+  QueuedRequest,
   ReplicationPacket,
   SearchCluster,
   SearchStreamPacket,
@@ -49,6 +50,8 @@ export interface SavedWorld {
   /** Groups of the logical view, with whether each is expanded (D063, D075). */
   readonly groups: readonly Group[];
   readonly packets: readonly Packet[];
+  /** Requests in components' waiting lines (D130), every line in one list. Saves from before have none. */
+  readonly queued: readonly QueuedRequest[];
   /** Change records streaming to replicas (D079). Saves from before it have none. */
   readonly replicationPackets: readonly ReplicationPacket[];
   /** Elasticsearch clusters (D084) and the messages inside them (D088). Saves from before have none. */
@@ -76,6 +79,7 @@ export function createSave(state: SimState): SaveFile {
     vms: [...state.vms.values()].map((vm) => ({ ...vm, rev: 0 })),
     groups: [...state.groups.values()].map((group) => ({ ...group, rev: 0 })),
     packets: state.packets,
+    queued: [...state.queues.values()].flat(),
     replicationPackets: state.replicationPackets,
     searchClusters: [...state.searchClusters.values()],
     searchPackets: state.searchPackets,
@@ -157,6 +161,7 @@ function fillSearch(world: Record<string, unknown>): Record<string, unknown> {
     nodes,
     searchClusters: Array.isArray(world.searchClusters) ? world.searchClusters : [],
     searchPackets: Array.isArray(world.searchPackets) ? world.searchPackets : [],
+    queued: Array.isArray(world.queued) ? world.queued : [],
     ids: { ...ids, nextSearchPacket: isNumber(ids.nextSearchPacket) ? ids.nextSearchPacket : 1 },
   };
 }
@@ -323,6 +328,12 @@ export function restoreSave(state: SimState, save: SaveFile): void {
     state.outgoing.set(edge.source, [...(state.outgoing.get(edge.source) ?? []), edge.target]);
   }
   state.packets = [...world.packets];
+  state.queues = new Map();
+  for (const request of world.queued) {
+    const line = state.queues.get(request.packet.to);
+    if (line) line.push(request);
+    else state.queues.set(request.packet.to, [request]);
+  }
   state.replicationPackets = [...world.replicationPackets];
   state.searchClusters = new Map(world.searchClusters.map((cluster) => [cluster.name, cluster]));
   state.searchPackets = [...world.searchPackets];
@@ -337,6 +348,7 @@ export function restoreSave(state: SimState, save: SaveFile): void {
   state.replicationCounters = new Map();
   state.cpuRates = new Map();
   state.cpuWork = new Map();
+  state.cpuDemandWork = new Map();
   state.vmHistory = new Map();
   state.nodeHistory = new Map();
   state.ids = world.ids;
@@ -412,6 +424,21 @@ function checkWorld(world: unknown): string | null {
     if (packet.returnPath !== undefined) {
       if (!Array.isArray(packet.returnPath) || !packet.returnPath.every((id) => ids.has(String(id)))) {
         return 'a packet returns through unknown nodes';
+      }
+    }
+  }
+  if (world.queued !== undefined) {
+    if (!Array.isArray(world.queued)) return 'bad queued';
+    for (const request of world.queued as unknown[]) {
+      if (
+        !isRecord(request) ||
+        !isRecord(request.packet) ||
+        !ids.has(String(request.packet.to)) ||
+        !isNumber(request.cpuLeft) ||
+        !isNumber(request.since) ||
+        !isRecord(request.then)
+      ) {
+        return 'a waiting request is damaged';
       }
     }
   }

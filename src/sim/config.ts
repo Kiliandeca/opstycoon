@@ -7,6 +7,24 @@ export const SIM_CONFIG = {
   tickSeconds: 1 / 60,
   /** Time a packet takes to travel one hop between two nodes. */
   hopSeconds: 0.45,
+  /** Waiting lines (D130, D131). */
+  queues: {
+    /** Time a request has at each component, waiting plus processing, before it fails there. */
+    timeoutSeconds: 30,
+    /** Share of its CPU a request costs when it timed out before it started: dropped (D132). */
+    abandonedCostShare: 0.1,
+    /** Requests a component's line holds, by kind; past it, new ones are refused at once (D133). */
+    limits: {
+      loadBalancer: 10000,
+      appServer: 100,
+      redis: 10000,
+      postgres: 100,
+      mysql: 100,
+    },
+    /** Elasticsearch thread pool queue sizes (8.x defaults): past them, 429. */
+    searchQueueSize: 1000,
+    writeQueueSize: 10000,
+  },
   /** How long a served/failed outcome stays visible. */
   outcomeTtlSeconds: 0.6,
   /** Window over which per-node rates are computed. */
@@ -24,6 +42,13 @@ export const SIM_CONFIG = {
      * make about 20 req/s. Each request is one packet at this scale (D008 allows sampling later).
      */
     requestsPerUserPerSecond: 0.01,
+    /**
+     * Slow waves in a website's rate (D135): it drifts by up to this share around its average,
+     * as two waves whose periods, in seconds, lie in these ranges, different per website.
+     */
+    waveShare: 0.15,
+    slowWaveSeconds: [180, 300],
+    fastWaveSeconds: [60, 120],
   },
   dns: {
     /** TTL choices for a website's records, in seconds (D044), and the default for a new one. */

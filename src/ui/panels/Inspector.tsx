@@ -3,6 +3,7 @@ import {
   databaseList,
   findNode,
   isSql,
+  lineDetails,
   missingDatabase,
   missingDatabaseError,
   searchClusterView,
@@ -15,11 +16,12 @@ import {
   type ReadonlySimState,
   type Vm,
 } from '../../sim';
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { cx } from '../classNames';
 import { nodesOnVm, sortedVms } from '../presenters/vmPresenter';
 import { formatBytes, formatRate, formatUsers } from '../presenters/format';
-import { appProfile, appRequirements, presentNode } from '../presenters/nodePresenter';
+import { formatLine, LINE_LABEL } from '../presenters/linePresenter';
+import { appProfile, appRequirements, presentNode, showsForwarded } from '../presenters/nodePresenter';
 import { useSimState, useSimulation } from '../simulation/hooks';
 import { CardTabs, type CardTab } from './CardTabs';
 import { ComponentUsage } from './ComponentUsage';
@@ -112,12 +114,23 @@ function NodeDetails({ state, node, onClose, pinned, onTogglePin }: DetailsProps
     <dl className={styles.metrics}>
       <dt>Served</dt>
       <dd>{formatRate(node.metrics.servedPerSecond)}</dd>
-      <dt>Forwarded</dt>
-      <dd>{formatRate(node.metrics.forwardedPerSecond)}</dd>
+      {showsForwarded(node.type) && (
+        <>
+          <dt>Forwarded</dt>
+          <dd>{formatRate(node.metrics.forwardedPerSecond)}</dd>
+        </>
+      )}
       <dt>Failed</dt>
       <dd className={node.metrics.failedPerSecond > 0 ? styles.danger : undefined}>
         {formatRate(node.metrics.failedPerSecond)}
       </dd>
+      {/* Its waiting line (D130), or Elasticsearch's two, against their limits (D133). */}
+      {lineDetails(state, node.id).map((line) => (
+        <Fragment key={line.pool}>
+          <dt>{LINE_LABEL[line.pool]}</dt>
+          <dd>{formatLine(line)}</dd>
+        </Fragment>
+      ))}
     </dl>
   );
 

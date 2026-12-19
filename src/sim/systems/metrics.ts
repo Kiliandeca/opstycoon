@@ -37,10 +37,15 @@ export function updateMetrics(state: SimState, dt: number): void {
     replicationRates.set(replicaId, count / seconds);
   state.replicationRates = replicationRates;
   state.replicationCounters = new Map();
+  // A starved node used less than it was asked to do: its demand is the larger (D130).
   const cpuRates = new Map<string, number>();
   for (const [nodeId, work] of state.cpuWork) cpuRates.set(nodeId, work / seconds);
+  for (const [nodeId, work] of state.cpuDemandWork) {
+    cpuRates.set(nodeId, Math.max(cpuRates.get(nodeId) ?? 0, work / seconds));
+  }
   state.cpuRates = cpuRates;
   state.cpuWork = new Map();
+  state.cpuDemandWork = new Map();
   sampleVms(state);
 
   state.metrics = { servedPerSecond: window.served / seconds, failedPerSecond: window.failed / seconds };

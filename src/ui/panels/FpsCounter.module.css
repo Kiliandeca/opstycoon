@@ -1,0 +1,9 @@
+.fps {
+  color: var(--color-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.slow {
+  color: var(--color-warning);
+}

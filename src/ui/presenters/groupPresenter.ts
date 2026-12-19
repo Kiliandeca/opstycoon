@@ -7,7 +7,14 @@ import {
   type ReadonlySimNode,
   type ReadonlySimState,
 } from '../../sim';
-import { presentNode, sqlRoleName, trafficStats, type NodeTone, type NodeView } from './nodePresenter';
+import {
+  presentNode,
+  showsForwarded,
+  sqlRoleName,
+  trafficStats,
+  type NodeTone,
+  type NodeView,
+} from './nodePresenter';
 
 /** Up to this many members, the stack shows one health dot each; above, a count (D066). */
 export const MAX_HEALTH_DOTS = 10;
@@ -21,6 +28,8 @@ export interface GroupView {
   readonly name: string;
   /** What its members are, e.g. "App server". */
   readonly typeName: string;
+  /** App server groups show no forwards (D136). */
+  readonly showsForwarded: boolean;
   readonly members: readonly GroupMemberView[];
   /**
    * The member on the front card: a cluster group's primary (SQL) or elected master
@@ -64,6 +73,7 @@ export function presentGroup(
   return {
     name: group.name,
     typeName: first ? getDefinition(first.type).displayName : 'Group',
+    showsForwarded: showsForwarded(first?.type),
     members,
     front,
     roles: rolesOf(members),
@@ -71,7 +81,7 @@ export function presentGroup(
     running,
     tone: running === 0 || leaderDown ? 'down' : running < members.length ? 'warning' : 'ok',
     metrics,
-    stats: trafficStats(metrics),
+    stats: trafficStats(metrics, first?.type),
   };
 }
 

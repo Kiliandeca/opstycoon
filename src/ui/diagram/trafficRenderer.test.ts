@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { SIM_CONFIG, type Outcome, type ReadonlySimState } from '../../sim';
-import { FAILURE_PULSE_MIN_INTERVAL, selectFailurePulses } from './trafficRenderer';
+import { SIM_CONFIG, Simulation, type Outcome, type ReadonlySimState } from '../../sim';
+import { ladderStage1 } from '../../sim/scenarios/ladder';
+import { run, TEST_SEED } from '../../sim/testing';
+import {
+  FAILURE_PULSE_MIN_INTERVAL,
+  GAUGE_SHOW_AT,
+  lineGauges,
+  selectFailurePulses,
+} from './trafficRenderer';
 
 const failure = (nodeId: string, time: number, packetId: number): Outcome => ({
   packetId,
@@ -40,5 +47,43 @@ describe('failure pulses', () => {
     const before = selectFailurePulses(stateAt(10, outcomes)).rings.get('a') ?? [];
     const after = selectFailurePulses(stateAt(10, outcomes.slice(5))).rings.get('a') ?? [];
     expect(after).toEqual(before.filter((age) => age <= (10 - 9.45) / SIM_CONFIG.outcomeTtlSeconds));
+  });
+});
+
+describe('line gauges (D134)', () => {
+  it('fills a full line to the top and flashes where requests are refused', () => {
+    const sim = new Simulation({ seed: TEST_SEED, scenario: ladderStage1 });
+    sim.dispatch({ type: 'setWebsiteUsers', nodeId: 'website', users: 4000 });
+    run(sim, 10);
+    const state = sim.getState();
+    const gauges = lineGauges(state);
+    const app = gauges.find((gauge) => gauge.nodeId === 'app-1');
+    expect(app?.fill).toBeGreaterThan(0.95);
+    expect(app?.refusedAge).toBeDefined();
+    // At the app's inputs: just left of its box.
+    const position = state.nodes.get('app-1')?.position;
+    expect(app && position && app.x < position.x && app.x > position.x - 20).toBe(true);
+    // Postgres keeps up: no gauge, or an almost empty one.
+    expect(gauges.find((gauge) => gauge.nodeId === 'pg-1')?.fill ?? 0).toBeLessThan(0.1);
+  });
+
+  it('shows a line only once it is almost full', () => {
+    const sim = new Simulation({ seed: TEST_SEED, scenario: ladderStage1 });
+    sim.dispatch({ type: 'setWebsiteUsers', nodeId: 'website', users: 4000 });
+    // The app's line grows by about 20 requests a second, up to its 100.
+    run(sim, 2);
+    const filling = sim.getState().queues.get('app-1')?.length ?? 0;
+    expect(filling).toBeGreaterThan(10);
+    expect(filling).toBeLessThan(GAUGE_SHOW_AT * 100);
+    expect(lineGauges(sim.getState())).toEqual([]);
+    run(sim, 3);
+    expect(lineGauges(sim.getState()).find((gauge) => gauge.nodeId === 'app-1')?.fill).toBeGreaterThanOrEqual(
+      GAUGE_SHOW_AT,
+    );
+  });
+
+  it('draws nothing when no component has a line', () => {
+    const sim = new Simulation({ seed: TEST_SEED, scenario: ladderStage1 });
+    expect(lineGauges(sim.getState())).toEqual([]);
   });
 });

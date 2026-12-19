@@ -12,6 +12,7 @@ export function createEmptyState(seed: number): SimState {
     groups: new Map(),
     outgoing: new Map(),
     packets: [],
+    queues: new Map(),
     replicationPackets: [],
     outcomes: [],
     metrics: { servedPerSecond: 0, failedPerSecond: 0 },
@@ -24,6 +25,7 @@ export function createEmptyState(seed: number): SimState {
     replicationCounters: new Map(),
     cpuRates: new Map(),
     cpuWork: new Map(),
+    cpuDemandWork: new Map(),
     vmHistory: new Map(),
     nodeHistory: new Map(),
     searchClusters: new Map(),
@@ -59,6 +61,7 @@ export function clearWorld(state: SimState): void {
   state.ids.nextGroup = 0;
   state.outgoing.clear();
   state.packets = [];
+  state.queues = new Map();
   state.replicationPackets = [];
   state.outcomes = [];
   state.metrics = { servedPerSecond: 0, failedPerSecond: 0 };
@@ -71,6 +74,7 @@ export function clearWorld(state: SimState): void {
   state.replicationCounters = new Map();
   state.cpuRates = new Map();
   state.cpuWork = new Map();
+  state.cpuDemandWork = new Map();
   state.vmHistory = new Map();
   state.nodeHistory = new Map();
   state.searchClusters = new Map();

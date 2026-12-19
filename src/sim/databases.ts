@@ -96,8 +96,8 @@ export type DatabaseAccess = 'ok' | 'unknownDatabase';
 /**
  * A request from a website's app reached a SQL node that will serve it (D052). The first time the
  * website's app reaches any cluster, its database is created there, on every member. Once created,
- * a node without a copy answers "database does not exist". A write grows the database on every
- * member of the cluster that holds it (replication without lag).
+ * a node without a copy answers "database does not exist". A write grows the database once the
+ * node has processed it (`applyWrite`).
  */
 export function accessDatabase(state: SimState, node: SqlNode, packet: Packet): DatabaseAccess {
   const website = state.nodes.get(packet.websiteId);
@@ -112,14 +112,21 @@ export function accessDatabase(state: SimState, node: SqlNode, packet: Packet): 
     }
     website.database.created = true;
   }
-  if (packet.kind === 'write') {
-    const added = bytesPerWrite(website.traits);
-    for (const member of clusterMembers(state, node.cluster)) {
-      const copy = findDatabase(member, website.id);
-      if (copy) copy.bytes += added;
-    }
-  }
   return 'ok';
+}
+
+/**
+ * A SQL node processed a write (D130): it grows the database on every member of the cluster that
+ * holds it (replication without lag). It does even if the user stopped waiting (D131).
+ */
+export function applyWrite(state: SimState, node: SqlNode, packet: DeepReadonly<Packet>): void {
+  const website = state.nodes.get(packet.websiteId);
+  if (website?.type !== 'website' || packet.kind !== 'write') return;
+  const added = bytesPerWrite(website.traits);
+  for (const member of clusterMembers(state, node.cluster)) {
+    const copy = findDatabase(member, website.id);
+    if (copy) copy.bytes += added;
+  }
 }
 
 /**

@@ -9,6 +9,7 @@ import {
   SIM_CONFIG,
   writeRatioOf,
   type AppNeeds,
+  type ComponentType,
   type IndexHealth,
   type AppTraits,
   type NodeMetrics,
@@ -236,18 +237,24 @@ function badgesOf(
 }
 
 function statsOf(node: ReadonlySimNode): string {
-  if (node.type !== 'website') return trafficStats(node.metrics);
+  if (node.type !== 'website') return trafficStats(node.metrics, node.type);
   const parts = [formatUsers(node.users), `${formatRate(node.metrics.forwardedPerSecond)} sent`];
   if (node.metrics.failedPerSecond > 0) parts.push(`${formatRate(node.metrics.failedPerSecond)} failed`);
   return parts.join(' · ');
 }
 
+/**
+ * Whether a kind of component shows what it forwards. An app server's forwards are its queries,
+ * sub-requests of what it serves (D136): it shows only served and failed.
+ */
+export const showsForwarded = (type: ComponentType | undefined): boolean => type !== 'appServer';
+
 /** One-line traffic summary of a server, or of a whole group's summed metrics. */
-export function trafficStats(metrics: Readonly<NodeMetrics>): string {
+export function trafficStats(metrics: Readonly<NodeMetrics>, type?: ComponentType): string {
   const { servedPerSecond, forwardedPerSecond, failedPerSecond } = metrics;
   const parts: string[] = [];
   if (servedPerSecond > 0) parts.push(`${formatRate(servedPerSecond)} served`);
-  if (forwardedPerSecond > 0) parts.push(`${formatRate(forwardedPerSecond)} fwd`);
+  if (forwardedPerSecond > 0 && showsForwarded(type)) parts.push(`${formatRate(forwardedPerSecond)} fwd`);
   if (failedPerSecond > 0) parts.push(`${formatRate(failedPerSecond)} failed`);
   return parts.length ? parts.join(' · ') : 'idle';
 }

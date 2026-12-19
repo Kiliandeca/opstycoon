@@ -52,6 +52,28 @@ body,
   --xy-edge-stroke-selected: var(--color-focus);
   --xy-edge-stroke-width: 1.5;
   --xy-connectionline-stroke: var(--color-focus);
+  --xy-controls-button-background-color: var(--color-surface);
+  --xy-controls-button-background-color-hover: var(--color-surface-hover);
+  --xy-controls-button-color: var(--color-muted);
+  --xy-controls-button-color-hover: var(--color-text);
+  --xy-controls-button-border-color: var(--color-border);
+  --xy-controls-box-shadow: 0 4px 14px rgb(0 0 0 / 45%);
+}
+
+/* The zoom and fit buttons, as a small card in the game's colors. */
+.react-flow__controls {
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+}
+
+.react-flow__controls-button:last-child {
+  border-bottom: none;
+}
+
+.react-flow__controls-button:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
 }
 
 .react-flow__node.selected,

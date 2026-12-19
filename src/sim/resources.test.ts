@@ -97,8 +97,11 @@ describe('CPU per request (D100)', () => {
     const state = sim.getState();
     const app = nodeOf(sim, 'app-1');
     expect(app.metrics.forwardedPerSecond).toBeGreaterThan(0);
-    // An app server forwards every request it gets (to Redis or SQL), a cache miss twice.
-    expect(state.cpuRates.get('app-1')).toBeCloseTo(app.metrics.forwardedPerSecond * cost.app, 9);
+    // An app server forwards every request it gets (to Redis or SQL), a cache miss twice. It counts
+    // one when processed, but pays for it as it arrives (D130): allow for the few in between.
+    expect(
+      Math.abs((state.cpuRates.get('app-1') ?? 0) - app.metrics.forwardedPerSecond * cost.app),
+    ).toBeLessThan(3 * cost.app);
     // The primary serves the queries; its replica pays for applying the writes streamed to it.
     expect(state.cpuRates.get('pg-1') ?? 0).toBeGreaterThan(0);
     expect(state.cpuRates.get('pg-2') ?? 0).toBeGreaterThan(0);

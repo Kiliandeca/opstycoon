@@ -172,6 +172,7 @@ export interface WebsiteDatabase {
 export type WebsiteNode = NodeBase<'website'> & {
   /** Number of users; together they generate the website's traffic (D019). */
   users: number;
+  /** Unused since arrivals are random (D135); kept so older saves still load. */
   spawnAccumulator: number;
   /** DNS TTL of its records, in seconds: one of SIM_CONFIG.dns.ttlPresets (D044). */
   ttlSeconds: number;
@@ -433,6 +434,29 @@ export interface Packet {
   waitingFor?: number[];
 }
 
+/** What a component does with a request once it has processed it (D130). */
+export type QueuedAction =
+  | { readonly action: 'serve' }
+  | {
+      readonly action: 'forward';
+      readonly to: NodeId;
+      readonly update?: Partial<Pick<Packet, 'cacheOrigin' | 'cacheMissed' | 'searchIndex' | 'searchOp'>>;
+    };
+
+/** A request in a component's waiting line (D130). */
+export interface QueuedRequest {
+  readonly packet: Packet;
+  /** CPU seconds it still needs. */
+  cpuLeft: number;
+  /** Game time it reached the component: it has `timeoutSeconds` there (D131). */
+  readonly since: number;
+  readonly then: QueuedAction;
+  /** Past its timeout (D131): it failed, but the component still processes it, for nothing. */
+  timedOut?: boolean;
+  /** The component has started on it, so it costs its full CPU even if it times out (D132). */
+  started?: boolean;
+}
+
 /**
  * A change record streaming from a SQL primary to one replica (D079): a WAL record (Postgres) or
  * a binlog event (MySQL). Only shown and counted: it doesn't route, fail or change data.
@@ -461,7 +485,13 @@ export type FailureReason =
   /** Elasticsearch has no elected master: writes are rejected (`no_master_block`, D085). */
   | 'noMaster'
   /** No copy of the Elasticsearch index can serve it: the index is red (D087). */
-  | 'shardUnavailable';
+  | 'shardUnavailable'
+  /** It waited past its timeout at a component (D131). */
+  | 'timeout'
+  /** Elasticsearch's thread pool queue was full: 429 Too Many Requests (D131). */
+  | 'rejected'
+  /** The component's waiting line was full (D133): 502/503 at a load balancer, `too many clients` at SQL. */
+  | 'refused';
 
 /** The end of a packet's life, kept briefly so the UI can show it. */
 export interface Outcome {
@@ -494,6 +524,8 @@ export interface SimState {
   /** Adjacency index kept in sync with `edges`: source -> targets, in insertion order. */
   outgoing: Map<NodeId, NodeId[]>;
   packets: Packet[];
+  /** Each component's waiting line, oldest first (D130). Requests in it aren't in `packets`. */
+  queues: Map<NodeId, QueuedRequest[]>;
   /** Change records streaming from primaries to replicas (D079). */
   replicationPackets: ReplicationPacket[];
   outcomes: Outcome[];
@@ -527,6 +559,11 @@ export interface SimState {
   cpuRates: Map<NodeId, number>;
   /** CPU seconds each node spent in the current metrics window. Not saved. */
   cpuWork: Map<NodeId, number>;
+  /**
+   * CPU seconds of the requests that reached each node in the current metrics window (D130): what
+   * it was asked to do, which passes what it could do when it's starved. Not saved.
+   */
+  cpuDemandWork: Map<NodeId, number>;
   /** Each VM's recent CPU and memory, one sample per metrics window, oldest first (D120). Not saved. */
   vmHistory: Map<VmId, VmSample[]>;
   /** Each component's recent CPU and memory, like `vmHistory` (D124). Not saved. */

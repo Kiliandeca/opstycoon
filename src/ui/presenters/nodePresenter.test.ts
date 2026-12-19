@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Simulation, basicScenario } from '../../sim';
-import { appProfile, appRequirements, presentNode } from './nodePresenter';
+import { appProfile, appRequirements, presentNode, trafficStats } from './nodePresenter';
 
 const sim = () => new Simulation({ seed: 1, scenario: basicScenario });
 const view = (s: Simulation, id: string) => {
@@ -82,5 +82,18 @@ describe('appProfile', () => {
     expect(appProfile({ writeShare: 1, dataSize: 1 }).explanation).toMatch(
       /^30% of its requests are writes, 70% reads\./,
     );
+  });
+});
+
+describe('traffic summary (D136)', () => {
+  const metrics = { servedPerSecond: 7, forwardedPerSecond: 9, failedPerSecond: 2 };
+
+  it("doesn't show an app server's forwards, only what it served and failed", () => {
+    expect(trafficStats(metrics, 'appServer')).toBe('7/s served · 2/s failed');
+  });
+
+  it('shows what other components forward', () => {
+    expect(trafficStats(metrics, 'loadBalancer')).toBe('7/s served · 9/s fwd · 2/s failed');
+    expect(trafficStats(metrics)).toBe('7/s served · 9/s fwd · 2/s failed');
   });
 });

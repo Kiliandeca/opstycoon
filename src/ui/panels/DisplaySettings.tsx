@@ -1,19 +1,14 @@
 import { cx } from '../classNames';
 import { setWireStyle, useWireStyle, type WireStyle } from '../displaySettings';
-import styles from './DisplayMenu.module.css';
-import { Dropdown } from './Dropdown';
+import styles from './DisplaySettings.module.css';
 
 const WIRE_STYLES: readonly { style: WireStyle; label: string }[] = [
   { style: 'straight', label: 'Straight' },
   { style: 'curved', label: 'Curved' },
 ];
 
-/** Top-bar menu of display preferences, kept per browser: the wire style (D078). */
-export function DisplayMenu() {
-  return <Dropdown label="Display">{() => <WireStyleChoice />}</Dropdown>;
-}
-
-function WireStyleChoice() {
+/** Display preferences, kept per browser: the wire style (D078). A page of the Settings menu (D139). */
+export function DisplaySettings() {
   const current = useWireStyle();
   return (
     <section className={styles.section}>

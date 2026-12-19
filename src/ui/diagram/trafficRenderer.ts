@@ -1,4 +1,4 @@
-import { SIM_CONFIG, type NodeId, type ReadonlySimState } from '../../sim';
+import { lineFullness, SIM_CONFIG, type NodeId, type ReadonlySimState } from '../../sim';
 import { TRAFFIC_COLORS } from '../presenters/trafficColors';
 import { FlowTracker, flowLineWidths, lineDrawOrder, type HopFlow } from './flowLines';
 import { PROTOCOL_STYLE, replicationColor, type PortShape } from '../presenters/componentStyle';
@@ -67,6 +67,7 @@ export function drawTraffic(
   drawFailurePulses(ctx, state);
   drawFlowLines(ctx, state, flows, packetRadius(zoom) * 2, curved);
   drawPackets(ctx, state, zoom, flows, curved);
+  drawLineGauges(ctx, state);
   drawReplication(ctx, state, zoom);
   ctx.globalAlpha = 1;
 }
@@ -170,6 +171,102 @@ function drawPackets(
     ctx.arc(point.x, point.y, radius, 0, Math.PI * 2);
     ctx.fill();
   }
+}
+
+/** The line gauge (D134): a thin bar this far left of the component's box, across its height. */
+const GAUGE_WIDTH = 5;
+const GAUGE_GAP = 5;
+const GAUGE_INSET = 6;
+const GAUGE_TRACK = '#475569';
+/** The gauge shows only once a line is this full (D134): orange, then red from `GAUGE_RED_AT`. */
+export const GAUGE_SHOW_AT = 0.5;
+export const GAUGE_RED_AT = 0.9;
+const GAUGE_FILL = '#f97316';
+const GAUGE_FULL = TRAFFIC_COLORS.failed;
+/** How far a refusal's ring grows around the gauge. */
+const GAUGE_FLASH_GROWTH = 6;
+
+export interface LineGauge {
+  /** The node as drawn: a collapsed group's stack (D066) shows its fullest member's line. */
+  readonly nodeId: NodeId;
+  readonly x: number;
+  readonly y: number;
+  readonly height: number;
+  /** How full the line is, 0..1. */
+  readonly fill: number;
+  /** Age (0..1) of the newest refusal there, if one is still showing. */
+  readonly refusedAge?: number;
+}
+
+/**
+ * The line gauges to draw (D134): one at the inputs of each component whose line (D130) is at
+ * least `GAUGE_SHOW_AT` full, filled by how full it is, with its newest refusal (D133).
+ */
+export function lineGauges(state: ReadonlySimState): LineGauge[] {
+  const fills = new Map<NodeId, number>();
+  for (const nodeId of state.queues.keys()) {
+    const id = displayIdOf(state, nodeId);
+    fills.set(id, Math.max(fills.get(id) ?? 0, lineFullness(state, nodeId)));
+  }
+  const refused = new Map<NodeId, number>();
+  for (const outcome of state.outcomes) {
+    if (outcome.reason !== 'refused' && outcome.reason !== 'rejected') continue;
+    const age = (state.time - outcome.time) / SIM_CONFIG.outcomeTtlSeconds;
+    if (age < 0 || age > 1) continue;
+    const id = displayIdOf(state, outcome.nodeId);
+    refused.set(id, Math.min(age, refused.get(id) ?? 1));
+  }
+  const stacks = displayIndex(state).stackPositions;
+  const gauges: LineGauge[] = [];
+  for (const [nodeId, fill] of fills) {
+    if (fill < GAUGE_SHOW_AT) continue;
+    const position = stacks.get(nodeId) ?? state.nodes.get(nodeId)?.position;
+    if (!position) continue;
+    const refusedAge = refused.get(nodeId);
+    gauges.push({
+      nodeId,
+      x: position.x - GAUGE_GAP - GAUGE_WIDTH,
+      y: position.y + GAUGE_INSET,
+      height: NODE_HEIGHT - GAUGE_INSET * 2,
+      fill,
+      ...(refusedAge === undefined ? {} : { refusedAge }),
+    });
+  }
+  return gauges;
+}
+
+function drawLineGauges(ctx: CanvasRenderingContext2D, state: ReadonlySimState): void {
+  if (
+    state.queues.size === 0 &&
+    !state.outcomes.some((o) => o.reason === 'refused' || o.reason === 'rejected')
+  ) {
+    return;
+  }
+  for (const gauge of lineGauges(state)) {
+    const { x, y, height } = gauge;
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = GAUGE_TRACK;
+    ctx.beginPath();
+    ctx.roundRect(x, y, GAUGE_WIDTH, height, 2);
+    ctx.fill();
+    const filled = height * gauge.fill;
+    if (filled > 0) {
+      ctx.fillStyle = gauge.fill >= GAUGE_RED_AT ? GAUGE_FULL : GAUGE_FILL;
+      ctx.beginPath();
+      ctx.roundRect(x, y + height - filled, GAUGE_WIDTH, filled, 2);
+      ctx.fill();
+    }
+    if (gauge.refusedAge !== undefined) {
+      const grow = gauge.refusedAge * GAUGE_FLASH_GROWTH;
+      ctx.globalAlpha = 1 - gauge.refusedAge;
+      ctx.strokeStyle = GAUGE_FULL;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(x - grow, y - grow, GAUGE_WIDTH + grow * 2, height + grow * 2, 2 + grow);
+      ctx.stroke();
+    }
+  }
+  ctx.globalAlpha = 1;
 }
 
 /** WAL or binlog records riding the replication lines (D095), in their engine's color (D081). */

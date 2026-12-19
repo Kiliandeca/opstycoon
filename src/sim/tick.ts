@@ -8,7 +8,7 @@ import { advanceStarts } from './starts';
 import { advanceBoots } from './vms';
 import { advanceReplication } from './systems/replication';
 import { advanceSearchPackets, runSearchClusters } from './systems/searchCluster';
-import { advancePackets, pruneOutcomes, spawnPackets } from './systems/traffic';
+import { advancePackets, processRequestQueues, pruneOutcomes, spawnPackets } from './systems/traffic';
 import type { SimState } from './types';
 
 /** Advance the world by exactly one fixed step. Systems run in a fixed order for determinism. */
@@ -23,6 +23,7 @@ export function tick(state: SimState, rng: Rng): void {
   runSearchClusters(state, rng, dt);
   spawnPackets(state, rng, dt);
   advancePackets(state, rng, dt);
+  processRequestQueues(state, dt);
   advanceReplication(state, dt);
   advanceSearchPackets(state, dt);
   pruneOutcomes(state);

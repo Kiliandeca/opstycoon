@@ -80,7 +80,16 @@ export function chargeCpu(state: SimState, nodeId: NodeId, seconds: number): voi
   state.cpuWork.set(nodeId, (state.cpuWork.get(nodeId) ?? 0) + seconds);
 }
 
-/** CPU a node wanted over the last metrics window, in cores (1 = one core busy all the time). */
+/** Add the CPU cost of a request that reached a node to what it was asked to do (D130). */
+export function chargeDemand(state: SimState, nodeId: NodeId, seconds: number): void {
+  if (seconds <= 0) return;
+  state.cpuDemandWork.set(nodeId, (state.cpuDemandWork.get(nodeId) ?? 0) + seconds);
+}
+
+/**
+ * CPU a node wanted over the last metrics window, in cores (1 = one core busy all the time): what
+ * it used, or the cost of the requests that reached it when that is more (a starved node).
+ */
 export function cpuCores(state: DeepReadonly<SimState>, nodeId: NodeId): number {
   return state.cpuRates.get(nodeId) ?? 0;
 }

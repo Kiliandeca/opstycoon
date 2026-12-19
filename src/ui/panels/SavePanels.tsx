@@ -2,23 +2,12 @@ import { useRef, useState, type ChangeEvent } from 'react';
 import { parseSave } from '../../sim';
 import { addSlot, defaultSaveName, deleteSlot, fileNameFor, listSlots, type SaveSlot } from '../saves';
 import { useSimulation } from '../simulation/hooks';
-import { Dropdown } from './Dropdown';
-import styles from './SaveMenus.module.css';
+import styles from './SavePanels.module.css';
 
 type Status = { readonly tone: 'ok' | 'error'; readonly text: string } | null;
 
-/** Export and Import menus in the top bar (D028). */
-export function SaveMenus() {
-  return (
-    <div className={styles.group}>
-      <Dropdown label="Export">{() => <ExportPanel />}</Dropdown>
-      <Dropdown label="Import">{(close) => <ImportPanel onLoaded={close} />}</Dropdown>
-    </div>
-  );
-}
-
-/** Three ways out: clipboard, a named save in this browser, a downloaded file. */
-function ExportPanel() {
+/** Export, a page of the Settings menu (D028, D139): clipboard, a named save in this browser, a downloaded file. */
+export function ExportPanel() {
   const simulation = useSimulation();
   const [name, setName] = useState(() => defaultSaveName(simulation.getState()));
   const [status, setStatus] = useState<Status>(null);
@@ -79,8 +68,8 @@ function ExportPanel() {
   );
 }
 
-/** Three ways in, mirroring Export: a save from this browser, pasted text, an uploaded file. */
-function ImportPanel({ onLoaded }: { onLoaded: () => void }) {
+/** Import, a page of the Settings menu: a save from this browser, pasted text, an uploaded file. */
+export function ImportPanel({ onLoaded }: { onLoaded: () => void }) {
   const simulation = useSimulation();
   const [slots, setSlots] = useState<SaveSlot[]>(listSlots);
   const [pasted, setPasted] = useState('');
@@ -113,7 +102,7 @@ function ImportPanel({ onLoaded }: { onLoaded: () => void }) {
     <>
       <h2 className={styles.heading}>Saved in this browser</h2>
       {slots.length === 0 ? (
-        <p className={styles.muted}>No saves yet. Use Export → Save in browser.</p>
+        <p className={styles.muted}>No saves yet. Use Settings → Export → Save in browser.</p>
       ) : (
         <ul className={styles.slots}>
           {slots.map((slot) => (
@@ -142,7 +131,7 @@ function ImportPanel({ onLoaded }: { onLoaded: () => void }) {
       <textarea
         className={styles.textarea}
         value={pasted}
-        placeholder="Paste the text copied with Export → Copy to clipboard"
+        placeholder="Paste the text copied with Settings → Export → Copy to clipboard"
         spellCheck={false}
         onChange={(event) => setPasted(event.currentTarget.value)}
       />

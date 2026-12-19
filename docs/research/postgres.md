@@ -150,6 +150,12 @@ Costs: transaction mode breaks session features (`SET`, advisory locks, `LISTEN/
 - RPO depends on WAL archiving frequency; RTO on database size and replay speed.
 - Replication is not a backup: a `DROP TABLE` replicates instantly (hence delayed replicas and PITR).
 
+## Overload and timeouts
+
+- `statement_timeout` defaults to **0**, no timeout: a slow query runs as long as it takes, and clients wait unless the app or its driver sets a limit ([postgresqlco.nf](https://postgresqlco.nf/doc/en/param/statement_timeout), [2005 pgsql thread](https://www.postgresql.org/message-id/12191.1124405415%40sss.pgh.pa.us)). Managed services may set their own (AnalyticDB: 3 hours).
+- `client_connection_check_interval` defaults to **0** (off): a running query doesn't notice its client disconnected and runs to the end (set, it polls the socket and aborts the query) ([postgresqlco.nf](https://postgresqlco.nf/doc/en/param/client_connection_check_interval/), [AWS RDS](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Appendix.PostgreSQL.CommonDBATasks.DeadConnectionHandling.html)). Turning it on by default was discussed on pgsql-hackers in 2023 and 2026, outcome not checked.
+- So an overloaded Postgres doesn't reject: every query gets slower, and the error the user sees comes from whoever gave up first (the app's driver, or the load balancer in front of the app with a 504).
+
 ## Common failure modes (good incident material)
 
 - Primary crash → failover delay (detection + election), lost async commits.

@@ -67,6 +67,12 @@ _(General knowledge, unverified details.)_
 
 - 2021: Elastic moved from Apache 2.0 to SSPL + Elastic License; AWS forked **OpenSearch** (Apache 2.0). 2024: Elastic added **AGPL** as a third option (see IDEAS.md, licensing table).
 
+## Overload: thread pools and 429
+
+- Each kind of work runs in a **thread pool** with a queue behind it. When every thread is busy and the queue is full, the next request is rejected with **429 TOO_MANY_REQUESTS** (`EsRejectedExecutionException`), seen in `GET /_cat/thread_pool` as `rejected` ([Elastic: rejected requests](https://www.elastic.co/docs/troubleshoot/elasticsearch/rejected-requests)).
+- Queue sizes ([thread pool settings](https://www.elastic.co/docs/reference/elasticsearch/configuration-reference/thread-pool-settings)): **search 1,000** in 8.x and earlier (scales with the pool since 9.0); **write 10,000** up to 9.1 (now max(10,000, processors × 750)); 200 for write in 6.x.
+- Raising the queue only buys time; the fix is more nodes (AWS's advice, [knowledge center](https://aws.amazon.com/premiumsupport/knowledge-center/resolve-429-error-es/)).
+
 ## Common failures and incidents
 
 - Cluster **red** after losing a node that held a primary with no replica (data unavailable).

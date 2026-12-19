@@ -4,7 +4,7 @@ import { parseSave } from '../save';
 import type { Simulation } from '../simulation';
 import type { SimState } from '../types';
 import { streamWrite } from './replication';
-import { run, runAndCollect, runUntilStarted, starterSim } from '../testing';
+import { run, runUntilStarted, starterSim } from '../testing';
 
 /** Step `seconds` and count the replication packets that started during it (D079). */
 function countStreamed(sim: Simulation, seconds: number): number {
@@ -80,10 +80,14 @@ describe('replication packets (D079)', () => {
     sim.dispatch({ type: 'promote', nodeId: 'pg-2' });
     sim.dispatch({ type: 'setNodeUp', nodeId: 'pg-1', up: true });
     runUntilStarted(sim);
-    runAndCollect(sim, 3);
-    const packets = sim.getState().replicationPackets;
-    expect(packets.length).toBeGreaterThan(0);
-    for (const packet of packets) expect(packet).toMatchObject({ from: 'pg-2', to: 'pg-1' });
+    // Look over a few seconds: at any one instant the line can be empty between writes.
+    const seen: { from: string; to: string }[] = [];
+    for (let i = 0; i < 3 / SIM_CONFIG.tickSeconds; i++) {
+      sim.step();
+      seen.push(...sim.getState().replicationPackets);
+    }
+    expect(seen.length).toBeGreaterThan(0);
+    for (const packet of seen) expect(packet).toMatchObject({ from: 'pg-2', to: 'pg-1' });
   });
 
   it('keeps the stream in flight in a save', () => {

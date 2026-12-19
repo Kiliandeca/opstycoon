@@ -233,7 +233,7 @@ Each customer has a mix (for example 70% reads, 20% writes, 10% search) and an S
 ### I-014: Traffic shape
 
 Status: Proposed
-A daily curve (evening peak), growth tied to reputation, and spike events (front page, Black Friday).
+A daily curve (evening peak), growth tied to reputation, and spike events (front page, Black Friday). Random arrivals and slow waves of about 15% are built (D135); the rest is still proposed.
 
 ### I-015: SLOs, error budget, SLA
 
@@ -592,14 +592,14 @@ Questions for the owner, in order (LLM recommendation for each; numbers to verif
 3. ~~**Cost per request.**~~ → **Accepted (D100):** a CPU cost per request type per component, real orders of magnitude. Not every request costs the same: an LB hop is nearly free, a Redis hit is cheap, a write costs more than a read, a search costs more still, and a cache miss costs the app twice. LLM recommendation: a CPU cost per request type per component, real orders of magnitude.
 4. ~~**Latency as a number the player sees.**~~ → **Accepted (D101):** two clocks, real latency in ms, the animation a slowed-down view. Where it's shown is question 5. Today a hop takes 0.45 s to animate, which isn't real network time. Proposal: the animation stays a slowed-down view; the reported latency is queue wait + service time in milliseconds, shown per website (p50, p95) and per node. LLM recommendation: yes, keep both clocks apart.
 5. **How load shows on the diagram.** ~~A CPU bar on each node and VM, latency in the website card and status bar~~ → **Accepted (D102):** details in a usage tab of each card (website: throughput and latency graph; VM: total bar in the infrastructure view, breakdown in its card), and the diagram shows a clue only when something is wrong. Still open:
-   - **Requests waiting** in front of a full node: later (owner, 2026-12-19).
+   - ~~**Requests waiting** in front of a full node: later (owner, 2026-12-19).~~ → **Accepted (D134):** a gauge at the component's input, flashing red when it refuses.
    - **The clue, and a starved component** (owner question, 2026-12-19: if the VM is full, the app is starved, not at its own limit, so its percentage alone misleads). Facts in [research/linux-cpu.md](research/linux-cpu.md): on a plain VM a process has no cap; when the VM is full every process on it gets less than it wants and slows down, while its own CPU % can look moderate. A process is capped only when it's single-threaded (I-139) or under a cgroup limit (containers, Kubernetes, I-118), where it's throttled even if the VM has room. With D098 alone, only the first case exists. Proposal:
      - Each component tracks what it **wanted** and what it **got**. Its usage tab shows its CPU in cores (`0.8 / 2 vCPU`, like `top`'s per-core %), with the unmet part hatched: "wanted 1.4, got 0.8".
      - **VM full:** ~~the clue is on the VM box in the infrastructure view (its bar turns amber, then red)~~ → **Accepted (D103)**, with CPU and memory as two bars on one line at the top of the box. **Rejected** by the owner (2026-12-19): no warning in the logical view; the clue is on the VM box only. ~~In the logical view, an amber "CPU starved" mark on each component that isn't getting what it wants, naming the cause ("vm-1 is full"). The symptom is where the player looks, and it points to the cause, as an engineer goes from a slow app to the host's load average.~~
      - **Component at its own cap** (later, with I-139 or Kubernetes limits): a different mark, "at its CPU limit" or "throttled", since the fix is different (scale out or raise the limit, not move it).
 6. **Scale.** Real app servers handle hundreds of requests per second per core _(unverified)_, and today 2,000 users ≈ 20 req/s, so with real costs the starter world never saturates. Either users go much higher (with packets standing for several requests, D008), or capacities are scaled down (unrealistic). LLM recommendation: real costs and bigger user counts.
 7. **What the player can do about it** in the sandbox: scale out (more app servers behind the LB), scale up (a bigger VM, free for now, costed with money later), spread components across VMs, add a cache. Read replicas stay a later, deliberate setup (D046).
-8. **Engine model** (affects scale and what the player sees): keep one request per packet with a queue at each node, so latency emerges by itself, and weight packets when rates get high; or switch to I-062's flow model (rates and a `base / (1 - util)` latency formula, packets cosmetic). LLM recommendation: queues per request now, since the engine already moves requests one by one.
+8. ~~**Engine model**~~ → **Accepted (D130):** a queue per component, the VM's CPU shared fairly; 30 s per component, timed-out requests still processed (D131). (affects scale and what the player sees): keep one request per packet with a queue at each node, so latency emerges by itself, and weight packets when rates get high; or switch to I-062's flow model (rates and a `base / (1 - util)` latency formula, packets cosmetic). LLM recommendation: queues per request now, since the engine already moves requests one by one.
 
 Later, not in this topic: timeouts with client retries (retry storms), autoscaling, connection limits (I-114), app server technologies (I-134), traffic curves (I-014).
 
@@ -1004,3 +1004,21 @@ The owner's idea: the most basic setup (one website, one app, one database) work
 - **The database becomes a bottleneck** (done by D129, through costlier queries): before it, Postgres used under 5% even at 600 req/s, since each request cost it one 0.2 ms query. Real pages make several queries per request, and real Postgres also limits connections (`max_connections`, 100 by default). One of these is needed for stage 2 to end at the database.
 
 **Vertical scaling:** resizing the app VM to 8 vCPU multiplies stage 1's ceiling by 4. That's realistic (scale up first, then out) and fine as a way to buy time; without money in the game it's free, so the ladder may need a cost or a size cap later.
+
+### I-150: Make an overload visible and give it its real side effects (LLM proposal, 2026-12-19)
+
+Status: Proposed. Follows D130 and D131: requests now wait and time out, but the player only sees red VMs and failures.
+
+- **Show the wait**: the website's latency graph (D102, p50 and p95 in ms, D101) and, in a component's Usage tab, its line: requests waiting, and the oldest one's wait, against the 30 s timeout.
+- ~~**Draw the line**~~ → **Accepted (D134):** a gauge at the component's input shows how full its line is.
+- **Health checks wait too**: a real app's `/health` endpoint waits behind busy workers, so an overloaded app fails its probes and its load balancer takes it out, sending its load to the others, which then fall too (a cascading failure).
+- ~~**Real limits on lines**~~ → **Accepted (D133)** as one limit per kind of component; real worker pools and connection pools later: an app's worker pool and listen backlog, Postgres `max_connections` (100 by default, `too many clients`), HAProxy's `maxconn` and `timeout queue` (503). Each refuses at once past its limit instead of letting the line grow (I-114).
+
+### I-151: Make the Logical / Infrastructure switch stand out
+
+**Status:** Accepted (D138): option A, big tabs. The owner: the two views are "very important view and critical part of the game, they should be more visible thant the standard top bar setting thing". Options:
+
+- **A. Big tabs above the canvas:** two large tabs with an icon each ("Logical", "Infrastructure"), set apart from the settings buttons.
+- **B. Centered segmented switch:** a wide toggle in the middle of the top bar; speed, Reset and the menus move to the right.
+- **C. Floating switch on the canvas:** a large pill in a top corner of the diagram, like a map's layer picker.
+- **D. Left rail:** a narrow vertical bar with two big icons, with room for more views later.
