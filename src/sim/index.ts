@@ -69,4 +69,4 @@ export { basicScenario, emptyScenario, starterScenario } from './scenarios/start
 export { SAVE_VERSION, parseSave, type ParseResult, type SaveFile } from './save';
 export { encodeHistory, parseHistory, type HistorySave } from './historySave';
 export type * from './types';
-export { isWaitingToRestart, startProgress, startSeconds } from './starts';
+export { isLaunched, isWaitingToRestart, startProgress, startSeconds } from './starts';

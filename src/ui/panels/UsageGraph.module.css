@@ -36,6 +36,25 @@
   stroke: var(--color-success);
 }
 
+/* A component's CPU (D152): what it wanted, dashed, and what it lacked, hatched. */
+.wanted {
+  fill: none;
+  stroke: var(--color-warning);
+  stroke-width: 1.2;
+  stroke-dasharray: 3 2;
+  stroke-linejoin: round;
+}
+
+.missing {
+  stroke: none;
+  opacity: 0.55;
+}
+
+.hatchStroke {
+  stroke: var(--color-warning);
+  stroke-width: 1.5;
+}
+
 .axis {
   display: flex;
   justify-content: space-between;
@@ -92,6 +111,10 @@
 
 .memoryKey {
   background: var(--color-success);
+}
+
+.wantedKey {
+  background: var(--color-warning);
 }
 
 .limitKey {

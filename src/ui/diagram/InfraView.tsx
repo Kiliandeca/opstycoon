@@ -62,17 +62,26 @@ function Infra({
   // Back where the player left this view, after a reload or a tab switch (D141).
   const [viewport] = useState(() => viewportProps('infrastructure'));
   usePinnedScroll(containerRef, '.react-flow');
-  const [nodes, setNodes] = useState<VmFlowNode[]>(() => syncVmNodes([], simulation.getState()));
+  // A VM opened from elsewhere (a CPU pressure notice, D152) starts selected, so React Flow's first
+  // selection report keeps it.
+  const [nodes, setNodes] = useState<VmFlowNode[]>(() =>
+    syncVmNodes([], simulation.getState()).map((node) =>
+      node.id === selectedVmId ? { ...node, selected: true } : node,
+    ),
+  );
 
   useEffect(() => {
     setNodes((previous) => syncVmNodes(previous, simulation.getState()));
   }, [simulation, revision]);
 
   useEffect(() => {
-    if (selectedVmId !== null) return;
     setNodes((previous) =>
-      previous.some((node) => node.selected)
-        ? previous.map((node) => (node.selected ? { ...node, selected: false } : node))
+      previous.some((node) => !!node.selected !== (node.id === selectedVmId))
+        ? previous.map((node) =>
+            !!node.selected !== (node.id === selectedVmId)
+              ? { ...node, selected: node.id === selectedVmId }
+              : node,
+          )
         : previous,
     );
   }, [selectedVmId]);

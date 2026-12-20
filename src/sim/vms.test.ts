@@ -98,9 +98,10 @@ describe('VMs (D033 to D039)', () => {
     expect(lb.backends['app-2']?.healthy).toBe(true);
   });
 
-  it('moves a component to another VM instantly (D037)', () => {
+  it('moves a component to another VM, then it survives its old VM (D155)', () => {
     const sim = starterSim();
     expect(sim.dispatch({ type: 'setHost', nodeId: 'pg-2', vmId: 'vm-app-2' }).ok).toBe(true);
+    runUntilStarted(sim);
     sim.dispatch({ type: 'setVmUp', vmId: 'vm-db', up: false });
     // pg-2 survived on its new VM: it can take over.
     expect(sim.dispatch({ type: 'promote', nodeId: 'pg-2' }).ok).toBe(true);
@@ -111,6 +112,7 @@ describe('VMs (D033 to D039)', () => {
   it('brings a former primary back as a replica when its VM returns after a promotion', () => {
     const sim = starterSim();
     sim.dispatch({ type: 'setHost', nodeId: 'pg-2', vmId: 'vm-app-2' });
+    runUntilStarted(sim);
     sim.dispatch({ type: 'setVmUp', vmId: 'vm-db', up: false });
     sim.dispatch({ type: 'promote', nodeId: 'pg-2' });
     sim.dispatch({ type: 'setVmUp', vmId: 'vm-db', up: true });

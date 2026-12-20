@@ -3,6 +3,7 @@ import type { NodeId, VmId } from '../../sim';
 import { cx } from '../classNames';
 import { useSimulation } from '../simulation/hooks';
 import { restartCommand, type RestartTarget } from '../simulation/restart';
+import { bootProgressOf, startProgressOf } from '../presenters/startPresenter';
 import styles from './RestartButton.module.css';
 
 interface Props {
@@ -38,29 +39,32 @@ export function RestartButton({ target, label, title }: Props) {
 }
 
 /**
- * The same button while a component starts (D111): "Starting" for a new, restarted or rebooted
- * component, "Restarting" after the OOM killer. It only shows progress: nothing to click.
+ * The same button while a component starts (D111): one bar over the whole sequence, a move's
+ * stop, an install and the start (D155 to D157), its text naming the phase ("Stopping",
+ * "Installing", "Starting"), or "Restarting" after the OOM killer. It only shows progress: nothing
+ * to click.
  */
 export function StartingButton({ nodeId }: { nodeId: NodeId }) {
   const simulation = useSimulation();
-  const starting = simulation.getState().nodes.get(nodeId)?.starting;
-  useTicking(starting !== undefined);
+  const node = simulation.getState().nodes.get(nodeId);
+  useTicking(node?.starting !== undefined);
   // Waiting to be launched again after the OOM killer (D114): the node shows OOM killed meanwhile.
-  if (!starting || (starting.waiting ?? 0) > 0) return null;
-  const verb = starting.kind === 'restart' ? 'Restarting' : 'Starting';
-  return <Progress label={verb} remaining={starting.remaining} total={starting.total} />;
+  const progress = node && startProgressOf(node);
+  if (!progress) return null;
+  return <Progress label={progress.label} remaining={progress.remaining} total={progress.total} />;
 }
 
-/** The same button while a VM stops before a resize (D123), then boots (D116). */
+/**
+ * The same button while a VM stops before a resize (D123), then boots (D116): one bar over both,
+ * its text naming the phase (D160).
+ */
 export function BootingButton({ vmId }: { vmId: VmId }) {
   const simulation = useSimulation();
   const vm = simulation.getState().vms.get(vmId);
-  const phase = vm?.stopping ?? vm?.booting;
-  useTicking(phase !== undefined);
-  if (!phase) return null;
-  return (
-    <Progress label={vm?.stopping ? 'Stopping' : 'Booting'} remaining={phase.remaining} total={phase.total} />
-  );
+  useTicking(vm?.stopping !== undefined || vm?.booting !== undefined);
+  const progress = vm && bootProgressOf(vm);
+  if (!progress) return null;
+  return <Progress label={progress.label} remaining={progress.remaining} total={progress.total} />;
 }
 
 /** Re-render a few times a second while active: progress moves with the game, not with changes. */

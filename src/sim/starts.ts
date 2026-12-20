@@ -1,6 +1,7 @@
-import { markChanged } from './changes';
+import { markChanged, markTopologyChanged } from './changes';
 import { SIM_CONFIG } from './config';
 import type { DeepReadonly, SimNode, SimState, StartKind, VmId } from './types';
+import { demoteIfOtherPrimary } from './vms';
 
 /**
  * Starting (D109 to D111): a component isn't ready the moment it exists. A new component, one that
@@ -45,14 +46,77 @@ function perSoftware(node: DeepReadonly<SimNode>, times: PerSoftware): number {
  * Begin starting a component that's up: it answers once the start is done. A restart after the OOM
  * killer first waits `restartDelaySeconds`, showing as OOM killed (D114).
  */
-export function beginStart(state: SimState, node: SimNode, kind: StartKind): void {
+export function beginStart(
+  state: SimState,
+  node: SimNode,
+  kind: StartKind,
+  options: { readonly install?: boolean } = {},
+): void {
   const seconds = startSeconds(node);
   if (seconds <= 0 || !node.up) return;
+  // An install not finished yet (its VM went down and came back) goes on: the software isn't there.
+  const unfinished = node.starting?.installing;
+  const install = options.install ? SIM_CONFIG.resources.installSeconds : (unfinished ?? 0);
+  const startKind = unfinished !== undefined && node.starting ? node.starting.kind : kind;
+  const beforeStart = options.install
+    ? install
+    : unfinished !== undefined
+      ? node.starting?.beforeStart
+      : undefined;
   const waiting = kind === 'restart' ? SIM_CONFIG.resources.restartDelaySeconds : 0;
-  node.starting = { kind, remaining: seconds, total: seconds, ...(waiting > 0 ? { waiting } : {}) };
+  node.starting = {
+    kind: startKind,
+    remaining: seconds,
+    total: seconds,
+    ...(waiting > 0 ? { waiting } : {}),
+    ...(install > 0 ? { installing: install } : {}),
+    ...(beforeStart !== undefined && beforeStart > 0 ? { beforeStart } : {}),
+  };
   // A new process: its heap starts over (D119).
   delete node.heap;
   markChanged(state, node);
+}
+
+/**
+ * Move a component to another VM (D155), the default way: it stops on its old VM, then installs
+ * on the new one and starts there, down the whole time. A crashed component, or one whose VM is
+ * down, has nothing to stop: it goes at once (a crashed one starts when repaired).
+ */
+export function beginMove(state: SimState, node: SimNode, vmId: VmId): void {
+  const oldVmUp = node.vmId !== null && (state.vms.get(node.vmId)?.up ?? false);
+  if (!node.up || !oldVmUp) {
+    node.vmId = vmId;
+    if (node.up) beginStart(state, node, 'move', { install: true });
+    markTopologyChanged(state);
+    markChanged(state, node);
+    return;
+  }
+  const seconds = startSeconds(node);
+  node.starting = {
+    kind: 'move',
+    stopping: SIM_CONFIG.resources.moveStopSeconds,
+    moveTo: vmId,
+    installing: SIM_CONFIG.resources.installSeconds,
+    beforeStart: SIM_CONFIG.resources.moveStopSeconds + SIM_CONFIG.resources.installSeconds,
+    remaining: seconds,
+    total: seconds,
+  };
+  delete node.heap;
+  markChanged(state, node);
+}
+
+/**
+ * Launched: past the waiting after an OOM kill (D114), a move's stop and an install (D155, D156),
+ * so it uses CPU and its memory rises (D113, D115). Before that it uses nothing.
+ */
+export function isLaunched(node: DeepReadonly<SimNode>): boolean {
+  const starting = node.starting;
+  return (
+    starting !== undefined &&
+    (starting.waiting ?? 0) <= 0 &&
+    starting.stopping === undefined &&
+    starting.installing === undefined
+  );
 }
 
 /** Waiting to be launched again after the OOM killer (D114): no start in progress yet. */
@@ -66,7 +130,7 @@ export function isWaitingToRestart(node: DeepReadonly<SimNode>): boolean {
  */
 export function startProgress(node: DeepReadonly<SimNode>): number | null {
   const starting = node.starting;
-  if (!starting || isWaitingToRestart(node)) return null;
+  if (!starting || !isLaunched(node)) return null;
   return Math.min(1, Math.max(0, 1 - starting.remaining / starting.total));
 }
 
@@ -88,6 +152,28 @@ export function advanceStarts(state: SimState, dt: number): void {
       markChanged(state, node);
       continue;
     }
+    if (starting.stopping !== undefined) {
+      starting.stopping -= dt;
+      if (starting.stopping > 1e-9) continue;
+      // Stopped (D155): it goes to its new VM and installs there. If that VM was deleted
+      // meanwhile, it stays and installs where it is.
+      delete starting.stopping;
+      const to = starting.moveTo;
+      delete starting.moveTo;
+      if (to !== undefined && state.vms.has(to)) {
+        node.vmId = to;
+        markTopologyChanged(state);
+      }
+      markChanged(state, node);
+      continue;
+    }
+    if (starting.installing !== undefined) {
+      starting.installing -= dt;
+      if (starting.installing > 1e-9) continue;
+      delete starting.installing;
+      markChanged(state, node);
+      continue;
+    }
     const before = startProgress(node) ?? 0;
     // A start needs its CPU to progress (D115): on a full VM it gets its fair share, and is slower.
     const speed = node.vmId === null ? 1 : (speeds.get(node.vmId) ?? 1);
@@ -99,6 +185,8 @@ export function advanceStarts(state: SimState, dt: number): void {
     if (starting.remaining > 1e-9) continue;
     delete node.starting;
     delete node.oomKilled;
+    // Back while another primary runs (promoted during a move, say): it comes back a replica (D031).
+    demoteIfOtherPrimary(state, node);
     markChanged(state, node);
   }
 }
@@ -116,9 +204,9 @@ function startSpeeds(state: DeepReadonly<SimState>): Map<VmId, number> {
     if (!vm?.up) continue;
     const cores = !node.starting
       ? (state.cpuRates.get(node.id) ?? 0)
-      : isWaitingToRestart(node)
-        ? 0
-        : startCpuCores(node);
+      : isLaunched(node)
+        ? startCpuCores(node)
+        : 0;
     demand.set(vm.id, (demand.get(vm.id) ?? 0) + cores);
   }
   const speeds = new Map<VmId, number>();

@@ -24,6 +24,7 @@ export function createEmptyState(seed: number): SimState {
     replicationRates: new Map(),
     replicationCounters: new Map(),
     cpuRates: new Map(),
+    cpuUsedRates: new Map(),
     cpuWork: new Map(),
     cpuDemandWork: new Map(),
     vmHistory: new Map(),
@@ -76,6 +77,7 @@ export function clearWorld(state: SimState): void {
   state.replicationRates = new Map();
   state.replicationCounters = new Map();
   state.cpuRates = new Map();
+  state.cpuUsedRates = new Map();
   state.cpuWork = new Map();
   state.cpuDemandWork = new Map();
   state.vmHistory = new Map();

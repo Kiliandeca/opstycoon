@@ -1,6 +1,6 @@
 import { SIM_CONFIG } from '../config';
 import { chargeCpu } from '../resources';
-import { isWaitingToRestart, startCpuCores } from '../starts';
+import { isLaunched, startCpuCores } from '../starts';
 import type { DeepReadonly, NodeId, QueuedRequest, SimNode, SimState, VmId } from '../types';
 import { isRunning } from '../vms';
 
@@ -198,8 +198,7 @@ function startCores(state: SimState, vmId: VmId | null): number {
   if (vmId === null) return 0;
   let cores = 0;
   for (const node of state.nodes.values()) {
-    if (node.vmId === vmId && node.up && node.starting && !isWaitingToRestart(node))
-      cores += startCpuCores(node);
+    if (node.vmId === vmId && node.up && isLaunched(node)) cores += startCpuCores(node);
   }
   return cores;
 }

@@ -5,6 +5,8 @@ import { run, TEST_SEED } from '../../sim/testing';
 import {
   FAILURE_PULSE_MIN_INTERVAL,
   GAUGE_SHOW_AT,
+  GAUGE_WIDTH,
+  gaugeAt,
   lineGauges,
   selectFailurePulses,
 } from './trafficRenderer';
@@ -85,5 +87,22 @@ describe('line gauges (D134)', () => {
   it('draws nothing when no component has a line', () => {
     const sim = new Simulation({ seed: TEST_SEED, scenario: ladderStage1 });
     expect(lineGauges(sim.getState())).toEqual([]);
+  });
+
+  it('finds the gauge under the pointer, with a little slack around it (D154)', () => {
+    const sim = new Simulation({ seed: TEST_SEED, scenario: ladderStage1 });
+    sim.dispatch({ type: 'setWebsiteUsers', nodeId: 'website', users: 4000 });
+    run(sim, 10);
+    const gauges = lineGauges(sim.getState());
+    const app = gauges.find((gauge) => gauge.nodeId === 'app-1');
+    if (!app) throw new Error('no gauge at app-1');
+    expect(app.lineOf).toBe('app-1');
+    const middle = { x: app.x + GAUGE_WIDTH / 2, y: app.y + app.height / 2 };
+    expect(gaugeAt(gauges, middle, 1)).toBe(app);
+    // 3 px left of it still counts; 10 px doesn't. Zoomed out, the slack covers more of the diagram.
+    expect(gaugeAt(gauges, { x: app.x - 3, y: middle.y }, 1)).toBe(app);
+    expect(gaugeAt(gauges, { x: app.x - 10, y: middle.y }, 1)).toBeUndefined();
+    expect(gaugeAt(gauges, { x: app.x - 10, y: middle.y }, 0.25)).toBe(app);
+    expect(gaugeAt(gauges, { x: app.x, y: app.y + app.height + 10 }, 1)).toBeUndefined();
   });
 });

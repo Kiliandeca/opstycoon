@@ -6,7 +6,7 @@ import { parseSave } from './save';
 import type { Scenario } from './scenarios/scenario';
 import { nodeOutputs } from './selectors';
 import { Simulation } from './simulation';
-import { run, runAndCollect, TEST_SEED, handledBy } from './testing';
+import { run, runAndCollect, runUntilStarted, TEST_SEED, handledBy } from './testing';
 import type { AppNeeds } from './types';
 
 /**
@@ -148,6 +148,8 @@ describe('MySQL clusters (D051)', () => {
     expect(sim.dispatch({ type: 'link', source: 'db', target: pg }).ok).toBe(false);
     expect(sim.dispatch({ type: 'link', source: 'db', target: replica }).ok).toBe(true);
     expect(sim.dispatch({ type: 'connect', source: 'app', target: replica }).ok).toBe(true);
+    // The new replica installs and starts first (D156).
+    runUntilStarted(sim);
 
     sim.dispatch({ type: 'setNodeUp', nodeId: 'db', up: false });
     run(sim, 2);

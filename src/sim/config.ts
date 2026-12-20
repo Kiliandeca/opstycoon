@@ -217,14 +217,29 @@ export const SIM_CONFIG = {
     vmBootSeconds: 10,
     /** How long a VM takes to stop before a resize's boot (D123). */
     vmStopSeconds: 1,
+    /** Game seconds a component takes to install on a VM, before its first start (D155, D156). */
+    installSeconds: 5,
+    /** Game seconds a moving component takes to stop on its old VM, before its install (D155). */
+    moveStopSeconds: 1,
     /** CPU the OS uses while a VM boots (D122), capped at the VM's vCPUs. _(unverified)_ */
     bootCpuCores: 1,
+    /**
+     * A component on a full VM is under CPU pressure (D152) when it got less than it wanted by more
+     * than this share of what it wanted, so measuring noise doesn't flag it.
+     */
+    pressureMissingShare: 0.1,
     /** Game seconds the service manager waits before launching an OOM-killed component again (D114). */
     restartDelaySeconds: 2,
     /** Memory footprints (D106), in MB unless noted. */
     memory: {
       /** Linux itself on a cloud VM: kernel, systemd, sshd, an agent. */
       osMb: 256,
+      /**
+       * The OS's and an app's memory wander by up to this share around their footprint, drifting
+       * every `noisePeriodSeconds`: a stand-in until memory follows the work (I-155).
+       */
+      noiseShare: 0.05,
+      noisePeriodSeconds: 5,
       lbMb: 50,
       /** Stand-in until apps have a language (I-134). */
       appMb: 512,

@@ -28,7 +28,7 @@ export function LineGraphs({ state, nodeId }: { state: ReadonlySimState; nodeId:
   return (
     <section className={styles.section}>
       <div className={styles.usageRow}>
-        <span>{search ? 'Queues' : 'Waiting'}</span>
+        <span>{search ? 'Queues' : 'Requests waiting'}</span>
         <span className={styles.usageNumbers}>
           {search ? (
             <>
@@ -68,7 +68,7 @@ export function LineGraphs({ state, nodeId }: { state: ReadonlySimState; nodeId:
         <SeriesGraph
           times={times}
           now={state.time}
-          label="Waiting"
+          label="Requests waiting"
           formatTop={count}
           limit={{ value: limits[node.type], label: 'limit' }}
           series={[

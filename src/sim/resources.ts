@@ -1,5 +1,6 @@
 import { SIM_CONFIG } from './config';
 import { markChanged } from './changes';
+import { smoothNoise } from './noise';
 import { beginStart, startProgress } from './starts';
 import { isRunning } from './vms';
 import type { DeepReadonly, JvmHeap, NodeId, Packet, SimNode, SimState, VmId, VmSizeId } from './types';
@@ -92,6 +93,11 @@ export function chargeDemand(state: SimState, nodeId: NodeId, seconds: number): 
  */
 export function cpuCores(state: DeepReadonly<SimState>, nodeId: NodeId): number {
   return state.cpuRates.get(nodeId) ?? 0;
+}
+
+/** CPU a node got over the last metrics window, in cores: what it used (D152). */
+export function cpuUsedCores(state: DeepReadonly<SimState>, nodeId: NodeId): number {
+  return state.cpuUsedRates.get(nodeId) ?? 0;
 }
 
 // ---- Memory ----------------------------------------------------------------------------------
@@ -238,6 +244,13 @@ export interface NodeUsage {
   readonly nodeId: NodeId;
   /** CPU the node wanted over the last metrics window, in cores. */
   readonly cpuCores: number;
+  /** CPU it got, in cores: less than it wanted when its VM is full (D152). */
+  readonly cpuUsedCores: number;
+  /**
+   * Under CPU pressure (D152): its VM is full and it got noticeably less than it wanted, as Linux's
+   * PSI reports tasks waiting for a CPU.
+   */
+  readonly cpuPressure: boolean;
   /** Memory it takes, in MB. 0 when it isn't running. */
   readonly memoryMb: number;
 }
@@ -269,7 +282,10 @@ export function vmUsage(state: DeepReadonly<SimState>, vmId: VmId): VmUsage | nu
   if (!vm) return null;
   const size = vmSize(vm.size);
   const nodes: NodeUsage[] = [];
-  const { osMb } = SIM_CONFIG.resources.memory;
+  const { noiseShare, noisePeriodSeconds } = SIM_CONFIG.resources.memory;
+  // The OS's and an app's memory wander a little around their footprint (D153).
+  const wobble = (key: string) => 1 + noiseShare * smoothNoise(key, state.time, noisePeriodSeconds);
+  const osMb = SIM_CONFIG.resources.memory.osMb * wobble(`os:${vmId}`);
   const booting = vm.booting;
   // A stopping VM's OS is still in memory until it is off (D123).
   const os =
@@ -290,15 +306,30 @@ export function vmUsage(state: DeepReadonly<SimState>, vmId: VmId): VmUsage | nu
     // A starting component's memory rises from nothing to its footprint as it starts (D113).
     const progress = vm.up && node.up ? startProgress(node) : null;
     const share = running ? 1 : (progress ?? 0);
-    const usage: NodeUsage = {
+    const active = running || progress !== null;
+    const usage = {
       nodeId: node.id,
       // A start uses CPU too (D115).
-      cpuCores: running || progress !== null ? cpuCores(state, node.id) : 0,
-      memoryMb: share > 0 && profile ? residentMb(node, profile, size.memoryMb) * share : 0,
+      cpuCores: active ? cpuCores(state, node.id) : 0,
+      cpuUsedCores: active ? Math.min(cpuCores(state, node.id), cpuUsedCores(state, node.id)) : 0,
+      memoryMb:
+        share > 0 && profile
+          ? residentMb(node, profile, size.memoryMb) *
+            share *
+            (profile.runtime === 'app' ? wobble(node.id) : 1)
+          : 0,
     };
     cpu += usage.cpuCores;
     memory += usage.memoryMb;
-    nodes.push(usage);
+    nodes.push({ ...usage, cpuPressure: false });
+  }
+  // Only a full VM puts pressure on its components: below its size, each gets what it wants.
+  if (cpu > size.vcpus) {
+    const { pressureMissingShare } = SIM_CONFIG.resources;
+    for (const [index, usage] of nodes.entries()) {
+      const missing = usage.cpuCores - usage.cpuUsedCores;
+      if (missing > usage.cpuCores * pressureMissingShare) nodes[index] = { ...usage, cpuPressure: true };
+    }
   }
   return {
     size,

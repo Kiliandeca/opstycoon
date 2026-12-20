@@ -347,6 +347,7 @@ export function restoreSave(state: SimState, save: SaveFile): void {
   state.replicationRates = new Map();
   state.replicationCounters = new Map();
   state.cpuRates = new Map();
+  state.cpuUsedRates = new Map();
   state.cpuWork = new Map();
   state.cpuDemandWork = new Map();
   state.vmHistory = new Map();

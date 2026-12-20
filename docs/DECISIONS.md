@@ -1102,3 +1102,82 @@ Append-only. Each entry: date, decision, why, and alternatives considered. To re
 - **Decision:** a hop between two VMs, or to and from a website, adds **10 ms** of network time (was 1 ms, D150). A hop within a VM stays free. A stage 2 read (6 hops) now spends about 60 ms in the network next to about 110 ms of CPU, so putting components together saves visible latency, traded against sharing the VM's CPU.
 - **Why:** The owner asked whether the real timings have a gameplay impact; at 1 ms the network was 2 to 5% of a request's latency, invisible next to CPU costs scaled 10 to 50 times real (D128, D129). They picked scaling the network too: "even if it's not realistic it still has limited impact 10ms is not much?" (2026-12-20). A real hop within an availability zone is about 0.3 ms one way (research/network-latency.md).
 - **Not decided yet:** the hop times of zones and regions (I-153), and faster links as an upgrade (I-154).
+
+## D152: A component under CPU pressure shows what it got against what it wanted (2026-12-20)
+
+- **Decision:** each component now records the CPU it **got** (what it used) beside what it **wanted** (D130).
+  - **Usage tab graph (option A):** its CPU graph draws what it got as a solid line, what it wanted dashed, and the gap hatched, with its VM's vCPUs dashed and room above them for what it wanted (see below). Its number reads "got 1.0 · wanted 2.8 vCPU" when they differ.
+  - **Notice (option C):** in the Overview and the Usage tab, an amber "**CPU pressure**: gets 1.0 of the 2.8 vCPU it wants. app-1 is full, shared with App 2.", with an **Open app-1** button that switches to the infrastructure view and opens that VM's card.
+  - The logical view shows nothing new (the owner's earlier rejection stands).
+- **Why:** The owner picked A + C from four mockups (2026-12-20). On the word, they first liked "throttled", then picked "CPU pressure" (Linux PSI's term, `/proc/pressure/cpu`) once told that "throttled" means a cgroup CPU limit (`cpu.max`, `nr_throttled`), which stays for capped components later (I-139, containers), where the fix differs.
+- **Settled during implementation (to review):**
+  - Under pressure means: its VM's CPU is at least 95% in use and it either got over 10% less than it wanted (`resources.pressureMissingShare`) or has requests waiting in its line, like PSI's "runnable but waiting for a CPU". Then the text reads "gets 1.0 vCPU while 19 requests wait".
+  - The notice stays 5 s after the last second under pressure, since an app's demand comes in bursts and a load balancer taking it out stops them.
+  - The CPU number in the infrastructure view's VM card is unchanged (still what its components wanted). Its CPU graph draws the same way as a component's (owner request, 2026-12-20): what it gave, at most its vCPUs, solid, and what its components wanted past that hatched.
+  - The CPU graph's scale leaves room above the VM's size for what it wanted, up to 3 times the VM (cut past that). Scaled to the VM alone, an app using its whole VM drew got and wanted as one flat line along the top (owner report, 2026-12-20).
+
+## D153: An app's and the OS's memory wobble by up to 5% (2026-12-20)
+
+- **Decision:** an app server's memory and each VM's OS memory wander smoothly around their footprint, by up to **±5%**, drifting to a new point every 5 s (`resources.memory.noiseShare`, `noisePeriodSeconds`). It's real memory: it counts in the VM's total and toward the OOM killer (D107). Databases, Redis, load balancers and the JVM's heap (D119) don't wobble.
+- **Why:** The owner asked for "a small noise in the memory of app, and OS too, something like +/- 5%, we will add the dynamic system later but for now only that" (2026-12-20): a flat 512 MB looked dead. Memory that follows the work stays proposed (I-155).
+- **Settled during implementation (to review):** the wobble is deterministic, a hash of the component and the time (`sim/noise.ts`), so it draws nothing from the simulation's random numbers and a seeded world keeps its traffic.
+
+## D154: Hovering a waiting gauge shows its count; the line is called "Requests waiting" (2026-12-20)
+
+- **Decision:** hovering a component's waiting gauge on the diagram (D134) shows a small tooltip with the line's count against its limit: `Requests waiting: 87 / 100`. This amends D134's "no count on the diagram": the count shows only on hover. In the component's card, the line's row and graph are labeled **Requests waiting** instead of "Waiting" (Overview and Usage tabs).
+- **Why:** The owner asked (2026-12-20) that the gauge have "a small tooltip that either say Waiting requests, have the number/max or something like that", and that the graph say "Requests Waiting instead of just Waiting to make it clear for the users". Out of four tooltip designs (one line; count and oldest wait; count and refusals; a number drawn beside the gauge), the owner chose the one line.
+- **Settled during implementation (to review):** the label is written in sentence case like the card's other labels ("Oldest wait"). Elasticsearch's tooltip names the fuller of its two queues, the one the gauge is filled by: `Search queue: 870 / 1,000` or `Write queue: …`. A collapsed group's gauge shows its fullest member's line (D066). The tooltip sits centered above the gauge, counts the pointer within 4 screen pixels of it, follows the count live, and hides while a mouse button is held (dragging or panning). After the owner's test (it jumped in width between 99 and 100), it takes the game's card colors (panel background, border and text) instead of an inverted light box, its digits are all one width, and the count is padded to the limit's width, so the box keeps one size. At the owner's request, the text changes at most once per second of real time while the same gauge is hovered; a newly hovered gauge shows its count at once.
+
+## D155: Moving a component takes time: stop, install, start by default, with two faster moves to unlock (2026-12-20)
+
+- **Decision:** a move (D036) is no longer instant (amends D037). There are three levels; the first is the default, the other two are **upgrades** unlocked later (the tech tree, GAME_DESIGN, isn't designed yet):
+
+  1. **Default, stop first:** the old copy **stops** (1 s, like D123), the component **installs** on the new VM, then **starts** there with its start time (D109). It's down for all three: long downtime.
+  2. **Upgrade 1, install first:** it installs on the new VM while the old copy **keeps serving**, then the old copy stops and the new one starts. Down only for the stop and the start.
+  3. **Upgrade 2, start first:** it installs and **starts** on the new VM while the old copy serves, then the wires follow the new copy and the old one stops: little or no downtime.
+
+  Before the upgrades, a player who wants no downtime does it by hand: create a new component, wire it, then delete the old one. The upgrades make the move a shortcut for the same thing, keeping the same component.
+
+  **Display:** the node in the logical view stays **one node**, with the **centered fill-bar button** of repairs and starts (D095, D111) reading **"Moving"** and a countdown (while the old copy serves, it serves under the button). In the infrastructure view, the new VM shows a **dashed ghost** of the component, "installing", with its progress. When it starts on the new VM, the ghost becomes the component and the button reads "Starting".
+
+- **Install time:** **5 s for every component**, on game time like starts (D110).
+- **While installing:** the ghost uses **no CPU and no memory** on its new VM: a real install is mostly downloading and unpacking, disk and network, which the game doesn't model. A VM too small for it shows only at the start, through the OOM killer (D107), as for any start.
+- **Why:** The owner asked (2026-12-20) that a move not be instant ("we should first stop the app then move it, it take 5s, then it take time to start on the new node"), and whether that time should be a setup/install time on the new VM. Shown two orders, the owner first chose install first as more realistic, then made the move a progression: "the default will be that you stop on the first then install and start having long downtime", install first as the first upgrade, and starting on the new VM before stopping the old one, the wires following it, as the second ("as game progress the move option become a shortcut"). Out of three displays (the node marked as moving with a ghost on the new VM; a ghost node in the logical view too; the infrastructure view only), the owner chose the first, keeping the existing centered button with "Moving". The owner chose 5 s for every install, and no CPU or memory while installing.
+- **Settled during implementation (to review):**
+  - The diagram button read "Moving" through the stop and the install (6 s), then "Starting"; replaced by one bar over the whole sequence (D157). The VM chips read "stopping" on the old VM, then "installing" (dashed, faded) and "starting" on the new one.
+  - While it stops, the component uses nothing on its old VM: its memory is freed at once.
+  - A **crashed** component moves at once (nothing to stop, nothing installed until it's repaired, and then it only starts). A component whose **old VM is down** skips the stop and installs on the new VM.
+  - A second move is refused while it stops; once it installs or starts on the new VM, a move starts over from that VM.
+  - **A VM going down during a move:** like any start, it ends the move where the component is. Killed during the stop, it stays on its old VM, down, and starts there when the VM comes back; killed during the install or start, it stays on the new VM and starts there when the VM comes back, without installing again. If the new VM is deleted during the stop, the component installs and starts on its old VM.
+  - Killing the component during a move cancels it the same way.
+  - A database moved while a replica was promoted comes back a replica (D031): every start that ends now checks for another primary, which also covers repairs.
+  - The "Move" level is the default one only: the upgrades wait for the tech tree.
+- **Still open:** how the upgrades are unlocked, cancelling a move, and a database's data (I-128).
+
+## D156: A new component installs for 5 s before it starts (2026-12-20)
+
+- **Decision:** a component dropped on the diagram goes **Installing** (5 s, D155) and then **Starting** (D111) before it serves, on the same centered button. Like a move's install, it uses no CPU or memory while installing. Restarts (a repair, the OOM killer, a VM coming back) don't reinstall: the software is already there.
+- **Why:** The owner's choice (2026-12-20): every new copy of a software goes through the same install, whether it's new or moved.
+
+## D157: One start button fills over the whole sequence, its text naming the phase (2026-12-20)
+
+- **Decision:** in the logical view, a component's centered button (D095, D111) shows **one bar over its whole sequence**: a move's stop, its install and its start (D155), or a new component's install and start (D156). Its text **names the phase it's in**, "Stopping", then "Installing", then "Starting", and its countdown is the time left **until it answers**, the whole rest of the sequence. This replaces D155's "Moving" text, and the card's status reads the same word.
+- **Why:** The owner's request (2026-12-20): "a single badge with all time added but the text change, so it goes x second as stopping, y second as moving/installing, z seconds as starting but the badge progress is the total time x+y+z".
+- **Settled during implementation (to review):** the countdown is the whole time left, not the phase's own; the middle phase reads "Installing" (the owner offered "moving/installing"). A start slowed by a full VM (D115) makes the countdown run slower, as before.
+
+## D158: The infrastructure view names each app's website on its entry (2026-12-20)
+
+- **Decision:** in the infrastructure view, a component's entry on its VM shows the same muted subtitle as its node in the logical view: an app server's **website** (`metroleaf.app`), a database's or Elasticsearch node's **cluster**.
+- **Why:** The owner's request (2026-12-20): with several apps on the VMs, nothing told which website each one served; "add the small app name like in the logical view, in the same color that is not very visible".
+- **Settled during implementation (to review):** clusters show too, as in the logical view. The subtitle is the first to shorten (with an ellipsis) when an entry is narrow, so the component's name stays readable.
+
+## D159: The Usage tab is called Metrics (2026-12-20)
+
+- **Decision:** the cards' **Usage** tab (components D124, VMs D120, websites D142) is renamed **Metrics** everywhere. Earlier entries that say "Usage tab" mean this tab.
+- **Why:** The owner's request (2026-12-20): "Rename usage tab to metrics everywhere".
+
+## D160: A VM's button fills over its stop and boot together (2026-12-20)
+
+- **Decision:** like a component's start (D157), a resized VM's centered button (D123) shows **one bar over its stop and its boot**, its text naming the phase, "Stopping" then "Booting", and its countdown running to when the VM is up. A reboot without a stop fills over its boot alone.
+- **Why:** The owner's request (2026-12-20): "Same thing the VM has stopping+booting, should be combined".
+- **Settled during implementation (to review):** the VM's bar ends when the VM is up; its components then show their own start on their nodes (D111), as before.

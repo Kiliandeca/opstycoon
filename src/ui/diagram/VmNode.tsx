@@ -98,6 +98,8 @@ function VmNodeView({ data, selected }: NodeProps<VmFlowNode>) {
                 className={cx(
                   styles.chip,
                   !view.running && !view.starting && styles.chipDown,
+                  // A component installing on this VM is not there yet: a dashed ghost (D155, D156).
+                  view.starting === 'installing' && styles.chipGhost,
                   chipSelection.selectedNodeId === node.id && styles.chipSelected,
                   'nodrag',
                   'nopan',
@@ -114,10 +116,14 @@ function VmNodeView({ data, selected }: NodeProps<VmFlowNode>) {
               >
                 <span className={styles.chipTag}>{tag}</span>
                 <span className={styles.chipLabel}>{node.label}</span>
-                {view.starting ? (
-                  <span className={styles.chipStarting}>
-                    {view.starting === 'restart' ? 'restarting' : 'starting'}
+                {/* What it belongs to, as on its node in the logical view: an app's website, a database's cluster. */}
+                {view.subtitle !== null && (
+                  <span className={styles.chipSubtitle} title={view.subtitle}>
+                    {view.subtitle}
                   </span>
+                )}
+                {view.starting ? (
+                  <span className={styles.chipStarting}>{view.starting}</span>
                 ) : (
                   (!node.up || node.oomKilled) && (
                     <span className={styles.chipState}>{node.oomKilled ? 'OOM killed' : 'crashed'}</span>

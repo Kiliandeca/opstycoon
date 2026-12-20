@@ -30,7 +30,7 @@ type Kind = 'vm' | 'node' | 'latency';
 
 const COLUMNS = {
   vm: ['cpuCores', 'memoryMb', 'vcpus', 'memoryLimitMb'],
-  node: ['cpuCores', 'memoryMb', 'waiting', 'writeWaiting', 'oldestWaitSeconds'],
+  node: ['cpuCores', 'memoryMb', 'waiting', 'writeWaiting', 'oldestWaitSeconds', 'cpuUsedCores', 'vcpus'],
   latency: ['p50Seconds', 'p95Seconds', 'servedPerSecond', 'failedPerSecond'],
 } as const satisfies Record<Kind, readonly string[]>;
 

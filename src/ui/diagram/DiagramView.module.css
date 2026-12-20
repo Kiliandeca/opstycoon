@@ -14,6 +14,25 @@
   pointer-events: none;
 }
 
+/* A waiting gauge's count on hover (D154), centered above the gauge, in the game's card colors.
+   Positioned by PacketLayer.tsx. Digits are all one width, and the count is padded to the limit's
+   width, so the box keeps its size and doesn't slide as the count changes. */
+.gaugeTooltip {
+  position: absolute;
+  z-index: 5;
+  padding: 4px 8px;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  background: var(--color-panel);
+  color: var(--color-text);
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  white-space: pre;
+  transform: translate(-50%, calc(-100% - 6px));
+  pointer-events: none;
+}
+
 /* Above the packet layer and the floating docks (palette and help card, z-index 10), so an open
    card is never hidden behind the component bar; below the host picker and dropdowns (20).
    Positioned by SelectionCard.tsx. */

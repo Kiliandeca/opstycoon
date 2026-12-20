@@ -174,7 +174,7 @@ function drawPackets(
 }
 
 /** The line gauge (D134): a thin bar this far left of the component's box, across its height. */
-const GAUGE_WIDTH = 5;
+export const GAUGE_WIDTH = 5;
 const GAUGE_GAP = 5;
 const GAUGE_INSET = 6;
 const GAUGE_TRACK = '#475569';
@@ -189,6 +189,8 @@ const GAUGE_FLASH_GROWTH = 6;
 export interface LineGauge {
   /** The node as drawn: a collapsed group's stack (D066) shows its fullest member's line. */
   readonly nodeId: NodeId;
+  /** The component whose line it shows: the node itself, or a stack's fullest member. */
+  readonly lineOf: NodeId;
   readonly x: number;
   readonly y: number;
   readonly height: number;
@@ -203,10 +205,11 @@ export interface LineGauge {
  * least `GAUGE_SHOW_AT` full, filled by how full it is, with its newest refusal (D133).
  */
 export function lineGauges(state: ReadonlySimState): LineGauge[] {
-  const fills = new Map<NodeId, number>();
+  const fills = new Map<NodeId, { fill: number; lineOf: NodeId }>();
   for (const nodeId of state.queues.keys()) {
     const id = displayIdOf(state, nodeId);
-    fills.set(id, Math.max(fills.get(id) ?? 0, lineFullness(state, nodeId)));
+    const fill = lineFullness(state, nodeId);
+    if (fill > (fills.get(id)?.fill ?? -1)) fills.set(id, { fill, lineOf: nodeId });
   }
   const refused = new Map<NodeId, number>();
   for (const outcome of state.outcomes) {
@@ -218,13 +221,14 @@ export function lineGauges(state: ReadonlySimState): LineGauge[] {
   }
   const stacks = displayIndex(state).stackPositions;
   const gauges: LineGauge[] = [];
-  for (const [nodeId, fill] of fills) {
+  for (const [nodeId, { fill, lineOf }] of fills) {
     if (fill < GAUGE_SHOW_AT) continue;
     const position = stacks.get(nodeId) ?? state.nodes.get(nodeId)?.position;
     if (!position) continue;
     const refusedAge = refused.get(nodeId);
     gauges.push({
       nodeId,
+      lineOf,
       x: position.x - GAUGE_GAP - GAUGE_WIDTH,
       y: position.y + GAUGE_INSET,
       height: NODE_HEIGHT - GAUGE_INSET * 2,
@@ -233,6 +237,25 @@ export function lineGauges(state: ReadonlySimState): LineGauge[] {
     });
   }
   return gauges;
+}
+
+/** How far around a gauge, in screen pixels, the pointer still counts as over it. */
+const GAUGE_HOVER_SLOP = 4;
+
+/** The gauge under a point of the diagram (flow coordinates), if any, for its tooltip. */
+export function gaugeAt(
+  gauges: readonly LineGauge[],
+  point: { x: number; y: number },
+  zoom: number,
+): LineGauge | undefined {
+  const slop = GAUGE_HOVER_SLOP / zoom;
+  return gauges.find(
+    (gauge) =>
+      point.x >= gauge.x - slop &&
+      point.x <= gauge.x + GAUGE_WIDTH + slop &&
+      point.y >= gauge.y - slop &&
+      point.y <= gauge.y + gauge.height + slop,
+  );
 }
 
 function drawLineGauges(ctx: CanvasRenderingContext2D, state: ReadonlySimState): void {

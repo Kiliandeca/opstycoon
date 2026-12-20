@@ -131,6 +131,25 @@
   text-overflow: ellipsis;
 }
 
+/* An app's website or a database's cluster, muted like the subtitle in the logical view. */
+.chipSubtitle {
+  overflow: hidden;
+  min-width: 0;
+  /* It gives way first when the chip is narrow: the name stays readable. */
+  flex-shrink: 10;
+  margin-left: auto;
+  color: var(--color-muted);
+  font-size: 10px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* After a subtitle, the state sits right beside it. */
+.chipSubtitle + .chipState,
+.chipSubtitle + .chipStarting {
+  margin-left: 0;
+}
+
 .chipState {
   margin-left: auto;
   color: var(--color-danger);
@@ -223,6 +242,14 @@
 }
 
 /* Starting or restarting (D111): not answering yet, nothing to repair. */
+/* Installing on this VM (D155, D156): not there yet, a dashed ghost. */
+.chipGhost {
+  border-style: dashed;
+  border-left-style: dashed;
+  background: transparent;
+  opacity: 0.75;
+}
+
 .chipStarting {
   margin-left: auto;
   color: var(--color-muted);

@@ -1,6 +1,6 @@
+import { startPhaseOf, startProgressOf, type StartPhase, type StartProgress } from './startPresenter';
 import {
   getDefinition,
-  isWaitingToRestart,
   isMarkedUnhealthy,
   isRunning,
   isSql,
@@ -41,8 +41,13 @@ export interface NodeView {
   readonly host: Readonly<Vm> | null;
   /** Its own process runs but its VM is down: rebooting the VM brings it back (D038, D116). */
   readonly hostDown: boolean;
-  /** Starting (D109) or restarting after the OOM killer (D111); null otherwise. */
-  readonly starting: 'start' | 'restart' | null;
+  /**
+   * Where it is in its start (D111): a move's stop or an install (D155, D156), the start, or a
+   * restart after the OOM killer; null otherwise.
+   */
+  readonly starting: StartPhase | null;
+  /** The start's word for its card and button: Stopping, Installing, Starting or Restarting. */
+  readonly startLabel: StartProgress['label'] | null;
   /** An Elasticsearch node's cluster health, shown on every node of the cluster (D094); else null. */
   readonly clusterHealth: IndexHealth | null;
 }
@@ -63,7 +68,8 @@ export function presentNode(state: ReadonlySimState, node: ReadonlySimNode): Nod
     running,
     host,
     hostDown,
-    starting: isLaunching(node) && !hostDown ? (node.starting?.kind ?? null) : null,
+    starting: hostDown ? null : startPhaseOf(node),
+    startLabel: hostDown ? null : (startProgressOf(node)?.label ?? null),
     clusterHealth: node.type === 'elasticsearch' ? (searchClusterView(state, node.id)?.health ?? null) : null,
   };
 }
@@ -192,9 +198,12 @@ function subtitleOf(state: ReadonlySimState, node: ReadonlySimNode): string | nu
   return null;
 }
 
-/** Starting or restarting, launched (D109, D111); not while waiting after an OOM kill (D114). */
+/**
+ * Stopping for a move, installing, starting or restarting (D109, D111, D155, D156); not while waiting after an
+ * OOM kill (D114).
+ */
 function isLaunching(node: ReadonlySimNode): boolean {
-  return node.up && node.starting !== undefined && !isWaitingToRestart(node);
+  return startPhaseOf(node) !== null;
 }
 
 function toneOf(node: ReadonlySimNode, running: boolean, unhealthy: boolean): NodeTone {
@@ -215,7 +224,7 @@ function badgesOf(
   if (downHost)
     badges.push(`${downHost.name} ${downHost.stopping ? 'stopping' : downHost.booting ? 'booting' : 'down'}`);
   else if (isLaunching(node)) {
-    badges.push(node.starting?.kind === 'restart' ? 'restarting' : 'starting');
+    badges.push((startProgressOf(node)?.label ?? 'Starting').toLowerCase());
   } else if (!running) badges.push(node.oomKilled ? 'OOM killed' : 'down');
   if (node.type === 'website' && node.dnsOutageRemaining > 0) badges.push('DNS down');
   if (isSql(node)) badges.push(sqlRoleName(node.type, node.role));

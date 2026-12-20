@@ -8,7 +8,7 @@ import graphStyles from './UsageGraph.module.css';
 
 /**
  * Latency and requests graphs over the last two minutes: p50 and p95 of the requests served in the
- * last 10 s (D101), and the requests served and failed per second. A website's Usage tab (D142)
+ * last 10 s (D101), and the requests served and failed per second. A website's Metrics tab (D142)
  * shows them for its requests; a load balancer's or app server's (D145) for its full request time.
  */
 export function LatencyGraphs({ state, nodeId }: { state: ReadonlySimState; nodeId: NodeId }) {

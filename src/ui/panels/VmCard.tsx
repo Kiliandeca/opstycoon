@@ -108,7 +108,7 @@ export function VmCard({ selectedVmId, onClose, pinned, onTogglePin }: Props) {
                           {view.running
                             ? view.typeName
                             : view.starting
-                              ? `${view.starting === 'restart' ? 'restarting' : 'starting'}`
+                              ? view.starting
                               : node.oomKilled
                                 ? 'OOM killed'
                                 : waitsForBoot
@@ -195,14 +195,14 @@ type VmTab = 'overview' | 'usage';
 
 const VM_TABS: readonly CardTab<VmTab>[] = [
   { id: 'overview', label: 'Overview' },
-  { id: 'usage', label: 'Usage' },
+  { id: 'usage', label: 'Metrics' },
 ];
 
 /** Colors of the components in the usage breakdown, in order (D102, mockup 1D). */
 const BREAKDOWN_COLORS = ['#8b9cc9', '#336791', '#c084fc', '#f472b6', '#2dd4bf', '#fbbf24'];
 
 /**
- * The Usage tab (D102, D120): CPU and memory now, their last two minutes, and the split per
+ * The Metrics tab (D102, D120, D159): CPU and memory now, their last two minutes, and the split per
  * component (mockup 1D).
  */
 function UsageSection({ vmId }: { vmId: VmId }) {

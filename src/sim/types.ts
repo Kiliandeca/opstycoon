@@ -59,6 +59,10 @@ export interface NodeSample {
   readonly time: number;
   /** CPU it wanted, in cores. */
   readonly cpuCores: number | null;
+  /** CPU it got, in cores (D152). Missing in history stored before D152. */
+  readonly cpuUsedCores?: number | null;
+  /** Its VM's vCPUs, the top of its CPU graph (D152). */
+  readonly vcpus?: number | null;
   /** Memory resident, what Linux sees, in MB. */
   readonly memoryMb: number | null;
   /**
@@ -106,8 +110,11 @@ export interface JvmHeap {
   usedMb: number;
 }
 
-/** Why a component is starting (D111): a first start (new, repaired, its VM back) or a restart after a crash. */
-export type StartKind = 'start' | 'restart';
+/**
+ * Why a component is starting (D111): a first start (new, repaired, its VM back), a restart after a
+ * crash, or a move to another VM (D155).
+ */
+export type StartKind = 'start' | 'restart' | 'move';
 
 export interface Starting {
   readonly kind: StartKind;
@@ -116,6 +123,23 @@ export interface Starting {
    * manager waits a moment. Meanwhile it shows as OOM killed and uses nothing. 0 or absent: launched.
    */
   waiting?: number;
+  /**
+   * A move (D155): game seconds left of stopping on its old VM, after which it goes to `moveTo`
+   * and installs there. Meanwhile it doesn't answer and uses nothing.
+   */
+  stopping?: number;
+  /** The VM a move goes to, once stopped (D155). */
+  moveTo?: VmId;
+  /**
+   * Game seconds left of installing on its VM (D155, D156), before the start itself. Meanwhile it
+   * uses no CPU and no memory: an install is downloading and unpacking.
+   */
+  installing?: number;
+  /**
+   * Game seconds of the stop and install planned before the start (D155, D156), so the button can
+   * fill over the whole sequence (D157). Absent: none.
+   */
+  readonly beforeStart?: number;
   /** Game seconds left of the start itself (D110), once launched. */
   remaining: number;
   /** The whole start, in game seconds, for the progress bar. */
@@ -387,8 +411,11 @@ export interface Vm {
   up: boolean;
   /** Its CPU and memory (D105). */
   size: VmSizeId;
-  /** Set while it boots after a reboot (D116): still down until `remaining` game seconds pass. */
-  booting?: { remaining: number; readonly total: number };
+  /**
+   * Set while it boots after a reboot (D116): still down until `remaining` game seconds pass.
+   * `afterStop`: the stop before it (D123), in game seconds, so its button fills over both (D160).
+   */
+  booting?: { remaining: number; readonly total: number; readonly afterStop?: number };
   /**
    * Set while it stops before a resize's boot (D123): already down, it boots once `remaining` game
    * seconds pass.
@@ -606,6 +633,11 @@ export interface SimState {
    * not saved.
    */
   cpuRates: Map<NodeId, number>;
+  /**
+   * CPU each node got over the last metrics window, in cores: what it used, below `cpuRates` when
+   * its VM is full (D152). Not saved.
+   */
+  cpuUsedRates: Map<NodeId, number>;
   /** CPU seconds each node spent in the current metrics window. Not saved. */
   cpuWork: Map<NodeId, number>;
   /**

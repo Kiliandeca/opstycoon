@@ -151,8 +151,9 @@ function runCommand(state: SimState, command: Command): CommandResult {
         app: command.app,
         vmId,
       });
-      // A new component starts before it's ready (D111). Scenarios and saves load running worlds.
-      beginStart(state, node, 'start');
+      // A new component installs, then starts before it's ready (D111, D156). Scenarios and saves
+      // load running worlds.
+      beginStart(state, node, 'start', { install: true });
       return { ok: true };
     }
     case 'removeNode':

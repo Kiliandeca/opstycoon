@@ -3,7 +3,7 @@ import { parseSave } from '../save';
 import type { Scenario } from '../scenarios/scenario';
 import { basicScenario } from '../scenarios/starter';
 import { Simulation } from '../simulation';
-import { runAndCollect, TEST_SEED } from '../testing';
+import { runAndCollect, runUntilStarted, TEST_SEED } from '../testing';
 
 /** The starter world whose load balancer works at `layer`, plus a second website with its own app server behind it. */
 function withSecondSite(layer: 4 | 7): Scenario {
@@ -115,8 +115,10 @@ describe('load balancer layers (D047)', () => {
       expect(s.dispatch({ type: 'connect', source: l4.id, target: app }).ok).toBe(true);
     }
     expect(s.dispatch({ type: 'connect', source: 'lb', target: l4.id }).ok).toBe(true);
-    // The starter website's requests have no app server of their own on the L7: all go to the L4.
-    runAndCollect(s, 2);
+    // The starter website's requests have no app server of their own on the L7: all go to the L4,
+    // once it has installed and started (D156) and passes its health checks.
+    runUntilStarted(s);
+    runAndCollect(s, 3);
     const outcomes = runAndCollect(s, 10);
     expect(outcomes.length).toBeGreaterThan(100);
     expect(outcomes.every((o) => o.result === 'served')).toBe(true);

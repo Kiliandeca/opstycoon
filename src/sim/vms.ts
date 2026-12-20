@@ -1,7 +1,7 @@
 import { markChanged, markTopologyChanged, markVmChanged } from './changes';
 import { clusterMembers, isSql } from './clusters';
 import { SIM_CONFIG } from './config';
-import { beginStart } from './starts';
+import { beginMove, beginStart } from './starts';
 import type { DeepReadonly, NodeId, Position, SimNode, SimState, Vm, VmId, VmSizeId } from './types';
 
 /**
@@ -167,7 +167,7 @@ export function advanceBoots(state: SimState, dt: number): void {
       if (stopping.remaining > 1e-9) continue;
       delete vm.stopping;
       const seconds = SIM_CONFIG.resources.vmBootSeconds;
-      vm.booting = { remaining: seconds, total: seconds };
+      vm.booting = { remaining: seconds, total: seconds, afterStop: stopping.total };
       markVmChanged(state, vm);
       continue;
     }
@@ -212,20 +212,20 @@ export function canSetHost(state: VmView, nodeId: NodeId, vmId: VmId): Result {
   if (!node) return error('Unknown node');
   if (node.vmId === null) return error('A website runs on no VM');
   if (!state.vms.has(vmId)) return error('Unknown VM');
+  if (node.starting?.stopping !== undefined) return error('It is already moving');
   return OK;
 }
 
-/** Move a component to another VM. Instant for now (D037): no downtime. */
+/**
+ * Move a component to another VM (D155): it stops, installs on the new VM, then starts there.
+ * No longer instant (amends D037).
+ */
 export function setHost(state: SimState, nodeId: NodeId, vmId: VmId): Result {
   const check = canSetHost(state, nodeId, vmId);
   if (!check.ok) return check;
   const node = state.nodes.get(nodeId);
   if (!node || node.vmId === vmId) return OK;
-  const wasRunning = isRunning(state, node);
-  node.vmId = vmId;
-  if (!wasRunning && isRunning(state, node)) demoteIfOtherPrimary(state, node);
-  markChanged(state, node);
-  markTopologyChanged(state);
+  beginMove(state, node, vmId);
   return OK;
 }
 

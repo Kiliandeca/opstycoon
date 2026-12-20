@@ -38,6 +38,9 @@ function vmWith(types: SimNode['type'][], size: VmSizeId = SIM_CONFIG.resources.
   return { sim, vmId: vm.id };
 }
 
+/** The OS's memory on a VM right now: it wanders a little around its footprint (D153). */
+const osNow = (sim: Simulation, vmId: string): number => vmUsage(sim.getState(), vmId)?.os.memoryMb ?? 0;
+
 describe('VM sizes (D105)', () => {
   it('gives a new VM 2 vCPU and 4 GB, and resizes it from the list only', () => {
     const { sim, vmId } = vmWith([]);
@@ -156,7 +159,10 @@ describe('Memory footprints by runtime family (D106)', () => {
     const usage = vmUsage(sim.getState(), vmId);
     // 4 GB: Elasticsearch's heap is 2,048 MB, a quarter of it resident once started.
     const baseline = 2048 * mem.jvmBaselineHeapShare + mem.jvmOffHeapMb;
-    expect(usage?.memoryMb).toBe(mem.osMb + mem.mysqlBufferPoolMb + mem.mysqlProcessMb + baseline);
+    expect(usage?.memoryMb).toBeCloseTo(
+      osNow(sim, vmId) + mem.mysqlBufferPoolMb + mem.mysqlProcessMb + baseline,
+      6,
+    );
 
     sim.dispatch({ type: 'setVmUp', vmId, up: false });
     expect(vmUsage(sim.getState(), vmId)?.memoryMb).toBe(0);
@@ -181,7 +187,10 @@ describe('JVM heap (D119)', () => {
     allocate(sim, es, 5000);
     const heap = jvmHeap(sim.getState(), es as SimNode);
     expect(heap?.residentMb).toBe(2048);
-    expect(vmUsage(sim.getState(), vmId)?.memoryMb).toBe(mem.osMb + 2048 + mem.jvmOffHeapMb);
+    expect(vmUsage(sim.getState(), vmId)?.memoryMb).toBeCloseTo(
+      osNow(sim, vmId) + 2048 + mem.jvmOffHeapMb,
+      6,
+    );
   });
 
   it('collects garbage when heap used reaches 70%, back to the live data: a sawtooth', () => {
@@ -231,13 +240,16 @@ describe('OOM killer (D107)', () => {
   it('raises a starting component’s memory with its start, from nothing to its footprint (D113)', () => {
     const { sim, vmId } = vmWith([]);
     sim.dispatch({ type: 'addNode', componentType: 'postgres', position: origin, host: vmId });
-    expect(vmUsage(sim.getState(), vmId)?.memoryMb).toBe(mem.osMb);
+    expect(vmUsage(sim.getState(), vmId)?.memoryMb).toBeCloseTo(osNow(sim, vmId), 6);
+    // Installing uses no memory (D156); then it rises with the start.
+    run(sim, SIM_CONFIG.resources.installSeconds);
+    expect(vmUsage(sim.getState(), vmId)?.memoryMb).toBeCloseTo(osNow(sim, vmId), 6);
     run(sim, start.postgres / 2);
     const postgres = mem.postgresSharedBuffersMb + mem.postgresProcessesMb;
     const half = postgres / 2;
-    expect(vmUsage(sim.getState(), vmId)?.memoryMb).toBeCloseTo(mem.osMb + half, -1);
+    expect(vmUsage(sim.getState(), vmId)?.memoryMb).toBeCloseTo(osNow(sim, vmId) + half, -1);
     runUntilStarted(sim);
-    expect(vmUsage(sim.getState(), vmId)?.memoryMb).toBe(mem.osMb + postgres);
+    expect(vmUsage(sim.getState(), vmId)?.memoryMb).toBeCloseTo(osNow(sim, vmId) + postgres, 6);
   });
 
   it('kills a JVM whose heap grows past the free memory minutes after it started, then restarts it', () => {
@@ -299,7 +311,7 @@ describe('CPU during a start (D115)', () => {
     const { sim, vmId } = vmWith([], '4c-8g');
     sim.dispatch({ type: 'addNode', componentType: 'elasticsearch', position: origin, host: vmId });
     sim.dispatch({ type: 'addNode', componentType: 'postgres', position: origin, host: vmId });
-    run(sim, 2);
+    run(sim, SIM_CONFIG.resources.installSeconds + 2);
     const usage = vmUsage(sim.getState(), vmId);
     const [es, pg] = [...sim.getState().nodes.values()];
     const coresOf = (id: string | undefined) => usage?.nodes.find((row) => row.nodeId === id)?.cpuCores;
@@ -315,7 +327,7 @@ describe('CPU during a start (D115)', () => {
       position: origin,
       host: roomy.vmId,
     });
-    run(roomy.sim, start.jvm + 0.1);
+    run(roomy.sim, SIM_CONFIG.resources.installSeconds + start.jvm + 0.1);
     expect([...roomy.sim.getState().nodes.values()][0]?.starting).toBeUndefined();
 
     // A JVM start wants 1.5 cores; on 1 vCPU it gets 2/3 of that, so it takes 1.5 times as long.
@@ -327,7 +339,7 @@ describe('CPU during a start (D115)', () => {
       host: tight.vmId,
     });
     const [es] = [...tight.sim.getState().nodes.values()];
-    run(tight.sim, start.jvm);
+    run(tight.sim, SIM_CONFIG.resources.installSeconds + start.jvm);
     expect(es?.starting?.remaining).toBeCloseTo(start.jvm / 3, 0);
     expect(vmUsage(tight.sim.getState(), tight.vmId)?.cpuShare).toBeCloseTo(1, 1);
     run(tight.sim, start.jvm * 0.5 + 0.1);
@@ -343,7 +355,8 @@ describe('VM history for the graphs (D120)', () => {
     run(sim, 3);
     expect(history().length).toBe(Math.min(before + 3, 120));
     const last = history().at(-1);
-    expect(last?.memoryMb).toBeCloseTo(vmUsage(sim.getState(), vmId)?.memoryMb ?? 0, 5);
+    // The OS's memory wanders a little between the sample and now (D153).
+    expect(last?.memoryMb).toBeCloseTo(vmUsage(sim.getState(), vmId)?.memoryMb ?? 0, -1);
     expect(last?.cpuCores).toBeGreaterThanOrEqual(0);
     expect(last).toMatchObject({ vcpus: 2, memoryLimitMb: 4096 });
 
@@ -372,12 +385,15 @@ describe('VM boot usage (D122)', () => {
     run(sim, SIM_CONFIG.resources.vmBootSeconds / 2);
     const half = vmUsage(sim.getState(), vmId);
     expect(half?.os.cpuCores).toBe(1);
-    expect(half?.memoryMb).toBeCloseTo(osMb / 2, -1);
+    // The OS's memory wanders by up to 5% (D153).
+    expect(Math.abs((half?.memoryMb ?? 0) - osMb / 2)).toBeLessThanOrEqual((osMb / 2) * 0.06);
     // Nothing else runs yet: the components start once the boot ends.
     expect(half?.nodes.every((row) => row.cpuCores === 0 && row.memoryMb === 0)).toBe(true);
 
     run(sim, SIM_CONFIG.resources.vmBootSeconds / 2 + 0.1);
-    expect(vmUsage(sim.getState(), vmId)?.os).toEqual({ cpuCores: 0, memoryMb: osMb });
+    const os = vmUsage(sim.getState(), vmId)?.os;
+    expect(os?.cpuCores).toBe(0);
+    expect(Math.abs((os?.memoryMb ?? 0) - osMb)).toBeLessThanOrEqual(osMb * 0.05);
   });
 
   it('caps the boot CPU at the VM vCPUs and uses nothing while down', () => {

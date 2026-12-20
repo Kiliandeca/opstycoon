@@ -50,6 +50,7 @@ export function updateMetrics(state: SimState, dt: number): void {
   // A starved node used less than it was asked to do: its demand is the larger (D130).
   const cpuRates = new Map<string, number>();
   for (const [nodeId, work] of state.cpuWork) cpuRates.set(nodeId, work / seconds);
+  state.cpuUsedRates = new Map(cpuRates);
   for (const [nodeId, work] of state.cpuDemandWork) {
     cpuRates.set(nodeId, Math.max(cpuRates.get(nodeId) ?? 0, work / seconds));
   }
@@ -99,6 +100,8 @@ function sampleVms(state: SimState): void {
       const point: NodeSample = {
         time: state.time,
         cpuCores: active ? row.cpuCores : null,
+        cpuUsedCores: active ? row.cpuUsedCores : null,
+        vcpus: size.vcpus,
         memoryMb: active ? row.memoryMb : null,
         waiting: active ? (pool('line') ?? pool('search')) : null,
         writeWaiting: active ? pool('write') : null,

@@ -15,6 +15,7 @@ import {
   type ReadonlySimNode,
   type ReadonlySimState,
   type Vm,
+  type VmId,
 } from '../../sim';
 import { Fragment, useEffect, useState } from 'react';
 import { cx } from '../classNames';
@@ -26,6 +27,7 @@ import { appProfile, appRequirements, presentNode, showsForwarded } from '../pre
 import { useSimState, useSimulation } from '../simulation/hooks';
 import { CardTabs, type CardTab } from './CardTabs';
 import { ComponentUsage } from './ComponentUsage';
+import { CpuPressureNotice } from './CpuPressureNotice';
 import { GroupCard } from './GroupCard';
 import styles from './Inspector.module.css';
 import { PinButton } from './PinButton';
@@ -40,6 +42,8 @@ interface Props {
   /** A pinned card stays open when the selection changes (D061). */
   readonly pinned: boolean;
   readonly onTogglePin: () => void;
+  /** Opens a VM's card in the infrastructure view, from a CPU pressure notice (D152). */
+  readonly onOpenVm?: (vmId: VmId) => void;
 }
 
 /**
@@ -47,7 +51,7 @@ interface Props {
  * (D018); the player can drag it by its header and pin it (D061). Renders nothing when the node
  * doesn't exist.
  */
-export function Inspector({ selectedNodeId, onClose, pinned, onTogglePin }: Props) {
+export function Inspector({ selectedNodeId, onClose, pinned, onTogglePin, onOpenVm }: Props) {
   const state = useSimState();
   const node = findNode(state, selectedNodeId);
   const group = selectedNodeId === null ? undefined : state.groups.get(selectedNodeId);
@@ -69,6 +73,7 @@ export function Inspector({ selectedNodeId, onClose, pinned, onTogglePin }: Prop
         onClose={onClose}
         pinned={pinned}
         onTogglePin={onTogglePin}
+        onOpenVm={onOpenVm}
       />
     </aside>
   );
@@ -80,13 +85,14 @@ interface DetailsProps {
   readonly onClose: () => void;
   readonly pinned: boolean;
   readonly onTogglePin: () => void;
+  readonly onOpenVm?: (vmId: VmId) => void;
 }
 
 type WebsiteTab = 'overview' | 'usage' | 'dns';
 
 const WEBSITE_TABS: readonly CardTab<WebsiteTab>[] = [
   { id: 'overview', label: 'Overview' },
-  { id: 'usage', label: 'Usage' },
+  { id: 'usage', label: 'Metrics' },
   { id: 'dns', label: 'DNS' },
 ];
 
@@ -96,7 +102,7 @@ type SearchTab = 'node' | 'cluster' | 'usage';
 const SEARCH_TABS: readonly CardTab<SearchTab>[] = [
   { id: 'node', label: 'Node' },
   { id: 'cluster', label: 'Cluster' },
-  { id: 'usage', label: 'Usage' },
+  { id: 'usage', label: 'Metrics' },
 ];
 
 /** Any other component's card (D124): what it is and does, and what it uses. */
@@ -104,10 +110,10 @@ type ComponentTab = 'overview' | 'usage';
 
 const COMPONENT_TABS: readonly CardTab<ComponentTab>[] = [
   { id: 'overview', label: 'Overview' },
-  { id: 'usage', label: 'Usage' },
+  { id: 'usage', label: 'Metrics' },
 ];
 
-function NodeDetails({ state, node, onClose, pinned, onTogglePin }: DetailsProps) {
+function NodeDetails({ state, node, onClose, pinned, onTogglePin, onOpenVm }: DetailsProps) {
   const simulation = useSimulation();
   const view = presentNode(state, node);
   const [websiteTab, setWebsiteTab] = useState<WebsiteTab>('overview');
@@ -168,15 +174,9 @@ function NodeDetails({ state, node, onClose, pinned, onTogglePin }: DetailsProps
       </header>
       <p className={styles.title}>{view.title}</p>
       <p className={cx(styles.status, styles[view.tone])}>
-        {view.running
-          ? 'Running'
-          : view.starting === 'restart'
-            ? 'Restarting'
-            : view.starting
-              ? 'Starting'
-              : 'Down'}
+        {view.running ? 'Running' : (view.startLabel ?? 'Down')}
         {view.badges
-          .filter((b) => b !== 'down' && b !== 'starting' && b !== 'restarting')
+          .filter((b) => b !== 'down' && b !== view.startLabel?.toLowerCase())
           .map((badge) => ` · ${badge}`)}
       </p>
 
@@ -205,6 +205,7 @@ function NodeDetails({ state, node, onClose, pinned, onTogglePin }: DetailsProps
           {searchTab === 'node' ? (
             <>
               {metrics}
+              <CpuPressureNotice state={state} nodeId={node.id} onOpenVm={onOpenVm} />
               {view.host && <HostControl state={state} node={node} host={view.host} />}
               <SearchNodeSection state={state} nodeId={node.id} />
               <ShardList state={state} nodeId={node.id} />
@@ -215,16 +216,17 @@ function NodeDetails({ state, node, onClose, pinned, onTogglePin }: DetailsProps
               <IndexList state={state} nodeId={node.id} />
             </>
           ) : (
-            <ComponentUsage state={state} nodeId={node.id} />
+            <ComponentUsage state={state} nodeId={node.id} onOpenVm={onOpenVm} />
           )}
         </CardTabs>
       ) : (
         <CardTabs tabs={COMPONENT_TABS} active={componentTab} onChange={setComponentTab}>
           {componentTab === 'usage' ? (
-            <ComponentUsage state={state} nodeId={node.id} />
+            <ComponentUsage state={state} nodeId={node.id} onOpenVm={onOpenVm} />
           ) : (
             <>
               {metrics}
+              <CpuPressureNotice state={state} nodeId={node.id} onOpenVm={onOpenVm} />
               {view.host && <HostControl state={state} node={node} host={view.host} />}
               {node.type === 'appServer' && <AppSection state={state} node={node} />}
               {isSql(node) && <ClusterControl key={node.id} node={node} />}

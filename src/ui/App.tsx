@@ -71,6 +71,10 @@ function Game() {
                   nodePins.unpin(nodeId);
                   if (selectedNodeId === nodeId) setSelectedNodeId(null);
                 }}
+                onOpenVm={(vmId) => {
+                  setView('infrastructure');
+                  setSelectedVmId(vmId);
+                }}
               />
             )}
           />
@@ -102,6 +106,7 @@ function Game() {
                   infraNodePins.unpin(nodeId);
                   if (selectedInfraNodeId === nodeId) setSelectedInfraNodeId(null);
                 }}
+                onOpenVm={setSelectedVmId}
               />
             )}
           />

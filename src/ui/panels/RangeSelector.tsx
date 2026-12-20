@@ -2,7 +2,7 @@ import { cx } from '../classNames';
 import { GRAPH_RANGES, rangeLabel, setGraphRange, useGraphRange } from '../graphRange';
 import styles from './RangeSelector.module.css';
 
-/** The usage graphs' range, at the top of each Usage tab: one choice for every card (D146). */
+/** The usage graphs' range, at the top of each Metrics tab: one choice for every card (D146). */
 export function RangeSelector() {
   const range = useGraphRange();
   return (
