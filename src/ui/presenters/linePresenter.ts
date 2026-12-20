@@ -36,3 +36,11 @@ export function gaugeTooltip(state: ReadonlySimState, nodeId: NodeId): string | 
   const waiting = fullest.waiting.toLocaleString('en-US').padStart(limit.length, FIGURE_SPACE);
   return `${LINE_LABEL[fullest.pool]}: ${waiting} / ${limit}`;
 }
+
+/**
+ * A collapsed group's gauge tooltip (D166): only how many members' lines are at least half full,
+ * "Waiting lines: 2 of 4 at least half full".
+ */
+export function groupLineTooltip(group: { affected: number; members: number }): string {
+  return `Waiting lines: ${group.affected} of ${group.members} at least half full`;
+}

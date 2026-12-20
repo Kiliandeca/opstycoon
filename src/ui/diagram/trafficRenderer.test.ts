@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { SIM_CONFIG, type Outcome, type ReadonlySimState } from '../../sim';
 import { ladderStage1 } from '../../sim/scenarios/ladder';
+import { starterScenario } from '../../sim/scenarios/starter';
 import { run, TEST_SEED, testSimulation } from '../../sim/testing';
 import {
   FAILURE_PULSE_MIN_INTERVAL,
@@ -8,8 +9,16 @@ import {
   GAUGE_WIDTH,
   gaugeAt,
   lineGauges,
+  holdBars,
+  PRESSURE_MIN_SHOW_MS,
+  PRESSURE_INSET,
+  PRESSURE_REFRESH_MS,
+  pressureBarAt,
+  pressureBarPlace,
+  pressureBars,
   selectFailurePulses,
 } from './trafficRenderer';
+import { NODE_HEIGHT, NODE_WIDTH } from './geometry';
 
 const failure = (nodeId: string, time: number, packetId: number): Outcome => ({
   packetId,
@@ -104,5 +113,99 @@ describe('line gauges (D134)', () => {
     expect(gaugeAt(gauges, { x: app.x - 10, y: middle.y }, 1)).toBeUndefined();
     expect(gaugeAt(gauges, { x: app.x - 10, y: middle.y }, 0.25)).toBe(app);
     expect(gaugeAt(gauges, { x: app.x, y: app.y + app.height + 10 }, 1)).toBeUndefined();
+  });
+});
+
+describe('CPU pressure bars (D166)', () => {
+  it('draws a bar under a starved component, filled by the share it gets, and none once it recovers', () => {
+    const sim = testSimulation({ seed: TEST_SEED, scenario: ladderStage1 });
+    run(sim, 10);
+    expect(pressureBars(sim.getState())).toEqual([]);
+    sim.dispatch({ type: 'setWebsiteUsers', nodeId: 'website', users: 3000 });
+    sim.dispatch({ type: 'setHost', nodeId: 'pg-1', vmId: 'vm-app-1' });
+    run(sim, 40);
+    const bar = pressureBars(sim.getState()).find((candidate) => candidate.nodeId === 'app-1');
+    const app = sim.getState().nodes.get('app-1');
+    expect(bar).toMatchObject({
+      width: NODE_WIDTH - PRESSURE_INSET,
+      x: (app?.position.x ?? 0) + PRESSURE_INSET,
+    });
+    expect(bar?.y).toBeGreaterThan((app?.position.y ?? 0) + NODE_HEIGHT);
+    expect(bar?.share).toBeGreaterThan(0);
+    expect(bar?.share).toBeLessThanOrEqual(1);
+    // Hovering it finds it, with a few pixels of slack.
+    if (bar) expect(pressureBarAt([bar], { x: bar.x + 10, y: bar.y - 2 }, 1)?.pressureOf).toBe('app-1');
+    expect(pressureBarAt(bar ? [bar] : [], { x: 0, y: 0 }, 1)).toBeUndefined();
+
+    sim.dispatch({ type: 'setWebsiteUsers', nodeId: 'website', users: 100 });
+    run(sim, 60);
+    expect(pressureBars(sim.getState()).find((candidate) => candidate.nodeId === 'app-1')).toBeUndefined();
+  });
+});
+
+describe('CPU pressure bar refresh (D166)', () => {
+  const bar = { nodeId: 'app-1', pressureOf: 'app-1', x: 0, y: 0, width: 100, share: 0.6 };
+  const here = () => ({ x: 0, y: 0, width: 100 });
+
+  it('holds the drawn share for the refresh interval, then takes the latest', () => {
+    const shown = new Map();
+    expect(holdBars(shown, [bar], 1000, here)[0]?.share).toBe(0.6);
+    expect(holdBars(shown, [{ ...bar, share: 0.3 }], 1000 + PRESSURE_REFRESH_MS - 1, here)[0]?.share).toBe(
+      0.6,
+    );
+    expect(holdBars(shown, [{ ...bar, share: 0.3 }], 1000 + PRESSURE_REFRESH_MS, here)[0]?.share).toBe(0.3);
+  });
+
+  it('keeps a bar that stops starving until it has shown for the minimum time', () => {
+    const shown = new Map();
+    holdBars(shown, [bar], 1000, here);
+    expect(holdBars(shown, [], 1000 + PRESSURE_MIN_SHOW_MS - 1, here)).toHaveLength(1);
+    expect(holdBars(shown, [], 1000 + PRESSURE_MIN_SHOW_MS, here)).toEqual([]);
+    // Showing again starts a new minimum time.
+    holdBars(shown, [bar], 5000, here);
+    expect(holdBars(shown, [], 5001, here)).toHaveLength(1);
+  });
+
+  it('drops a held bar at once when its box is no longer drawn, and follows it when it moves', () => {
+    const shown = new Map();
+    holdBars(shown, [bar], 1000, here);
+    const moved = holdBars(shown, [], 1100, () => ({ x: 50, y: 60, width: 100 }));
+    expect(moved[0]).toMatchObject({ x: 50, y: 60 });
+    expect(holdBars(shown, [], 1200, () => undefined)).toEqual([]);
+  });
+
+  it('finds no place for a node once it is grouped into a collapsed stack', () => {
+    const sim = testSimulation({ seed: TEST_SEED, scenario: starterScenario });
+    const pg = sim.getState().nodes.get('pg-1');
+    expect(pressureBarPlace(sim.getState(), 'pg-1')).toEqual({
+      x: (pg?.position.x ?? 0) + PRESSURE_INSET,
+      y: (pg?.position.y ?? 0) + NODE_HEIGHT + 4,
+      width: NODE_WIDTH - PRESSURE_INSET,
+    });
+    sim.dispatch({ type: 'group', items: ['pg-1', 'pg-2'] });
+    expect(pressureBarPlace(sim.getState(), 'pg-1')).toBeUndefined();
+    expect(pressureBarPlace(sim.getState(), 'no-such-node')).toBeUndefined();
+  });
+});
+
+describe('collapsed groups (D166)', () => {
+  it('counts the starving members and the members with a half-full line', () => {
+    const sim = testSimulation({ seed: TEST_SEED, scenario: starterScenario });
+    sim.dispatch({ type: 'group', items: ['app-1', 'app-2', 'app-3'] });
+    const groupId = [...sim.getState().groups.keys()][0] ?? '';
+    sim.dispatch({ type: 'setWebsiteUsers', nodeId: 'website', users: 20000 });
+    sim.dispatch({ type: 'setHost', nodeId: 'pg-1', vmId: 'vm-app-1' });
+    run(sim, 40);
+    const state = sim.getState();
+    const bar = pressureBars(state).find((candidate) => candidate.nodeId === groupId);
+    expect(bar?.group?.members).toBe(3);
+    expect(bar?.group?.affected).toBeGreaterThanOrEqual(1);
+    const gauge = lineGauges(state).find((candidate) => candidate.nodeId === groupId);
+    expect(gauge?.group?.members).toBe(3);
+    expect(gauge?.group?.affected).toBeGreaterThanOrEqual(1);
+    // A node drawn as itself has no count.
+    expect(pressureBars(state).every((candidate) => candidate.nodeId === groupId || !candidate.group)).toBe(
+      true,
+    );
   });
 });

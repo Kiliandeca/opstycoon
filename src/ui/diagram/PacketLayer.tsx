@@ -5,14 +5,23 @@ import { useFrame, useSimulation } from '../simulation/hooks';
 import styles from './DiagramView.module.css';
 import { FlowTracker } from './flowLines';
 import { getWireStyle } from '../displaySettings';
-import { gaugeTooltip } from '../presenters/linePresenter';
+import { groupPressureTooltip, pressureTooltip } from '../presenters/cpuPressurePresenter';
+import { gaugeTooltip, groupLineTooltip } from '../presenters/linePresenter';
 import { ThrottledText } from './throttledText';
-import { drawTraffic, GAUGE_WIDTH, gaugeAt, lineGauges } from './trafficRenderer';
+import {
+  drawTraffic,
+  GAUGE_WIDTH,
+  gaugeAt,
+  lineGauges,
+  PRESSURE_HEIGHT,
+  drawnPressureBars,
+  pressureBarAt,
+} from './trafficRenderer';
 
 /**
  * Transparent canvas over the diagram that redraws packets every frame (D010). The canvas lets
  * the pointer through, so it watches the pointer over the diagram to show a waiting gauge's
- * tooltip (D154), kept up to date every frame like the gauge itself.
+ * tooltip (D154) or a CPU pressure bar's (D166), its text changing at most once a second.
  */
 export function PacketLayer() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -79,26 +88,55 @@ function showGaugeTooltip(
 ): void {
   if (!tooltip) return;
   const rect = canvas.getBoundingClientRect();
-  const gauge =
-    pointer &&
-    gaugeAt(
-      lineGauges(state),
-      {
-        x: (pointer.x - rect.left - viewport.x) / viewport.zoom,
-        y: (pointer.y - rect.top - viewport.y) / viewport.zoom,
-      },
-      viewport.zoom,
-    );
-  const text = gauge && gaugeTooltip(state, gauge.lineOf);
-  if (!gauge || !text) {
+  const point = pointer && {
+    x: (pointer.x - rect.left - viewport.x) / viewport.zoom,
+    y: (pointer.y - rect.top - viewport.y) / viewport.zoom,
+  };
+  const target = point && hovered(state, point, viewport.zoom);
+  if (!target) {
     tooltip.hidden = true;
     throttle.reset();
     return;
   }
-  const shown = throttle.next(gauge.nodeId, text, performance.now());
+  const shown = throttle.next(target.key, target.text, performance.now());
   if (tooltip.textContent !== shown) tooltip.textContent = shown;
-  // Centered above the gauge's top (the CSS shifts it), clear of the component's box.
-  tooltip.style.left = `${(gauge.x + GAUGE_WIDTH / 2) * viewport.zoom + viewport.x}px`;
-  tooltip.style.top = `${gauge.y * viewport.zoom + viewport.y}px`;
+  if (styles.tooltipBelow) tooltip.classList.toggle(styles.tooltipBelow, target.below);
+  tooltip.style.left = `${target.x * viewport.zoom + viewport.x}px`;
+  tooltip.style.top = `${target.y * viewport.zoom + viewport.y}px`;
   tooltip.hidden = false;
+}
+
+/** What the pointer is over: a waiting gauge (D154) or a CPU pressure bar (D166), and its text. */
+function hovered(
+  state: ReadonlySimState,
+  point: { x: number; y: number },
+  zoom: number,
+): { key: string; text: string; x: number; y: number; below: boolean } | undefined {
+  const gauge = gaugeAt(lineGauges(state), point, zoom);
+  const gaugeText =
+    gauge && (gauge.group ? groupLineTooltip(gauge.group) : gaugeTooltip(state, gauge.lineOf));
+  // Centered above the gauge's top (the CSS shifts it), clear of the component's box.
+  if (gauge && gaugeText) {
+    return {
+      key: `gauge:${gauge.nodeId}`,
+      text: gaugeText,
+      x: gauge.x + GAUGE_WIDTH / 2,
+      y: gauge.y,
+      below: false,
+    };
+  }
+  const bar = pressureBarAt(drawnPressureBars(), point, zoom);
+  const barText =
+    bar && (bar.group ? groupPressureTooltip(bar.group) : pressureTooltip(state, bar.pressureOf));
+  // Centered under the bar, clear of the component's box.
+  if (bar && barText) {
+    return {
+      key: `cpu:${bar.nodeId}`,
+      text: barText,
+      x: bar.x + bar.width / 2,
+      y: bar.y + PRESSURE_HEIGHT,
+      below: true,
+    };
+  }
+  return undefined;
 }

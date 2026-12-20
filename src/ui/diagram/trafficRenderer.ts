@@ -1,4 +1,5 @@
 import { lineFullness, SIM_CONFIG, type NodeId, type ReadonlySimState } from '../../sim';
+import { cpuPressure, liveCpu } from '../presenters/cpuPressurePresenter';
 import { TRAFFIC_COLORS } from '../presenters/trafficColors';
 import { FlowTracker, flowLineWidths, lineDrawOrder, type HopFlow } from './flowLines';
 import { PROTOCOL_STYLE, replicationColor, type PortShape } from '../presenters/componentStyle';
@@ -68,6 +69,7 @@ export function drawTraffic(
   drawFlowLines(ctx, state, flows, packetRadius(zoom) * 2, curved);
   drawPackets(ctx, state, zoom, flows, curved);
   drawLineGauges(ctx, state);
+  drawPressureBars(ctx, state);
   drawReplication(ctx, state, zoom);
   ctx.globalAlpha = 1;
 }
@@ -198,6 +200,19 @@ export interface LineGauge {
   readonly fill: number;
   /** Age (0..1) of the newest refusal there, if one is still showing. */
   readonly refusedAge?: number;
+  /** A collapsed group's stack: how many members' lines are at least `GAUGE_SHOW_AT` full, of how many. */
+  readonly group?: GroupCount;
+}
+
+/** How many members of a collapsed group (D066) a bar or gauge stands for, of how many. */
+export interface GroupCount {
+  readonly affected: number;
+  readonly members: number;
+}
+
+/** The member count of a collapsed group's stack, or undefined for a node drawn as itself. */
+function groupSize(state: ReadonlySimState, displayId: NodeId): number | undefined {
+  return state.groups.get(displayId)?.members.length;
 }
 
 /**
@@ -206,10 +221,12 @@ export interface LineGauge {
  */
 export function lineGauges(state: ReadonlySimState): LineGauge[] {
   const fills = new Map<NodeId, { fill: number; lineOf: NodeId }>();
+  const showing = new Map<NodeId, number>();
   for (const nodeId of state.queues.keys()) {
     const id = displayIdOf(state, nodeId);
     const fill = lineFullness(state, nodeId);
     if (fill > (fills.get(id)?.fill ?? -1)) fills.set(id, { fill, lineOf: nodeId });
+    if (fill >= GAUGE_SHOW_AT) showing.set(id, (showing.get(id) ?? 0) + 1);
   }
   const refused = new Map<NodeId, number>();
   for (const outcome of state.outcomes) {
@@ -226,6 +243,7 @@ export function lineGauges(state: ReadonlySimState): LineGauge[] {
     const position = stacks.get(nodeId) ?? state.nodes.get(nodeId)?.position;
     if (!position) continue;
     const refusedAge = refused.get(nodeId);
+    const members = groupSize(state, nodeId);
     gauges.push({
       nodeId,
       lineOf,
@@ -234,6 +252,7 @@ export function lineGauges(state: ReadonlySimState): LineGauge[] {
       height: NODE_HEIGHT - GAUGE_INSET * 2,
       fill,
       ...(refusedAge === undefined ? {} : { refusedAge }),
+      ...(members === undefined ? {} : { group: { affected: showing.get(nodeId) ?? 0, members } }),
     });
   }
   return gauges;
@@ -290,6 +309,195 @@ function drawLineGauges(ctx: CanvasRenderingContext2D, state: ReadonlySimState):
     }
   }
   ctx.globalAlpha = 1;
+}
+
+/** The bar under a component under CPU pressure (D166): its gap, its height, its colors. */
+const PRESSURE_GAP = 4;
+/** The box's colored left strip (InfraNode.module.css): the bar starts after it. */
+export const PRESSURE_INSET = 4;
+export const PRESSURE_HEIGHT = 4;
+/** Red once it gets less than this share of what it wants. */
+export const PRESSURE_RED_BELOW = 0.5;
+const PRESSURE_AMBER = '#f59e0b';
+const PRESSURE_RED = TRAFFIC_COLORS.failed;
+const PRESSURE_HATCH_STEP = 4;
+
+export interface PressureBar {
+  /** The node as drawn: a collapsed group's stack (D066) shows its most starved member. */
+  readonly nodeId: NodeId;
+  /** The component whose CPU it shows: the node itself, or a stack's most starved member. */
+  readonly pressureOf: NodeId;
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  /** The share of the CPU it wants that it gets, 0..1. */
+  readonly share: number;
+  /** A collapsed group's stack: how many members are starving, of how many. */
+  readonly group?: GroupCount;
+}
+
+let pressuredCache: { key: string; ids: NodeId[] } | undefined;
+
+/** The components under CPU pressure (D152, held 5 s): worked out once per game second. */
+function pressuredNodes(state: ReadonlySimState): NodeId[] {
+  const key = `${state.worldGeneration}:${Math.floor(state.time)}:${state.nodes.size}`;
+  if (pressuredCache?.key === key) return pressuredCache.ids;
+  const ids = [...state.nodes.values()]
+    .filter((node) => node.vmId && cpuPressure(state, node.id))
+    .map((node) => node.id);
+  pressuredCache = { key, ids };
+  return ids;
+}
+
+/**
+ * The bars to draw (D166): one under each component under CPU pressure (D152), solid for the share
+ * of what it wants that it gets right now (`liveCpu`), so it moves every frame.
+ */
+export function pressureBars(state: ReadonlySimState): PressureBar[] {
+  const starved = new Map<NodeId, { share: number; pressureOf: NodeId }>();
+  const starving = new Map<NodeId, number>();
+  for (const nodeId of pressuredNodes(state)) {
+    const { got, wanted } = liveCpu(state, nodeId);
+    const share = wanted > 0 ? got / wanted : 1;
+    // Only while it's starving right now: getting what it wants, even with requests waiting, shows nothing.
+    if (share >= 1 - SIM_CONFIG.resources.pressureMissingShare) continue;
+    const id = displayIdOf(state, nodeId);
+    starving.set(id, (starving.get(id) ?? 0) + 1);
+    if (share < (starved.get(id)?.share ?? 2)) starved.set(id, { share, pressureOf: nodeId });
+  }
+  const bars: PressureBar[] = [];
+  for (const [nodeId, { share, pressureOf }] of starved) {
+    const place = pressureBarPlace(state, nodeId);
+    const members = groupSize(state, nodeId);
+    const group = members === undefined ? {} : { group: { affected: starving.get(nodeId) ?? 0, members } };
+    if (place) bars.push({ nodeId, pressureOf, ...place, share, ...group });
+  }
+  return bars;
+}
+
+/**
+ * Where the bar under a displayed box goes: a node drawn as itself, or a collapsed group's stack
+ * (D066). Undefined once that box isn't drawn any more (grouped, collapsed, expanded, removed).
+ */
+export function pressureBarPlace(
+  state: ReadonlySimState,
+  displayId: NodeId,
+): Pick<PressureBar, 'x' | 'y' | 'width'> | undefined {
+  const stack = displayIndex(state).stackPositions.get(displayId);
+  const node = state.nodes.get(displayId);
+  const position = stack ?? (node && displayIdOf(state, displayId) === displayId ? node.position : undefined);
+  if (!position) return undefined;
+  return {
+    x: position.x + PRESSURE_INSET,
+    y: position.y + NODE_HEIGHT + PRESSURE_GAP,
+    width: NODE_WIDTH - PRESSURE_INSET,
+  };
+}
+
+/** The bar under a point of the diagram (flow coordinates), if any, for its tooltip (D166). */
+export function pressureBarAt(
+  bars: readonly PressureBar[],
+  point: { x: number; y: number },
+  zoom: number,
+): PressureBar | undefined {
+  const slop = GAUGE_HOVER_SLOP / zoom;
+  return bars.find(
+    (bar) =>
+      point.x >= bar.x - slop &&
+      point.x <= bar.x + bar.width + slop &&
+      point.y >= bar.y - slop &&
+      point.y <= bar.y + PRESSURE_HEIGHT + slop,
+  );
+}
+
+/** The bar's fill changes at most this often, in real milliseconds, so it doesn't flicker (D166). */
+export const PRESSURE_REFRESH_MS = 200;
+/** Once a bar shows, it stays at least this long, in real milliseconds, so it doesn't blink (D166). */
+export const PRESSURE_MIN_SHOW_MS = 2000;
+
+export interface ShownBar {
+  /** The bar as drawn: its share is held for `PRESSURE_REFRESH_MS`. */
+  bar: PressureBar;
+  /** When its share last changed. */
+  at: number;
+  /** When it first showed. */
+  since: number;
+}
+
+/**
+ * The bars to draw now (D166), given the starving ones: each one's share changes at most every
+ * `PRESSURE_REFRESH_MS`, and a bar that stops starving stays `PRESSURE_MIN_SHOW_MS` after it first
+ * showed, at its last share. Updates `shown` in place.
+ */
+export function holdBars(
+  shown: Map<NodeId, ShownBar>,
+  bars: readonly PressureBar[],
+  nowMs: number,
+  place: (displayId: NodeId) => Pick<PressureBar, 'x' | 'y' | 'width'> | undefined,
+): PressureBar[] {
+  const current = new Set<NodeId>();
+  for (const bar of bars) {
+    current.add(bar.nodeId);
+    const last = shown.get(bar.nodeId);
+    if (!last) {
+      shown.set(bar.nodeId, { bar, at: nowMs, since: nowMs });
+    } else if (nowMs - last.at >= PRESSURE_REFRESH_MS) {
+      shown.set(bar.nodeId, { bar, at: nowMs, since: last.since });
+    } else {
+      // Follow the box if it moves, keep the held share.
+      last.bar = { ...bar, share: last.bar.share };
+    }
+  }
+  for (const [nodeId, entry] of shown) {
+    if (current.has(nodeId)) continue;
+    // A held bar follows its box, and goes at once when its box isn't drawn any more.
+    const where = nowMs - entry.since < PRESSURE_MIN_SHOW_MS ? place(nodeId) : undefined;
+    if (where) entry.bar = { ...entry.bar, ...where };
+    else shown.delete(nodeId);
+  }
+  return [...shown.values()].map((entry) => entry.bar);
+}
+
+const shownBars = new Map<NodeId, ShownBar>();
+let drawnBars: PressureBar[] = [];
+
+/** The bars drawn in the last frame, for their tooltip (D166). */
+export function drawnPressureBars(): readonly PressureBar[] {
+  return drawnBars;
+}
+
+function drawPressureBars(ctx: CanvasRenderingContext2D, state: ReadonlySimState): void {
+  drawnBars = holdBars(shownBars, pressureBars(state), performance.now(), (id) =>
+    pressureBarPlace(state, id),
+  );
+  for (const bar of drawnBars) {
+    const { x, y, width, share } = bar;
+    const color = share < PRESSURE_RED_BELOW ? PRESSURE_RED : PRESSURE_AMBER;
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = GAUGE_TRACK;
+    ctx.beginPath();
+    ctx.roundRect(x, y, width, PRESSURE_HEIGHT, 2);
+    ctx.fill();
+    // What it misses: hatched in its color.
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(x, y, width, PRESSURE_HEIGHT, 2);
+    ctx.clip();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    for (let hx = x - PRESSURE_HEIGHT; hx < x + width; hx += PRESSURE_HATCH_STEP) {
+      ctx.moveTo(hx, y + PRESSURE_HEIGHT);
+      ctx.lineTo(hx + PRESSURE_HEIGHT, y);
+    }
+    ctx.stroke();
+    ctx.restore();
+    // What it gets: solid.
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.roundRect(x, y, width * Math.max(0, Math.min(1, share)), PRESSURE_HEIGHT, 2);
+    ctx.fill();
+  }
 }
 
 /** WAL or binlog records riding the replication lines (D095), in their engine's color (D081). */

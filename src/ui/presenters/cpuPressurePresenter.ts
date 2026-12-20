@@ -5,6 +5,9 @@ export interface CpuPressure {
   readonly vmName: string;
   /** "CPU pressure: gets 1.0 of the 2.8 vCPU it wants. app-1 is full, shared with App 2." */
   readonly text: string;
+  /** The vCPUs it got and wanted in the second the text gives, for the bar under its box (D166). */
+  readonly gotCores: number;
+  readonly wantedCores: number;
 }
 
 /**
@@ -55,5 +58,40 @@ export function cpuPressure(state: ReadonlySimState, nodeId: NodeId): CpuPressur
   const what = short
     ? `gets ${cores(short.cpuUsedCores ?? 0)} of the ${cores(short.cpuCores ?? 0)} vCPU it wants`
     : `gets ${cores(last.cpuUsedCores ?? 0)} vCPU while ${last.waiting ?? 0} requests wait`;
-  return { vmId: vm.id, vmName: vm.name, text: `CPU pressure: ${what}. ${vm.name} is full${shared}.` };
+  const shown = short ?? last;
+  const wantedCores = shown.cpuCores ?? 0;
+  return {
+    vmId: vm.id,
+    vmName: vm.name,
+    text: `CPU pressure: ${what}. ${vm.name} is full${shared}.`,
+    gotCores: Math.min(shown.cpuUsedCores ?? wantedCores, wantedCores),
+    wantedCores,
+  };
+}
+
+/**
+ * What a component gets and wants right now, in vCPUs (D166): a sliding 1 s view, the last full
+ * metrics second blended with the part of the current one already run, so it moves every frame.
+ */
+export function liveCpu(state: ReadonlySimState, nodeId: NodeId): { got: number; wanted: number } {
+  const window = SIM_CONFIG.metricsWindowSeconds;
+  const elapsed = Math.min(state.metricsWindow.elapsed, window);
+  const rest = window - elapsed;
+  const workNow = state.cpuWork.get(nodeId) ?? 0;
+  const got = ((state.cpuUsedRates.get(nodeId) ?? 0) * rest + workNow) / window;
+  const wantedNow = Math.max(workNow, state.cpuDemandWork.get(nodeId) ?? 0);
+  const wanted = ((state.cpuRates.get(nodeId) ?? 0) * rest + wantedNow) / window;
+  return { got: Math.min(got, wanted), wanted };
+}
+
+/** The text when hovering the bar (D166), with the live numbers: "CPU pressure: gets 1.0 of 2.8 vCPU". */
+export function pressureTooltip(state: ReadonlySimState, nodeId: NodeId): string | undefined {
+  if (!state.nodes.has(nodeId)) return undefined;
+  const { got, wanted } = liveCpu(state, nodeId);
+  return `CPU pressure: gets ${cores(got)} of ${cores(wanted)} vCPU`;
+}
+
+/** A collapsed group's bar tooltip (D166): only how many members are starving, "CPU pressure: 2 of 4 starving". */
+export function groupPressureTooltip(group: { affected: number; members: number }): string {
+  return `CPU pressure: ${group.affected} of ${group.members} starving`;
 }

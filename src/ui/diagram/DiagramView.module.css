@@ -33,6 +33,11 @@
   pointer-events: none;
 }
 
+/* A CPU pressure bar's tooltip (D166) hangs under the bar, clear of the component's box. */
+.tooltipBelow {
+  transform: translate(-50%, 6px);
+}
+
 /* Above the packet layer and the floating docks (palette and help card, z-index 10), so an open
    card is never hidden behind the component bar; below the host picker and dropdowns (20).
    Positioned by SelectionCard.tsx. */
