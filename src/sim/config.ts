@@ -29,8 +29,27 @@ export const SIM_CONFIG = {
   outcomeTtlSeconds: 0.6,
   /** Window over which per-node rates are computed. */
   metricsWindowSeconds: 1,
-  /** How far back a VM's graphs go, in game seconds (D120). */
-  vmHistorySeconds: 120,
+  /**
+   * How far back the usage graphs go, in game seconds (D120): the longest range the player can pick
+   * (D146).
+   */
+  historySeconds: 1800,
+  history: {
+    /** The graphs keep one point per second for this long (D146)... */
+    fineSeconds: 120,
+    /** ...then one point per this many seconds, the peak of each. */
+    coarseSeconds: 5,
+  },
+  latency: {
+    /**
+     * Network time of one hop between two VMs, or to and from a website (D101); none within a VM
+     * (D150). Scaled up like CPU, about 30 times a real hop within an availability zone, so where
+     * components run shows in latency (D151, research/network-latency.md).
+     */
+    networkHopSeconds: 0.01,
+    /** A website's p50 and p95 cover its requests served in this many last seconds. */
+    windowSeconds: 10,
+  },
   /** Share of user requests that are writes; the rest are reads. */
   writeRatio: 0.3,
   website: {
@@ -65,6 +84,13 @@ export const SIM_CONFIG = {
   maxTicksPerAdvance: 240,
   healthCheck: {
     intervalSeconds: 1,
+    /**
+     * How long an HTTP check (layer 7) may wait for its answer (D148), like HAProxy's check timeout,
+     * which defaults to about the interval.
+     */
+    timeoutSeconds: 1,
+    /** CPU an HTTP check costs the backend: a trivial `/health`, 10 times real like the app (D128) _(unverified)_. */
+    cpuSeconds: 1e-3,
     /** Consecutive failed checks before a backend is marked unhealthy. */
     unhealthyThreshold: 3,
     /** Consecutive successful checks before a backend is marked healthy again. */

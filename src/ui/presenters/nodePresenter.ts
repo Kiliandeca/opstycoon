@@ -245,9 +245,11 @@ function statsOf(node: ReadonlySimNode): string {
 
 /**
  * Whether a kind of component shows what it forwards. An app server's forwards are its queries,
- * sub-requests of what it serves (D136): it shows only served and failed.
+ * sub-requests of what it serves (D136): it shows only served and failed. A website shows its
+ * requests per second instead (D143).
  */
-export const showsForwarded = (type: ComponentType | undefined): boolean => type !== 'appServer';
+export const showsForwarded = (type: ComponentType | undefined): boolean =>
+  type !== 'appServer' && type !== 'website';
 
 /** One-line traffic summary of a server, or of a whole group's summed metrics. */
 export function trafficStats(metrics: Readonly<NodeMetrics>, type?: ComponentType): string {

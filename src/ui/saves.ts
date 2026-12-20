@@ -1,4 +1,11 @@
-import { parseSave, type ReadonlySimState, type SaveFile } from '../sim';
+import {
+  encodeHistory,
+  parseHistory,
+  parseSave,
+  type HistorySave,
+  type ReadonlySimState,
+  type SaveFile,
+} from '../sim';
 
 /**
  * Where saves live in the browser (D028): one autosave, restored silently on page load, plus any
@@ -7,6 +14,7 @@ import { parseSave, type ReadonlySimState, type SaveFile } from '../sim';
 
 const AUTOSAVE_KEY = 'ops-tycoon:autosave';
 const SLOTS_KEY = 'ops-tycoon:saves';
+const HISTORY_KEY = 'ops-tycoon:history';
 
 export interface SaveSlot {
   readonly id: string;
@@ -35,6 +43,25 @@ export function writeAutosave(save: SaveFile): void {
     localStorage.setItem(AUTOSAVE_KEY, JSON.stringify(save));
   } catch {
     // Not persisted (storage blocked or full); the game keeps running.
+  }
+}
+
+/** The graphs' history stored with the autosave (D147), or null. */
+export function readHistory(): HistorySave | null {
+  try {
+    const text = localStorage.getItem(HISTORY_KEY);
+    return text === null ? null : parseHistory(text);
+  } catch {
+    return null;
+  }
+}
+
+/** Store the graphs' history beside the autosave (D147); written with it, so their times match. */
+export function writeHistory(state: ReadonlySimState): void {
+  try {
+    localStorage.setItem(HISTORY_KEY, JSON.stringify(encodeHistory(state)));
+  } catch {
+    // Not persisted (storage blocked or full): the graphs start empty after a reload.
   }
 }
 

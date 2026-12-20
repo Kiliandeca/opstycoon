@@ -9,6 +9,7 @@ import { PinButton } from './PinButton';
 import { DRAG_HANDLE } from './useDraggableCard';
 import { CardTabs, type CardTab } from './CardTabs';
 import { RestartActionButton } from './RestartActionButton';
+import { RangeSelector } from './RangeSelector';
 import { UsageGraph } from './UsageGraph';
 import { VmSizePicker } from './VmSizePicker';
 
@@ -214,6 +215,7 @@ function UsageSection({ vmId }: { vmId: VmId }) {
   if ((!vm.up && !vm.booting && !vm.stopping) || !usage)
     return (
       <section className={styles.section}>
+        <RangeSelector />
         <p className={styles.muted}>Down: no usage right now.</p>
         <UsageGraph samples={history} metric="cpu" now={state.time} label="CPU" />
         <UsageGraph samples={history} metric="memory" now={state.time} label="Memory" />
@@ -232,6 +234,7 @@ function UsageSection({ vmId }: { vmId: VmId }) {
   );
   return (
     <section className={styles.section}>
+      <RangeSelector />
       <div className={styles.usageRow}>
         <span>CPU</span>
         <span

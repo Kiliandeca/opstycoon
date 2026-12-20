@@ -351,6 +351,9 @@ export function restoreSave(state: SimState, save: SaveFile): void {
   state.cpuDemandWork = new Map();
   state.vmHistory = new Map();
   state.nodeHistory = new Map();
+  state.responseTimes = new Map();
+  state.latencyCounters = new Map();
+  state.latencyHistory = new Map();
   state.ids = world.ids;
   // Every node must re-render: bump each node's rev past anything the UI has seen.
   for (const node of state.nodes.values()) node.rev = state.revision + 1;

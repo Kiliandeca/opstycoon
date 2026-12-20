@@ -34,6 +34,7 @@ src/
 │   ├── groupMembership.ts    # Group lookups shared with topology (no import cycle)
 │   ├── names.ts              # Random website domain names (D019)
 │   ├── save.ts               # Save format: versioned JSON of the whole world (D028)
+│   ├── historySave.ts        # The graphs' history, stored beside the autosave (D147)
 │   ├── balance.ts            # Balance report: reference infrastructures across user counts (D125)
 │   ├── types.ts / state.ts / rng.ts / changes.ts
 │   ├── components/           # One file per component type + registry
@@ -45,7 +46,7 @@ src/
     ├── diagram/              # The ONLY place that imports React Flow (D010): logical view (DiagramView), infrastructure view (InfraView, D033); groupLayout.ts places stacks and frames (D066, D067)
     ├── panels/               # Control bar, palette, inspector, VM card, host picker, frame rate counter
     ├── presenters/           # Pure functions turning sim state into display text and colors
-    └── saves.ts              # Autosave and named saves in localStorage (D028)
+    └── saves.ts              # Autosave, graph history and named saves in localStorage (D028, D147)
 scripts/
 └── balance.ts                # `npm run balance`: prints the balance report as Markdown (D125)
 ```

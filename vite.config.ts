@@ -20,6 +20,14 @@ function reloadOnEngineChange(): Plugin {
 
 export default defineConfig({
   plugins: [react(), reloadOnEngineChange()],
+  server: {
+    watch: {
+      // A tool that empties a file then writes it (a script, `prettier --write`) would otherwise
+      // let the dev server serve the empty file and blank the game: wait until the file's size
+      // holds still before reporting the change.
+      awaitWriteFinish: { stabilityThreshold: 50, pollInterval: 10 },
+    },
+  },
   test: {
     environment: 'node',
     include: ['src/**/*.test.ts'],

@@ -61,6 +61,41 @@ export interface NodeSample {
   readonly cpuCores: number | null;
   /** Memory resident, what Linux sees, in MB. */
   readonly memoryMb: number | null;
+  /**
+   * Requests in its waiting line (D149); Elasticsearch's search queue. Missing in history stored
+   * before D149.
+   */
+  readonly waiting?: number | null;
+  /** Elasticsearch's write queue (D149); null for other components. */
+  readonly writeWaiting?: number | null;
+  /** How long its oldest waiting request had waited, in seconds (D149). */
+  readonly oldestWaitSeconds?: number | null;
+}
+
+/**
+ * One point of a website's, load balancer's or app server's latency graphs (D142, D145): its
+ * latency (D101) over the last `latency.windowSeconds`, null when none of its requests was served
+ * then, and its requests served and failed per second. A website counts its requests wherever they
+ * failed; a load balancer or app server counts the responses that came back through it and the
+ * requests that failed at it.
+ */
+export interface LatencySample {
+  readonly time: number;
+  /** Median latency of its served requests, in seconds. */
+  readonly p50Seconds: number | null;
+  /** 95th percentile latency of its served requests, in seconds. */
+  readonly p95Seconds: number | null;
+  /** Its requests answered per second, wherever answered. */
+  readonly servedPerSecond: number;
+  /** Its requests that failed per second, wherever they failed. */
+  readonly failedPerSecond: number;
+}
+
+/** A served request's latency (D101), kept for the percentiles of a website, load balancer or app server. */
+export interface ResponseTime {
+  /** When the response reached the website, or came back through the load balancer or app server. */
+  readonly time: number;
+  readonly seconds: number;
 }
 
 /** A running JVM's heap (D119), in MB. */
@@ -406,6 +441,16 @@ export interface Packet {
   to: NodeId;
   /** Progress along the current hop, 0..1. */
   progress: number;
+  /**
+   * Real latency so far, in seconds (D101): time in components' lines and CPU, plus the network of
+   * each hop, without the animation's travel time. Missing in saves from before latency: 0.
+   */
+  latency?: number;
+  /**
+   * Its `latency` when it first reached each load balancer and app server on its way (D145), so
+   * the response coming back through one gives its full request time there.
+   */
+  latencyMarks?: { readonly nodeId: NodeId; readonly latency: number }[];
   /** App server that sent this read to the cache, so a miss can go back to it. */
   cacheOrigin?: NodeId;
   cacheMissed: boolean;
@@ -455,6 +500,10 @@ export interface QueuedRequest {
   timedOut?: boolean;
   /** The component has started on it, so it costs its full CPU even if it times out (D132). */
   started?: boolean;
+  /** A load balancer's HTTP health check (D148), not a user's request: its answer goes to the check. */
+  probe?: { readonly lbId: NodeId; readonly backendId: NodeId };
+  /** Its own timeout, in place of `queues.timeoutSeconds`: a health check's (D148). */
+  timeoutSeconds?: number;
 }
 
 /**
@@ -568,6 +617,15 @@ export interface SimState {
   vmHistory: Map<VmId, VmSample[]>;
   /** Each component's recent CPU and memory, like `vmHistory` (D124). Not saved. */
   nodeHistory: Map<NodeId, NodeSample[]>;
+  /**
+   * Latency of the requests served in the last `latency.windowSeconds`, oldest first, for each
+   * website, load balancer and app server (D142, D145). Not saved.
+   */
+  responseTimes: Map<NodeId, ResponseTime[]>;
+  /** Requests served and failed in the current metrics window, by the same nodes. Not saved. */
+  latencyCounters: Map<NodeId, { served: number; failed: number }>;
+  /** Recent latency and throughput of the same nodes, like `vmHistory`. Not saved. */
+  latencyHistory: Map<NodeId, LatencySample[]>;
   /** Elasticsearch clusters by name (D084). */
   searchClusters: Map<string, SearchCluster>;
   /** Messages inside Elasticsearch clusters (D088). */

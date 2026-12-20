@@ -20,6 +20,7 @@ import { Fragment, useEffect, useState } from 'react';
 import { cx } from '../classNames';
 import { nodesOnVm, sortedVms } from '../presenters/vmPresenter';
 import { formatBytes, formatRate, formatUsers } from '../presenters/format';
+import { latencySummary, latestLatencySample } from '../presenters/latencyPresenter';
 import { formatLine, LINE_LABEL } from '../presenters/linePresenter';
 import { appProfile, appRequirements, presentNode, showsForwarded } from '../presenters/nodePresenter';
 import { useSimState, useSimulation } from '../simulation/hooks';
@@ -30,6 +31,8 @@ import styles from './Inspector.module.css';
 import { PinButton } from './PinButton';
 import { DRAG_HANDLE } from './useDraggableCard';
 import { RestartActionButton } from './RestartActionButton';
+import { LatencyGraphs } from './LatencyGraphs';
+import { RangeSelector } from './RangeSelector';
 
 interface Props {
   readonly selectedNodeId: NodeId | null;
@@ -79,10 +82,11 @@ interface DetailsProps {
   readonly onTogglePin: () => void;
 }
 
-type WebsiteTab = 'overview' | 'dns';
+type WebsiteTab = 'overview' | 'usage' | 'dns';
 
 const WEBSITE_TABS: readonly CardTab<WebsiteTab>[] = [
   { id: 'overview', label: 'Overview' },
+  { id: 'usage', label: 'Usage' },
   { id: 'dns', label: 'DNS' },
 ];
 
@@ -112,8 +116,18 @@ function NodeDetails({ state, node, onClose, pinned, onTogglePin }: DetailsProps
 
   const metrics = (
     <dl className={styles.metrics}>
-      <dt>Served</dt>
-      <dd>{formatRate(node.metrics.servedPerSecond)}</dd>
+      {/* A website shows only the requests its users send (D143). */}
+      {node.type === 'website' ? (
+        <>
+          <dt>Requests</dt>
+          <dd>{formatRate(node.metrics.forwardedPerSecond)}</dd>
+        </>
+      ) : (
+        <>
+          <dt>Served</dt>
+          <dd>{formatRate(node.metrics.servedPerSecond)}</dd>
+        </>
+      )}
       {showsForwarded(node.type) && (
         <>
           <dt>Forwarded</dt>
@@ -124,6 +138,13 @@ function NodeDetails({ state, node, onClose, pinned, onTogglePin }: DetailsProps
       <dd className={node.metrics.failedPerSecond > 0 ? styles.danger : undefined}>
         {formatRate(node.metrics.failedPerSecond)}
       </dd>
+      {/* Its served requests' p50 and p95 over the last 10 s (D101). */}
+      {node.type === 'website' && (
+        <>
+          <dt>Latency</dt>
+          <dd>{latencySummary(latestLatencySample(state, node.id))}</dd>
+        </>
+      )}
       {/* Its waiting line (D130), or Elasticsearch's two, against their limits (D133). */}
       {lineDetails(state, node.id).map((line) => (
         <Fragment key={line.pool}>
@@ -166,6 +187,11 @@ function NodeDetails({ state, node, onClose, pinned, onTogglePin }: DetailsProps
               {metrics}
               <ProfileSection node={node} />
               <UsersControl node={node} />
+            </>
+          ) : websiteTab === 'usage' ? (
+            <>
+              <RangeSelector />
+              <LatencyGraphs state={state} nodeId={node.id} />
             </>
           ) : (
             <>

@@ -67,5 +67,6 @@ export type { DatabaseClusterStatus, NamedClusterStatus } from './selectors';
 export type { Scenario, ScenarioNode } from './scenarios/scenario';
 export { basicScenario, emptyScenario, starterScenario } from './scenarios/starter';
 export { SAVE_VERSION, parseSave, type ParseResult, type SaveFile } from './save';
+export { encodeHistory, parseHistory, type HistorySave } from './historySave';
 export type * from './types';
 export { isWaitingToRestart, startProgress, startSeconds } from './starts';

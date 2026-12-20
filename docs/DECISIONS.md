@@ -1038,3 +1038,67 @@ Append-only. Each entry: date, decision, why, and alternatives considered. To re
 
 - **Decision:** the Logical and Infrastructure views each remember their pan and zoom, per browser, saved each time the player stops moving. A reload, or switching tabs, comes back to that position. A view with nothing kept (first visit) fits the whole diagram, as before.
 - **Why:** The owner: "Is it possible to keep the view position? if we moved it isn't saved and we are back to the center" (2026-12-19).
+
+## D142: A website's latency: p50 and p95 of its served requests, in its Overview and a Usage tab (2026-12-19)
+
+- **Decision:** the game measures latency as D101 sets it: each request adds up the time it waits in each component's line and its CPU time there, plus 1 ms of network per hop _(to verify)_, without the animation's travel time. An Elasticsearch write that waits for its replicas adds their round trip and their indexing.
+  - **Only served requests count:** a failed request shows in the failed rate, not in the latency, so fast refusals and 30 s timeouts don't skew it.
+  - **p50 and p95 over the last 10 s,** sliding, recomputed each second: a new 500-user website sends about 5 req/s, too few for a percentile over 1 s.
+  - **Overview:** the website's card shows a Latency row, "114 ms · p95 154 ms", beside Served and Failed.
+  - **Usage tab:** the website's card gets a Usage tab (D102) with two graphs over the last **2 minutes**, like the other cards (D120, D124) rather than D102's one minute: latency (p50 and p95 lines), and its requests served and failed per second, wherever they failed.
+- **Why:** The owner asked for latency, "a graph in the website. Also in the overview a stat" (2026-12-19), and picked each recommended option: served requests only, a 10 s sliding window, a Usage tab with p50 and p95 and the throughput over 2 minutes, and p50 and p95 in the Overview.
+
+## D143: A website's card shows its requests per second, not served or forwarded (2026-12-19)
+
+- **Decision:** in a website's card, the traffic rows are **Requests** (what its users send per second), Failed and Latency (D142). It no longer shows Served or Forwarded: a website doesn't serve requests, and what it sends is its requests, not a forward.
+- **Why:** The owner: "The website should only display req/s, not forwarded or served" (2026-12-19). Its Served row always read 0/s, since a response reaching the website counts in its latency and throughput (D142), not as served there.
+
+## D144: Hovering a usage graph reads its values (2026-12-19)
+
+- **Decision:** in every usage graph (a VM's, D120; a component's, D124; a website's, D142), moving the cursor over the graph picks the nearest sample: a guide line marks it, a dot sits on each line, and a small label shows how long ago it was ("now", "42 s ago") and each line's value with its color ("p50 116 ms", "CPU 1.4 vCPU", a VM's "limit 2 vCPU"). A gap reads "down" for a VM or component, "–" for a website with nothing served. Leaving the graph hides it.
+- **Why:** The owner: "In all the usage graph, can we make that when the cursor move to the line it show the value of the graph we point at" (2026-12-19).
+- **Settled during implementation (to review):** the readout's look (guide line, dots, label above the graph) and its wording.
+
+## D145: Load balancers and app servers graph their full request time and their requests (2026-12-19)
+
+- **Decision:** a load balancer's and an app server's Usage tab show, above CPU and memory, the same latency and requests graphs as a website (D142). Their latency is the **full request time**, like HAProxy's `Tt` or nginx's `$request_time`: from a request's arrival to its response coming back through them, so it includes everything behind them (an app server's database and search, a load balancer's apps). p50 and p95 cover the requests served in the last 10 s. Their requests graph shows the responses that came back through them and the requests that failed at them, per second.
+- **Why:** The owner asked: "Can we add latency and req/s graph also to LB and app server" (2026-12-19). Then they picked the full request time over the time spent inside the component only. It's what real load balancer and web server logs report, so a slow database shows in the app's latency.
+
+## D146: Usage graphs show 2, 10 or 30 minutes (2026-12-19)
+
+- **Decision:** every Usage tab (VM, component, website) starts with a selector, **2 min / 10 min / 30 min**, that sets the range of all its graphs. It's **one choice for every card**, remembered per browser like the display settings (D078); a first visit shows 2 min. The game keeps 30 minutes of history, one point per second, still not saved. At 10 and 30 minutes several seconds share a pixel: each pixel shows **their peak**, so a short spike stays visible. A second down within a pixel leaves a gap. The hover readout (D144) reads those peaks, and says "25 min ago" past two minutes.
+- **Why:** The owner asked: "In all the usage tab, add a selector between 2min, 10min and 30min" (2026-12-19). Then they picked one choice for all cards over one per card, and the peak over the average for long ranges.
+- **Settled during implementation (to review):** the selector's place (top right of the tab) and its look.
+
+## D147: The usage graphs' history survives a reload, kept coarser past 2 minutes (2026-12-19)
+
+- **Decision:** the graphs keep **one point per second for the last 2 minutes, then one point per 5 s**, the peak of those seconds (a second down leaves a gap), up to 30 minutes: 456 points per graph instead of 1,800. The 30-minute graph looks the same (a pixel covers 7.5 s); the 10-minute one shows 5 s steps. The history is **stored beside the autosave**, in its own browser entry, written at the same moments, and comes back on a reload when it matches the autosave's time (a history from another moment is ignored). It isn't part of the save file: named saves, exports and imports start their graphs empty. It's stored **by column, values rounded to 3 significant digits, without compression**: about 100 kB for the starter world's 30 minutes, an estimated 0.3 to 0.5 MB for a world of 50 graphs, well within the ~5 MB a site gets.
+- **Why:** The owner asked: "Can you keep all the graph history on reload? How much does that impact the game memory footprint? Maybe 30min is too much?" (2026-12-19). Measured on the starter world's 30 minutes: 3.1 MB as plain JSON with every second, 793 kB with 5 s points past 2 minutes, 103 kB by column and rounded, and 10 to 14 kB compressed on top. The owner approved the coarser history ("ok"). Then they picked columns without compression over adding a compression library or the browser's asynchronous compression, which can't finish while the page closes. Memory is about 4 times smaller too.
+
+## D148: Health checks wait in the backend's line, so an overloaded app falls out (2026-12-19)
+
+- **Decision:** a load balancer's health check meets a busy backend the way a real one does.
+  - **Layer 7** sends `GET /health` as a **real request in the backend's waiting line**, behind the users' requests, costing it a little CPU (1 ms, 10 times real like the app, _unverified_). It fails if it isn't answered within **1 s** (HAProxy's check timeout is about the interval; the game checks every 1 s), or at once if the line is full. After 3 failures in a row (D014) the backend is out; 2 successes bring it back.
+  - **Layer 4** checks by TCP connect, which the kernel accepts even while the app is busy: it fails only when the backend's line is full and refuses.
+  - A stopped backend fails at once, as before. With no healthy backend left, the load balancer answers 503, as before.
+  - So an app whose line holds more than about 1 s of work leaves the pool; its load moves to the others, which may fill and fall in turn: a **cascading failure**. Once a line drains, its app passes its checks and comes back.
+- **Why:** The owner picked I-150's "health checks wait too" (2026-12-19). Then they chose the real request in line over a threshold rule, the 1 s timeout over ALB's 5 s, and a different check per layer over the same check for both.
+- **Not decided yet:** whether the game's numbers (interval, timeout, fall and rise) become settings of the load balancer.
+
+## D149: A component's Usage tab graphs its waiting line and its oldest wait (2026-12-19)
+
+- **Decision:** every component's Usage tab gets two graphs after its latency graphs (D145), over the picked range (D146): **requests waiting**, with the line's limit dashed (D133), and the **oldest wait**, with the 30 s timeout dashed (D131). Elasticsearch shows its search and write queues as a share of their own limits (1,000 and 10,000), with "full" dashed at 100%. The graphs keep their history like the others (D147).
+- **Why:** The owner asked for I-150's "show the wait" as a graph, then picked both graphs over the count alone or the oldest wait alone (2026-12-19).
+- **Settled during implementation (to review):** their place (after latency, before CPU and memory) and that the limits are part of each graph's scale.
+
+## D150: No network time between two components on the same VM (2026-12-20)
+
+- **Decision:** a hop between two components on the **same VM** adds **no network time** to a request's latency (D101): they talk over loopback, tens of microseconds. A hop between two VMs, or to and from a website, keeps **1 ms**. An Elasticsearch write waiting for its replicas adds the slowest replica's round trip, none for a replica on the primary's VM.
+- **Why:** The owner asked: "Does latency depend on the VM too? If same VM it should have no network latency?" (2026-12-20). Then they picked "0 / keep 1 ms" over the measured values (0.01 ms on one VM, 0.3 ms within an availability zone, research/network-latency.md): a bigger gap, easier to see. The 1 ms between VMs is closer to a hop between two availability zones than within one.
+- **Not decided yet:** availability zones and regions (I-153), which would give a hop between zones or regions its own time.
+
+## D151: A hop between VMs takes 10 ms (2026-12-20)
+
+- **Decision:** a hop between two VMs, or to and from a website, adds **10 ms** of network time (was 1 ms, D150). A hop within a VM stays free. A stage 2 read (6 hops) now spends about 60 ms in the network next to about 110 ms of CPU, so putting components together saves visible latency, traded against sharing the VM's CPU.
+- **Why:** The owner asked whether the real timings have a gameplay impact; at 1 ms the network was 2 to 5% of a request's latency, invisible next to CPU costs scaled 10 to 50 times real (D128, D129). They picked scaling the network too: "even if it's not realistic it still has limited impact 10ms is not much?" (2026-12-20). A real hop within an availability zone is about 0.3 ms one way (research/network-latency.md).
+- **Not decided yet:** the hop times of zones and regions (I-153), and faster links as an upgrade (I-154).

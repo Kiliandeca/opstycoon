@@ -88,3 +88,11 @@ export const handledBy = (outcome: Outcome): string => outcome.answeredBy ?? out
  * Postgres, then back through the app and the LB: 8 hops.
  */
 export const ROUND_TRIP_SECONDS = 8 * SIM_CONFIG.hopSeconds;
+
+/**
+ * Points in a full graph history (D146): one per second for `history.fineSeconds`, then one per
+ * `history.coarseSeconds` up to `historySeconds`.
+ */
+export const HISTORY_POINTS =
+  SIM_CONFIG.history.fineSeconds +
+  (SIM_CONFIG.historySeconds - SIM_CONFIG.history.fineSeconds) / SIM_CONFIG.history.coarseSeconds;

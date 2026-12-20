@@ -1,4 +1,5 @@
 import { restoreSave, type SaveFile } from './save';
+import { restoreHistory, type HistorySave } from './historySave';
 import { loadScenario, type Scenario } from './scenarios/scenario';
 import {
   group,
@@ -113,7 +114,9 @@ export type Command =
   /** Move a component to another VM, instantly for now (D037). */
   | { readonly type: 'setHost'; readonly nodeId: NodeId; readonly vmId: VmId }
   | { readonly type: 'loadScenario'; readonly scenario: Scenario }
-  | { readonly type: 'loadSave'; readonly save: SaveFile };
+  | { readonly type: 'loadSave'; readonly save: SaveFile }
+  /** Put back the graphs' history stored beside the autosave, right after loading it (D147). */
+  | { readonly type: 'restoreHistory'; readonly history: HistorySave };
 
 export type CommandResult = Result;
 
@@ -210,6 +213,9 @@ function runCommand(state: SimState, command: Command): CommandResult {
       return { ok: true };
     case 'loadSave':
       restoreSave(state, command.save);
+      return { ok: true };
+    case 'restoreHistory':
+      restoreHistory(state, command.history);
       return { ok: true };
   }
 }

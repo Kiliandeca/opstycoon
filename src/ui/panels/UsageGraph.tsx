@@ -1,4 +1,7 @@
-import { SIM_CONFIG, type NodeSample, type VmSample } from '../../sim';
+import type { NodeSample, VmSample } from '../../sim';
+import { useGraphRange } from '../graphRange';
+import { peakBuckets } from '../presenters/graphBuckets';
+import { GraphHover } from './GraphHover';
 import styles from './UsageGraph.module.css';
 
 interface Props {
@@ -35,13 +38,26 @@ function formatTop(metric: Props['metric'], top: number): string {
 }
 
 /**
- * A VM's or a component's recent history of one metric (D120, D124): one line over the last two minutes of game time, in
- * absolute units, with its limit dashed. The limit follows the VM's size, so a resize shows as a
+ * A VM's or a component's recent history of one metric (D120, D124): one line over the range the
+ * player picked (D146), in game time, in absolute units, with its limit dashed. Each pixel shows
+ * the peak of the seconds it covers. The limit follows the VM's size, so a resize shows as a
  * step; the scale's top is the highest limit or value in the window. A gap is a time it was down.
  */
 export function UsageGraph({ samples, metric, now, label }: Props) {
-  const span = SIM_CONFIG.vmHistorySeconds;
-  const points = samples.map((sample) => ({ time: sample.time, ...read(sample, metric) }));
+  const span = useGraphRange();
+  const raw = samples.map((sample) => read(sample, metric));
+  const buckets = peakBuckets(
+    samples.map((sample) => sample.time),
+    [raw.map((point) => point.value), raw.map((point) => point.limit)],
+    now,
+    span,
+    WIDTH,
+  );
+  const points = buckets.times.map((time, i) => ({
+    time,
+    value: buckets.lines[0]?.[i] ?? null,
+    limit: buckets.lines[1]?.[i] ?? null,
+  }));
   const top = Math.max(1e-9, ...points.map((point) => Math.max(point.limit ?? 0, point.value ?? 0)));
   const x = (time: number) => Math.max(0, WIDTH - ((now - time) / span) * WIDTH);
   const y = (amount: number) => HEIGHT - (amount / top) * HEIGHT;
@@ -73,19 +89,45 @@ export function UsageGraph({ samples, metric, now, label }: Props) {
 
   return (
     <figure className={styles.graph} aria-label={`${label}, last ${span / 60} minutes`}>
-      <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} preserveAspectRatio="none" className={styles.svg}>
-        {limit.length > 1 && (
-          <polyline className={styles.limit} points={limit.join(' ')} vectorEffect="non-scaling-stroke" />
-        )}
-        {runs.map((run, index) => (
-          <polyline
-            key={index}
-            className={metric === 'cpu' ? styles.cpu : styles.memory}
-            points={run}
-            vectorEffect="non-scaling-stroke"
-          />
-        ))}
-      </svg>
+      <div className={styles.plot}>
+        <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} preserveAspectRatio="none" className={styles.svg}>
+          {limit.length > 1 && (
+            <polyline className={styles.limit} points={limit.join(' ')} vectorEffect="non-scaling-stroke" />
+          )}
+          {runs.map((run, index) => (
+            <polyline
+              key={index}
+              className={metric === 'cpu' ? styles.cpu : styles.memory}
+              points={run}
+              vectorEffect="non-scaling-stroke"
+            />
+          ))}
+        </svg>
+        <GraphHover
+          times={points.map((point) => point.time)}
+          now={now}
+          span={span}
+          top={top}
+          lines={[
+            {
+              label: metric === 'cpu' ? 'CPU' : 'Memory',
+              tone: metric,
+              values: points.map((point) => point.value),
+              format: (value) => formatTop(metric, value),
+            },
+            ...(points.some((point) => point.limit !== null)
+              ? [
+                  {
+                    label: 'limit',
+                    tone: 'limit',
+                    values: points.map((point) => point.limit),
+                    format: (value: number) => formatTop(metric, value),
+                  },
+                ]
+              : []),
+          ]}
+        />
+      </div>
       <figcaption className={styles.axis}>
         <span>{span / 60} min ago</span>
         <span>top {formatTop(metric, top)}</span>

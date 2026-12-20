@@ -1,0 +1,17 @@
+/* The usage graphs' range (D146), at the top right of a Usage tab. */
+.bar {
+  display: flex;
+  justify-content: flex-end;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+
+.button {
+  composes: button from '../controls.module.css';
+  padding: 2px 8px;
+  font-size: 11px;
+}
+
+.active {
+  composes: active from '../controls.module.css';
+}

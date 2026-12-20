@@ -8,7 +8,9 @@ import { SIM_CONFIG } from '../config';
 import { applyWrite, writeRatioOf } from '../databases';
 import type { Rng } from '../rng';
 import { edgeIdOf, outgoingNodes } from '../topology';
+import { hopNetworkSeconds } from '../network';
 import { resolveNextTarget } from './dns';
+import { answerProbe } from './healthChecks';
 import { streamWrite } from './replication';
 import { enqueue, lineFull, processQueues, searchPoolFull } from './queues';
 import { pendingAcks, replicateIndexWrite } from './searchCluster';
@@ -19,6 +21,7 @@ import type {
   Packet,
   QueuedAction,
   QueuedRequest,
+  ResponseTime,
   SimNode,
   SimState,
   WebsiteNode,
@@ -144,6 +147,8 @@ export function advancePackets(state: SimState, rng: Rng, dt: number): void {
       continue;
     }
     packet.progress -= 1;
+    // The hop's real network time, not its animation (D101): none on the same VM (D150).
+    packet.latency = (packet.latency ?? 0) + hopNetworkSeconds(state, packet.from, packet.to);
     if (arrive(state, ctx, packet)) survivors.push(packet);
   }
   state.packets = survivors;
@@ -157,6 +162,7 @@ function arrive(state: SimState, ctx: RoutingContext, packet: Packet): boolean {
     recordFailure(state, node, packet, 'nodeDown');
     return false;
   }
+  markArrival(node, packet);
   if (packet.response) {
     const indexing = indexWrite(state, node, packet);
     if (indexing !== 'none') return indexing === 'sent';
@@ -197,13 +203,23 @@ function arrive(state: SimState, ctx: RoutingContext, packet: Packet): boolean {
  */
 export function processRequestQueues(state: SimState, dt: number): void {
   processQueues(state, dt, {
-    done: (node, request) => {
+    done: (node, request, finishedAt) => {
+      // A health check answered in time (D148); a late one already failed.
+      if (request.probe) {
+        if (!request.timedOut) answerProbe(state, request.probe, true);
+        return;
+      }
+      // Its wait in the line and its CPU time there (D101).
+      request.packet.latency = (request.packet.latency ?? 0) + (finishedAt - request.since);
       if (proceed(state, node, request)) {
         request.packet.progress = 0;
         state.packets.push(request.packet);
       }
     },
-    fail: (node, request, reason) => recordFailure(state, node, request.packet, reason),
+    fail: (node, request, reason) => {
+      if (request.probe) answerProbe(state, request.probe, false);
+      else recordFailure(state, node, request.packet, reason);
+    },
   });
 }
 
@@ -297,6 +313,7 @@ function indexWrite(state: SimState, node: SimNode, packet: Packet): 'none' | 's
 function sendBack(state: SimState, node: SimNode, packet: Packet): boolean {
   // The app answers the user's request: its queries were sub-requests (D136).
   if (node.type === 'appServer' && packet.response && packet.answeredBy !== node.id) node.counters.served++;
+  if (packet.response) recordRequestTime(state, node, packet);
   const next = packet.returnPath.pop();
   if (next === undefined) {
     recordServed(state, node, packet);
@@ -331,6 +348,7 @@ function countHop(state: SimState, from: NodeId, to: NodeId): void {
 /** A response reached the website: the user got their answer. */
 function recordServed(state: SimState, node: SimNode, packet: Packet): void {
   state.metricsWindow.served++;
+  recordLatency(state, packet.websiteId, packet.latency ?? 0);
   state.outcomes.push({
     packetId: packet.id,
     nodeId: node.id,
@@ -344,6 +362,8 @@ function recordServed(state: SimState, node: SimNode, packet: Packet): void {
 function recordFailure(state: SimState, node: SimNode, packet: Packet, reason: FailureReason): void {
   node.counters.failed++;
   state.metricsWindow.failed++;
+  countLatencyNode(state, packet.websiteId, 'failed');
+  if (measuresRequestTime(node)) countLatencyNode(state, node.id, 'failed');
   state.outcomes.push({
     packetId: packet.id,
     nodeId: node.id,
@@ -352,6 +372,49 @@ function recordFailure(state: SimState, node: SimNode, packet: Packet, reason: F
     reason,
     time: state.time,
   });
+}
+
+/**
+ * Load balancers and app servers measure their full request time (D145): from a request's
+ * arrival to its response coming back through them, like HAProxy's `Tt` or nginx's
+ * `$request_time`.
+ */
+const measuresRequestTime = (node: SimNode): boolean =>
+  node.type === 'loadBalancer' || node.type === 'appServer';
+
+/** A request reached a load balancer or app server: note its latency, once per node (D145). */
+function markArrival(node: SimNode, packet: Packet): void {
+  if (packet.response || !measuresRequestTime(node)) return;
+  packet.latencyMarks ??= [];
+  if (packet.latencyMarks.some((mark) => mark.nodeId === node.id)) return;
+  packet.latencyMarks.push({ nodeId: node.id, latency: packet.latency ?? 0 });
+}
+
+/** Its response came back through a load balancer or app server: its request time there (D145). */
+function recordRequestTime(state: SimState, node: SimNode, packet: Packet): void {
+  const mark = packet.latencyMarks?.find((entry) => entry.nodeId === node.id);
+  if (!mark || !packet.latencyMarks) return;
+  packet.latencyMarks = packet.latencyMarks.filter((entry) => entry !== mark);
+  recordLatency(state, node.id, (packet.latency ?? 0) - mark.latency);
+}
+
+/** A served request's latency at a website, load balancer or app server (D142, D145). */
+function recordLatency(state: SimState, nodeId: NodeId, seconds: number): void {
+  countLatencyNode(state, nodeId, 'served');
+  const time: ResponseTime = { time: state.time, seconds };
+  const times = state.responseTimes.get(nodeId);
+  if (times) times.push(time);
+  else state.responseTimes.set(nodeId, [time]);
+}
+
+/**
+ * A request was served or failed, for a node's throughput graph: a website's wherever it happened,
+ * a load balancer's or app server's when it came back through it or failed at it.
+ */
+function countLatencyNode(state: SimState, nodeId: NodeId, result: 'served' | 'failed'): void {
+  const counters = state.latencyCounters.get(nodeId) ?? { served: 0, failed: 0 };
+  counters[result]++;
+  state.latencyCounters.set(nodeId, counters);
 }
 
 /** Forget outcomes older than their display lifetime. */

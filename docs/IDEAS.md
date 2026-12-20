@@ -1009,9 +1009,9 @@ The owner's idea: the most basic setup (one website, one app, one database) work
 
 Status: Proposed. Follows D130 and D131: requests now wait and time out, but the player only sees red VMs and failures.
 
-- **Show the wait**: the website's latency graph (D102, p50 and p95 in ms, D101) and, in a component's Usage tab, its line: requests waiting, and the oldest one's wait, against the 30 s timeout.
+- **Show the wait**: ~~the website's latency graph (D102, p50 and p95 in ms, D101)~~ → **Accepted (D142)**; ~~in a component's Usage tab, its line~~ → **Accepted (D149)**: requests waiting, and the oldest one's wait, against the 30 s timeout.
 - ~~**Draw the line**~~ → **Accepted (D134):** a gauge at the component's input shows how full its line is.
-- **Health checks wait too**: a real app's `/health` endpoint waits behind busy workers, so an overloaded app fails its probes and its load balancer takes it out, sending its load to the others, which then fall too (a cascading failure).
+- ~~**Health checks wait too**~~ → **Accepted (D148)**: a real app's `/health` endpoint waits behind busy workers, so an overloaded app fails its probes and its load balancer takes it out, sending its load to the others, which then fall too (a cascading failure).
 - ~~**Real limits on lines**~~ → **Accepted (D133)** as one limit per kind of component; real worker pools and connection pools later: an app's worker pool and listen backlog, Postgres `max_connections` (100 by default, `too many clients`), HAProxy's `maxconn` and `timeout queue` (503). Each refuses at once past its limit instead of letting the line grow (I-114).
 
 ### I-151: Make the Logical / Infrastructure switch stand out
@@ -1022,3 +1022,29 @@ Status: Proposed. Follows D130 and D131: requests now wait and time out, but the
 - **B. Centered segmented switch:** a wide toggle in the middle of the top bar; speed, Reset and the menus move to the right.
 - **C. Floating switch on the canvas:** a large pill in a top corner of the diagram, like a map's layer picker.
 - **D. Left rail:** a narrow vertical bar with two big icons, with room for more views later.
+
+### I-152: Load balancer retries, as an upgrade (owner idea, 2026-12-20)
+
+**Status:** Proposed, for later. The owner: "keep that as an LB upgrade option for later". It would be an upgrade of the load balancer (see I-140 for how upgrades are earned).
+
+- **What it does:** a request that fails at a backend (connection refused, backend down) is sent again to another backend, like HAProxy's `retries 3` with `option redispatch` (research/load-balancer.md, "Retries").
+- **The good side:** a crash or a refusing app is hidden from users while the health checks (D148) take it out: they see a little latency, not errors.
+- **The cost:** under overload, every refused request comes back as several, so retries multiply the load on apps that are already full, a **retry storm**, and they can turn D148's cascade into a full outage. Retrying a write that isn't idempotent is risky too.
+- **Open questions:** what gets retried (connection failures only, as HAProxy does by default, or timeouts and 5xx too), how many times, whether retries wait (backoff), and whether a retry budget caps them (Envoy's `retry_budget`, Linkerd's budget, about 20% of requests _(unverified)_).
+
+### I-153: Availability zones and regions (owner idea, 2026-12-20)
+
+**Status:** Proposed, for later. The owner: "Later on I'd like to add availibility zone and region too".
+
+- **Where a VM runs:** each VM in a zone of a region, picked when it's created (like EC2's subnet), shown in the infrastructure view.
+- **Network time:** a hop between zones of one region costs more than within one (about 0.6 ms one way against 0.3 ms, 1 to 2 ms round trip, research/network-latency.md), between regions tens of milliseconds. D151's 10 ms between VMs (scaled up for the game) would then be split into these, keeping their ratios.
+- **Why a player would spread out:** a zone outage (an incident) takes down every VM in it, so a website survives only with apps and database replicas in another zone; a region outage is the bigger version (multi-region / DR, see I-068's table, row 15).
+- **The costs that make it a choice:** cross-zone latency on every hop, synchronous replication across zones (I-068) costing more, and, once money exists, cross-zone data transfer billed by the cloud.
+
+### I-154: Faster links, as an upgrade (owner idea, 2026-12-20)
+
+**Status:** Proposed, for later. The owner: "Idea for later, upgrade the link speed".
+
+- An upgrade that cuts the network time of hops between VMs (D151's 10 ms), for example in steps, like moving to faster networking: enhanced networking (AWS ENA, SR-IOV), a cluster placement group that packs VMs close together, or a better switch fabric _(real effects to research)_.
+- It would give a player a second way to cut latency, besides putting components on one VM, without sharing their CPU.
+- See I-140 for how upgrades are earned, I-153 for zones and regions.

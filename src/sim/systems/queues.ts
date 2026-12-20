@@ -6,8 +6,11 @@ import { isRunning } from '../vms';
 
 /** What happens to a request whose processing is done, or that fails in a line. */
 export interface QueueHandlers {
-  /** The component processed it: it goes on, unless it timed out (D131). */
-  done(node: SimNode, request: QueuedRequest): void;
+  /**
+   * The component processed it: it goes on, unless it timed out (D131). `finishedAt` is the game
+   * time it finished, within the step, for its latency (D101).
+   */
+  done(node: SimNode, request: QueuedRequest, finishedAt: number): void;
   fail(node: SimNode, request: QueuedRequest, reason: 'timeout' | 'nodeDown'): void;
 }
 
@@ -151,23 +154,29 @@ function processLine(
   if (!line) return;
   // Several cores work on several requests at once, so a short one can finish before a long one
   // ahead of it.
+  // When in the step each request finishes (D101): the budget's cores work through the line side
+  // by side, and a request takes at least its own work.
   let left = budget;
-  const done: QueuedRequest[] = [];
+  const cores = budget / dt;
+  const done: { request: QueuedRequest; finishedAt: number }[] = [];
   const waiting: QueuedRequest[] = [];
   for (const request of line) {
+    let work = 0;
     if (request.cpuLeft > 0 && left > 0) {
       request.started = true;
-      const work = Math.min(request.cpuLeft, dt, left);
+      work = Math.min(request.cpuLeft, dt, left);
       request.cpuLeft -= work;
       left -= work;
       if (request.cpuLeft <= 1e-12) request.cpuLeft = 0;
     }
-    if (request.cpuLeft === 0) done.push(request);
-    else waiting.push(request);
+    if (request.cpuLeft === 0) {
+      const offset = cores > 0 ? Math.max(work, (budget - left) / cores) : 0;
+      done.push({ request, finishedAt: state.time + Math.min(dt, offset) });
+    } else waiting.push(request);
   }
   chargeCpu(state, node.id, budget - left);
-  const timeout = SIM_CONFIG.queues.timeoutSeconds;
   for (const request of waiting) {
+    const timeout = request.timeoutSeconds ?? SIM_CONFIG.queues.timeoutSeconds;
     if (request.timedOut || state.time + dt - request.since < timeout) continue;
     request.timedOut = true;
     // Not started yet: the component will see the closed connection and drop it cheaply (D132).
@@ -176,7 +185,7 @@ function processLine(
   }
   if (waiting.length === 0) state.queues.delete(node.id);
   else state.queues.set(node.id, waiting);
-  for (const request of done) handlers.done(node, request);
+  for (const { request, finishedAt } of done) handlers.done(node, request, finishedAt);
 }
 
 function vcpusOf(state: SimState, vmId: VmId): number {

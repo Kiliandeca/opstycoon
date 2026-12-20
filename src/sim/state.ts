@@ -28,6 +28,9 @@ export function createEmptyState(seed: number): SimState {
     cpuDemandWork: new Map(),
     vmHistory: new Map(),
     nodeHistory: new Map(),
+    responseTimes: new Map(),
+    latencyCounters: new Map(),
+    latencyHistory: new Map(),
     searchClusters: new Map(),
     searchPackets: [],
     ids: {
@@ -77,6 +80,9 @@ export function clearWorld(state: SimState): void {
   state.cpuDemandWork = new Map();
   state.vmHistory = new Map();
   state.nodeHistory = new Map();
+  state.responseTimes = new Map();
+  state.latencyCounters = new Map();
+  state.latencyHistory = new Map();
   state.searchClusters = new Map();
   state.searchPackets = [];
   for (const type of Object.keys(state.ids.perType) as (keyof typeof state.ids.perType)[]) {

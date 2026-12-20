@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Simulation, basicScenario } from '../../sim';
-import { appProfile, appRequirements, presentNode, trafficStats } from './nodePresenter';
+import { appProfile, appRequirements, presentNode, showsForwarded, trafficStats } from './nodePresenter';
 
 const sim = () => new Simulation({ seed: 1, scenario: basicScenario });
 const view = (s: Simulation, id: string) => {
@@ -95,5 +95,11 @@ describe('traffic summary (D136)', () => {
   it('shows what other components forward', () => {
     expect(trafficStats(metrics, 'loadBalancer')).toBe('7/s served · 9/s fwd · 2/s failed');
     expect(trafficStats(metrics)).toBe('7/s served · 9/s fwd · 2/s failed');
+  });
+
+  it('shows no forwards for a website, only its requests per second (D143)', () => {
+    expect(showsForwarded('website')).toBe(false);
+    expect(showsForwarded('appServer')).toBe(false);
+    expect(showsForwarded('loadBalancer')).toBe(true);
   });
 });

@@ -13,7 +13,7 @@ import { createSave, parseSave } from './save';
 import { emptyScenario, starterScenario } from './scenarios/starter';
 import { Simulation } from './simulation';
 import { isWaitingToRestart } from './starts';
-import { run, runUntilStarted, starterSim } from './testing';
+import { HISTORY_POINTS, run, runUntilStarted, starterSim } from './testing';
 import type { DeepReadonly, Packet, SimNode, SimState, VmSizeId } from './types';
 
 const origin = { x: 0, y: 0 };
@@ -356,8 +356,8 @@ describe('VM history for the graphs (D120)', () => {
     run(sim, 1);
     expect(history().at(-1)).toMatchObject({ cpuCores: null, memoryMb: null });
 
-    run(sim, SIM_CONFIG.vmHistorySeconds + 5);
-    expect(history().length).toBe(SIM_CONFIG.vmHistorySeconds);
+    run(sim, SIM_CONFIG.historySeconds + 5);
+    expect(Math.abs(history().length - HISTORY_POINTS)).toBeLessThanOrEqual(1);
   });
 });
 
@@ -404,7 +404,7 @@ describe('component history for the graphs (D124)', () => {
     run(sim, 1);
     expect(history().at(-1)).toMatchObject({ cpuCores: null, memoryMb: null });
 
-    run(sim, SIM_CONFIG.vmHistorySeconds + 2);
-    expect(history().length).toBe(SIM_CONFIG.vmHistorySeconds);
+    run(sim, SIM_CONFIG.historySeconds + 2);
+    expect(Math.abs(history().length - HISTORY_POINTS)).toBeLessThanOrEqual(1);
   });
 });

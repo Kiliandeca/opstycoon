@@ -119,6 +119,20 @@ describe('Elasticsearch apps (D083, D086)', () => {
     expect(waited).toBe(true);
     expect(acked).toBe(true);
   });
+
+  it("counts the replicas' round trip and indexing in the write's latency (D101)", () => {
+    const sim = world(2);
+    const { cpuSeconds } = SIM_CONFIG.resources;
+    const hop = SIM_CONFIG.latency.networkHopSeconds;
+    // The app, SQL and the primary's indexing, 4 hops to the primary, then the replica round trip.
+    const least = cpuSeconds.app + cpuSeconds.sqlWrite + 2 * cpuSeconds.searchIndex + 6 * hop;
+    let waiting: number | undefined;
+    for (let i = 0; i < 20 * 60 && waiting === undefined; i++) {
+      sim.step();
+      waiting = sim.getState().packets.find((p) => p.waitingFor !== undefined)?.latency;
+    }
+    expect(waiting).toBeGreaterThanOrEqual(least - 1e-9);
+  });
 });
 
 describe('Elasticsearch master election (D085)', () => {

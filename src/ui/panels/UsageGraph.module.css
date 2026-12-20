@@ -42,3 +42,123 @@
   color: var(--color-muted);
   font-size: 10px;
 }
+
+/* A website's lines (latency p50 and p95, requests served and failed). */
+.primary,
+.secondary,
+.danger {
+  fill: none;
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+
+.primary {
+  stroke: var(--color-focus);
+}
+
+.secondary {
+  stroke: var(--color-warning);
+}
+
+.danger {
+  stroke: var(--color-danger);
+}
+
+/* The swatch before a line's number. */
+.key {
+  display: inline-block;
+  width: 8px;
+  height: 2px;
+  margin: 0 3px 3px 6px;
+  vertical-align: middle;
+  border-radius: 1px;
+}
+
+.primaryKey {
+  background: var(--color-focus);
+}
+
+.secondaryKey {
+  background: var(--color-warning);
+}
+
+.dangerKey {
+  background: var(--color-danger);
+}
+
+.cpuKey {
+  background: var(--color-focus);
+}
+
+.memoryKey {
+  background: var(--color-success);
+}
+
+.limitKey {
+  background: var(--color-danger);
+}
+
+/* The hover readout (D144): a guide at the nearest sample, a dot on each line, and the values. */
+.plot {
+  position: relative;
+}
+
+.hoverArea {
+  position: absolute;
+  inset: 0;
+  cursor: crosshair;
+}
+
+.guide {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--color-muted);
+  opacity: 0.6;
+  pointer-events: none;
+}
+
+.dot {
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  transform: translate(-50%, 50%);
+  box-shadow: 0 0 0 2px var(--color-surface);
+  pointer-events: none;
+}
+
+.readout {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px 8px;
+  white-space: nowrap;
+  color: var(--color-text);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  box-shadow: 0 4px 14px rgb(0 0 0 / 45%);
+  pointer-events: none;
+}
+
+.readoutTime {
+  color: var(--color-muted);
+  font-size: 10px;
+}
+
+.readoutRow {
+  display: flex;
+  align-items: center;
+}
+
+.readoutRow .key {
+  margin-left: 0;
+  margin-bottom: 0;
+}

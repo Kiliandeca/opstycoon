@@ -24,7 +24,9 @@ Confidence: from general knowledge of HAProxy, nginx, Envoy and AWS ELB. Numbers
 - **Active**: the LB probes each backend on an interval (TCP connect, or HTTP `GET /health` expecting 2xx/3xx).
   - HAProxy defaults: `inter 2s`, `fall 3`, `rise 2` (down after 3 failed checks, up after 2 good ones).
   - AWS ALB target group defaults: interval 30 s, timeout 5 s, healthy threshold 5, unhealthy threshold 2 _(defaults vary by target type; check AWS docs)_.
-  - The game currently uses interval 1 s, fall 3, rise 2 (D014), which is HAProxy-like but faster.
+  - The game currently uses interval 1 s, fall 3, rise 2 (D014), which is HAProxy-like but faster. A layer 7 check waits in the backend's line with a 1 s timeout; a layer 4 one is a TCP connect that fails only when the backend refuses (D148).
+  - HAProxy `timeout check`: when set, the check's read timeout; when unset, the check uses `inter` as its timeout _(unverified, from memory of HAProxy's documentation; to check)_.
+  - A TCP connect succeeds once the kernel completes the handshake, before the application calls `accept()`, as long as the listen backlog has room: a busy app still passes a TCP check _(standard Linux behavior, not checked against a source here)_.
 - **Passive**: watch real traffic and eject backends that fail.
   - nginx open source only has passive checks: `max_fails=1`, `fail_timeout=10s` by default (active checks are nginx Plus).
   - Envoy **outlier detection**: eject a host after N consecutive 5xx (default 5) for a base ejection time, with a max ejection percent.

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Simulation, starterScenario, type Scenario } from '../../sim';
-import { readAutosave, writeAutosave } from '../saves';
+import { readAutosave, readHistory, writeAutosave, writeHistory } from '../saves';
 import { GameLoop, type GameSpeed } from './gameLoop';
 import { SimulationContext } from './SimulationContext';
 
@@ -28,7 +28,12 @@ export function SimulationProvider({
     const simulation = new Simulation({ seed, scenario });
     // Resume silently where the player left off (D028).
     const saved = autosave ? readAutosave() : null;
-    if (saved) simulation.dispatch({ type: 'loadSave', save: saved });
+    if (saved) {
+      simulation.dispatch({ type: 'loadSave', save: saved });
+      // The graphs come back too, if stored with this very autosave (D147).
+      const history = readHistory();
+      if (history) simulation.dispatch({ type: 'restoreHistory', history });
+    }
     return { simulation, loop: new GameLoop(simulation) };
   });
 
@@ -38,7 +43,9 @@ export function SimulationProvider({
     // forgotten background tab can't overwrite the world they're playing in another tab.
     let seenByPlayer = document.visibilityState === 'visible';
     const save = () => {
-      if (seenByPlayer) writeAutosave(runtime.simulation.save());
+      if (!seenByPlayer) return;
+      writeAutosave(runtime.simulation.save());
+      writeHistory(runtime.simulation.getState());
     };
     const onVisibilityChange = () => {
       if (document.visibilityState === 'visible') seenByPlayer = true;

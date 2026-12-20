@@ -1,5 +1,6 @@
 import { markChanged } from '../changes';
 import { SIM_CONFIG } from '../config';
+import { hopNetworkSeconds } from '../network';
 import { allocateHeap, chargeCpu } from '../resources';
 import type { Rng } from '../rng';
 import { copyOn, findIndex, isElasticsearch, leastLoadedNode, searchNodesOf } from '../search';
@@ -366,6 +367,8 @@ export function replicateIndexWrite(state: SimState, primary: SimNode, packet: P
   const index = cluster ? findIndex(cluster, packet.searchIndex) : undefined;
   if (!cluster || !index) return;
   const waiting: number[] = [];
+  // The slowest replica's network sets the wait: none for one on the primary's VM (D150).
+  let network = 0;
   for (const copy of [...index.copies]) {
     if (copy.nodeId === primary.id) continue;
     const replica = state.nodes.get(copy.nodeId);
@@ -376,11 +379,17 @@ export function replicateIndexWrite(state: SimState, primary: SimNode, packet: P
     }
     chargeCpu(state, copy.nodeId, SIM_CONFIG.resources.cpuSeconds.searchIndex);
     allocateHeap(state, replica, SIM_CONFIG.resources.heapAllocationMb.searchIndex);
+    network = Math.max(network, hopNetworkSeconds(state, primary.id, copy.nodeId));
     const last = lastOnLine(state, 'replicate', primary.id, copy.nodeId);
     const ride = last && last.progress < SIM_CONFIG.replication.minPacketSpacing ? last : undefined;
     waiting.push((ride ?? sendStream(state, 'replicate', primary.id, copy.nodeId)).id);
   }
-  if (waiting.length > 0) packet.waitingFor = waiting;
+  if (waiting.length > 0) {
+    packet.waitingFor = waiting;
+    // Its response waits for the replicas, which index it in parallel (D101): a round trip and
+    // their indexing.
+    packet.latency = (packet.latency ?? 0) + 2 * network + SIM_CONFIG.resources.cpuSeconds.searchIndex;
+  }
 }
 
 /**
