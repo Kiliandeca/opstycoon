@@ -3,7 +3,7 @@ import { canLinkEnds } from './groups';
 import { parseSave } from './save';
 import { emptyScenario, starterScenario } from './scenarios/starter';
 import { Simulation } from './simulation';
-import { runAndCollect, starterSim } from './testing';
+import { runAndCollect, starterSim, testSimulation } from './testing';
 import type { ReadonlySimState } from './types';
 
 const APPS = ['app-1', 'app-2', 'app-3'];
@@ -52,7 +52,7 @@ describe('groups (D063 to D075)', () => {
   });
 
   it('refuses app servers of different websites and load balancers of different layers', () => {
-    const sim = new Simulation({ seed: 1, scenario: emptyScenario });
+    const sim = testSimulation({ seed: 1, scenario: emptyScenario });
     sim.dispatch({ type: 'addNode', componentType: 'website', position: { x: 0, y: 0 } });
     sim.dispatch({ type: 'addNode', componentType: 'website', position: { x: 0, y: 0 } });
     const [a, b] = [...sim.getState().nodes.keys()];
@@ -209,7 +209,7 @@ describe('groups (D063 to D075)', () => {
     sim.dispatch({ type: 'setGroupExpanded', groupId: groups(sim)[0]?.id as string, expanded: true });
     const parsed = parseSave(JSON.stringify(sim.save()));
     if (!parsed.ok) throw new Error(parsed.error);
-    const restored = new Simulation({ seed: 7, scenario: emptyScenario });
+    const restored = testSimulation({ seed: 7, scenario: emptyScenario });
     restored.dispatch({ type: 'loadSave', save: parsed.save });
     expect(groups(restored)).toEqual([expect.objectContaining({ members: APPS, expanded: true })]);
 
@@ -224,7 +224,7 @@ describe('groups (D063 to D075)', () => {
 });
 
 describe('cluster groups (D096)', () => {
-  const fullStarter = () => new Simulation({ seed: 42, scenario: starterScenario });
+  const fullStarter = () => testSimulation({ seed: 42, scenario: starterScenario });
 
   it('groups nodes of one SQL cluster, named after the cluster, and runs exactly as before', () => {
     const plain = starterSim();

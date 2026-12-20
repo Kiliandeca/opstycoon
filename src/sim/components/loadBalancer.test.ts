@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { parseSave } from '../save';
 import type { Scenario } from '../scenarios/scenario';
 import { basicScenario } from '../scenarios/starter';
-import { Simulation } from '../simulation';
-import { runAndCollect, runUntilStarted, TEST_SEED } from '../testing';
+
+import { runAndCollect, runUntilStarted, TEST_SEED, testSimulation } from '../testing';
 
 /** The starter world whose load balancer works at `layer`, plus a second website with its own app server behind it. */
 function withSecondSite(layer: 4 | 7): Scenario {
@@ -24,7 +24,7 @@ function withSecondSite(layer: 4 | 7): Scenario {
   };
 }
 
-const sim = (scenario: Scenario) => new Simulation({ seed: TEST_SEED, scenario });
+const sim = (scenario: Scenario) => testSimulation({ seed: TEST_SEED, scenario });
 
 describe('load balancer layers (D047)', () => {
   it('creates layer 7 load balancers by default', () => {
@@ -131,7 +131,7 @@ describe('load balancer layers (D047)', () => {
     const parsed = parseSave(JSON.stringify(old));
     expect(parsed.ok).toBe(true);
     if (!parsed.ok) return;
-    const restored = new Simulation({ seed: TEST_SEED });
+    const restored = testSimulation({ seed: TEST_SEED });
     restored.dispatch({ type: 'loadSave', save: parsed.save });
     const lb = restored.getState().nodes.get('lb');
     expect(lb?.type === 'loadBalancer' && lb.layer).toBe(7);

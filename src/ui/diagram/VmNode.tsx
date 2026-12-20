@@ -28,6 +28,8 @@ function VmNodeView({ data, selected }: NodeProps<VmFlowNode>) {
   const justBooted = useFlashWhenDone(vm?.booting !== undefined);
   if (!vm) return null;
   const nodes = nodesOnVm(state, vm.id);
+  // Components moving here while they still serve from their old VM (D155's upgrades, D163).
+  const incoming = [...state.nodes.values()].filter((node) => node.up && node.relocating?.to === vm.id);
   // A booting VM shows its OS starting (D122).
   const usage = vm.up || vm.booting || vm.stopping ? presentVmUsage(state, vm.id) : null;
 
@@ -84,7 +86,7 @@ function VmNodeView({ data, selected }: NodeProps<VmFlowNode>) {
           />
         </div>
       )}
-      {nodes.length === 0 ? (
+      {nodes.length + incoming.length === 0 ? (
         <p className={styles.empty}>Empty: drag components here</p>
       ) : (
         <ul className={styles.chips}>
@@ -124,11 +126,46 @@ function VmNodeView({ data, selected }: NodeProps<VmFlowNode>) {
                 )}
                 {view.starting ? (
                   <span className={styles.chipStarting}>{view.starting}</span>
+                ) : view.movingTo ? (
+                  // Still serving here while it moves (D155's upgrades): where it goes.
+                  <span className={styles.chipStarting}>→ {view.movingTo.name}</span>
                 ) : (
                   (!node.up || node.oomKilled) && (
                     <span className={styles.chipState}>{node.oomKilled ? 'OOM killed' : 'crashed'}</span>
                   )
                 )}
+              </li>
+            );
+          })}
+          {incoming.map((node) => {
+            const view = presentNode(state, node);
+            const { tag, accent } = COMPONENT_STYLE[node.type];
+            return (
+              <li
+                key={`incoming-${node.id}`}
+                className={cx(
+                  styles.chip,
+                  // Not here yet: a dashed ghost while it installs, then starts, here (D155, D156).
+                  styles.chipGhost,
+                  chipSelection.selectedNodeId === node.id && styles.chipSelected,
+                  'nodrag',
+                  'nopan',
+                )}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  chipSelection.onSelectNode(node.id);
+                }}
+                style={{ '--accent': accent } as CSSProperties}
+                title={`${view.typeName} ${node.label}: moving here, still serving from ${view.host?.name ?? 'its VM'}`}
+              >
+                <span className={styles.chipTag}>{tag}</span>
+                <span className={styles.chipLabel}>{node.label}</span>
+                {view.subtitle !== null && (
+                  <span className={styles.chipSubtitle} title={view.subtitle}>
+                    {view.subtitle}
+                  </span>
+                )}
+                <span className={styles.chipStarting}>{view.moving}</span>
               </li>
             );
           })}

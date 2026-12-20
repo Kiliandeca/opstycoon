@@ -2,6 +2,7 @@ import { markChanged, markTopologyChanged, markVmChanged } from './changes';
 import { clusterMembers, isSql } from './clusters';
 import { SIM_CONFIG } from './config';
 import { beginMove, beginStart } from './starts';
+import { isSizeUnlocked } from './techTree';
 import type { DeepReadonly, NodeId, Position, SimNode, SimState, Vm, VmId, VmSizeId } from './types';
 
 /**
@@ -106,6 +107,9 @@ export function setVmSize(state: SimState, vmId: VmId, size: VmSizeId): Result {
   const vm = state.vms.get(vmId);
   if (!vm) return error('Unknown VM');
   if (!SIM_CONFIG.resources.vmSizes.some((known) => known.id === size)) return error('Unknown VM size');
+  // Bigger sizes are unlocked in the tech tree (D164); a VM keeps a size it already has.
+  if (size !== vm.size && !isSizeUnlocked(state, size))
+    return error('Unlock this size in the Tech tab first');
   if (vm.size === size) return OK;
   vm.size = size;
   // A running VM stops, then boots with its new size (D118, D123); a booting one starts its boot
@@ -150,7 +154,11 @@ export function setVmUp(state: SimState, vmId: VmId, up: boolean): Result {
   vm.up = false;
   delete vm.booting;
   delete vm.stopping;
-  for (const node of nodesOnVm(state, vmId)) delete node.starting;
+  // Its components stop, and so does a move that kept serving from here (D155's upgrades).
+  for (const node of nodesOnVm(state, vmId)) {
+    delete node.starting;
+    delete node.relocating;
+  }
   markVmChanged(state, vm);
   return OK;
 }
@@ -212,7 +220,7 @@ export function canSetHost(state: VmView, nodeId: NodeId, vmId: VmId): Result {
   if (!node) return error('Unknown node');
   if (node.vmId === null) return error('A website runs on no VM');
   if (!state.vms.has(vmId)) return error('Unknown VM');
-  if (node.starting?.stopping !== undefined) return error('It is already moving');
+  if (node.starting?.stopping !== undefined || node.relocating) return error('It is already moving');
   return OK;
 }
 

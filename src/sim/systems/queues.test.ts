@@ -4,13 +4,13 @@ import { parseSave } from '../save';
 import { ladderStage1 } from '../scenarios/ladder';
 import { Simulation } from '../simulation';
 import { createEmptyState } from '../state';
-import { run, runAndCollect, runUntilStarted, TEST_SEED } from '../testing';
+import { run, runAndCollect, runUntilStarted, TEST_SEED, testSimulation } from '../testing';
 import type { Outcome, Packet, QueuedRequest, SimState } from '../types';
 import { enqueue, lineDetails, searchPoolFull } from './queues';
 
 /** Ladder stage 1 (website -> app-1 -> pg-1, 2 vCPU each) with this many users. */
 function stage1(users: number): Simulation {
-  const sim = new Simulation({ seed: TEST_SEED, scenario: ladderStage1 });
+  const sim = testSimulation({ seed: TEST_SEED, scenario: ladderStage1 });
   sim.dispatch({ type: 'setWebsiteUsers', nodeId: 'website', users });
   return sim;
 }
@@ -76,7 +76,7 @@ describe('waiting lines (D130)', () => {
     const waiting = line(sim, 'app-1').length;
     const parsed = parseSave(JSON.stringify(sim.save()));
     if (!parsed.ok) throw new Error(parsed.error);
-    const loaded = new Simulation({ seed: 999, scenario: ladderStage1 });
+    const loaded = testSimulation({ seed: 999, scenario: ladderStage1 });
     expect(loaded.dispatch({ type: 'loadSave', save: parsed.save }).ok).toBe(true);
     expect(line(loaded, 'app-1').length).toBe(waiting);
     expect(runAndCollect(loaded, 5)).toEqual(runAndCollect(sim, 5));

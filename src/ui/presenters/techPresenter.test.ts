@@ -1,0 +1,100 @@
+import { describe, expect, it } from 'vitest';
+import { TECH_TREE } from '../../sim';
+import { starterSim } from '../../sim/testing';
+import { presentTechTree, TECH_BOX, TECH_RINGS, techLinkPath } from './techPresenter';
+
+const byId = (view: ReturnType<typeof presentTechTree>) => new Map(view.nodes.map((node) => [node.id, node]));
+
+describe('the tech tab (D162, D163)', () => {
+  it("draws every entry, the root at the center and each entry near its tier's ring (D165)", () => {
+    const view = presentTechTree(starterSim().getState(), { onlyNext: false });
+    expect(view.nodes).toHaveLength(TECH_TREE.length);
+    const nodes = byId(view);
+    expect(nodes.get('root')).toMatchObject({ x: 0, y: 0 });
+    expect(view.rings.slice(0, 3)).toEqual([TECH_RINGS[1], TECH_RINGS[2], TECH_RINGS[3]]);
+    // The force layout only nudges an entry off its ring.
+    for (const node of view.nodes) {
+      if (node.tier > 0) expect(Math.abs(node.radius - (view.rings[node.tier - 1] ?? 0))).toBeLessThan(40);
+    }
+    expect(nodes.get('vmMemory1')?.tier).toBe(nodes.get('vm3')?.tier);
+    for (const node of view.nodes) {
+      expect(Math.hypot(node.x, node.y)).toBeCloseTo(node.radius, 6);
+    }
+  });
+
+  it('settles the same way every time, whatever is unlocked (D165)', () => {
+    const place = (view: ReturnType<typeof presentTechTree>) =>
+      view.nodes.map(({ id, x, y }) => ({ id, x, y }));
+    const sim = starterSim();
+    const before = place(presentTechTree(sim.getState(), { onlyNext: false }));
+    sim.dispatch({ type: 'unlockTech', techId: 'vm2' });
+    expect(place(presentTechTree(sim.getState(), { onlyNext: false }))).toEqual(before);
+    expect(place(presentTechTree(starterSim().getState(), { onlyNext: false }))).toEqual(before);
+  });
+
+  it('links an entry beside its parent on one ring with an arc along it (D165)', () => {
+    const nodes = byId(presentTechTree(starterSim().getState(), { onlyNext: false }));
+    const vm2 = nodes.get('vm2');
+    const vm3 = nodes.get('vm3');
+    if (!vm2 || !vm3) throw new Error('missing');
+    // No entry sits on its parent's ring today: a stand-in beside VM II.
+    const beside = { ...vm3, tier: vm2.tier, angle: vm2.angle + 0.5 };
+    expect(techLinkPath(vm2, beside)).toMatch(/^M[-\d.]+,[-\d.]+ A/);
+    expect(techLinkPath(vm2, vm3)).toMatch(/^M[-\d.]+,[-\d.]+ C/);
+  });
+
+  it('pushes boxes apart so no two overlap (D165)', () => {
+    const nodes = presentTechTree(starterSim().getState(), { onlyNext: false }).nodes.filter(
+      (node) => node.id !== 'root',
+    );
+    for (const a of nodes) {
+      for (const b of nodes) {
+        if (a.id >= b.id) continue;
+        const apart = Math.abs(a.x - b.x) >= TECH_BOX.width || Math.abs(a.y - b.y) >= TECH_BOX.height;
+        expect(apart, `${a.id} and ${b.id}`).toBe(true);
+      }
+    }
+  });
+
+  it('centers a parent on its children, and puts the first theme at the top', () => {
+    const nodes = byId(presentTechTree(starterSim().getState(), { onlyNext: false }));
+    const replicas = nodes.get('dbReplicas');
+    const failover = nodes.get('dbFailover');
+    const managed = nodes.get('dbManaged');
+    expect(replicas?.angle).toBeCloseTo(((failover?.angle ?? 0) + (managed?.angle ?? 0)) / 2, 1);
+    expect(nodes.get('vms')?.angle).toBeCloseTo(-Math.PI / 2, 6);
+  });
+
+  it('shows what can be unlocked, what waits on its parent, and what is only planned', () => {
+    const sim = starterSim();
+    let nodes = byId(presentTechTree(sim.getState(), { onlyNext: false }));
+    expect(nodes.get('loadBalancer')?.state).toBe('unlocked');
+    expect(nodes.get('moveInstallFirst')?.state).toBe('available');
+    expect(nodes.get('moveStartFirst')?.state).toBe('locked');
+    expect(nodes.get('tracing')?.state).toBe('planned');
+    sim.dispatch({ type: 'unlockTech', techId: 'moveInstallFirst' });
+    nodes = byId(presentTechTree(sim.getState(), { onlyNext: false }));
+    expect(nodes.get('moveInstallFirst')?.state).toBe('unlocked');
+    expect(nodes.get('moveStartFirst')?.state).toBe('available');
+  });
+
+  it('with "only what\'s next", hides what is further than one step, and counts it', () => {
+    const nodes = byId(presentTechTree(starterSim().getState(), { onlyNext: true }));
+    expect(nodes.has('moveInstallFirst')).toBe(true);
+    expect(nodes.has('moveStartFirst')).toBe(false);
+    expect(nodes.get('moveInstallFirst')?.hiddenChildren).toBe(1);
+    // Planned entries one step away still show, so the player sees where a branch goes.
+    expect(nodes.has('vmAutoReboot')).toBe(true);
+    expect(nodes.has('vmAutoReplace')).toBe(false);
+  });
+
+  it('draws links from the parent to the child', () => {
+    const nodes = byId(presentTechTree(starterSim().getState(), { onlyNext: false }));
+    const parent = nodes.get('vms');
+    const child = nodes.get('vmZones');
+    if (!parent || !child) throw new Error('missing nodes');
+    const path = techLinkPath(parent, child);
+    expect(path.startsWith(`M${Math.round(parent.x * 10) / 10},`)).toBe(true);
+    expect(path.endsWith(`${Math.round(child.x * 10) / 10},${Math.round(child.y * 10) / 10}`)).toBe(true);
+  });
+});

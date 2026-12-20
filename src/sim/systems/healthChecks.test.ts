@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { SIM_CONFIG } from '../config';
 import { ladderStage2 } from '../scenarios/ladder';
 import { Simulation } from '../simulation';
-import { run, runAndCollect, runUntilStarted, starterSim, TEST_SEED } from '../testing';
+import { run, runAndCollect, runUntilStarted, starterSim, TEST_SEED, testSimulation } from '../testing';
 import type { BackendHealth, Packet, SimState } from '../types';
 import { recordProbe } from './healthChecks';
 import { enqueue } from './queues';
@@ -63,7 +63,7 @@ describe('load balancer health checks in the simulation', () => {
 describe('health checks wait in line (D148)', () => {
   /** Ladder stage 2 (website -> lb -> 3 apps -> Postgres), its load balancer at this layer. */
   function stage2(layer: 4 | 7, users = 500): Simulation {
-    const sim = new Simulation({
+    const sim = testSimulation({
       seed: TEST_SEED,
       scenario: {
         ...ladderStage2,

@@ -69,4 +69,18 @@ export { basicScenario, emptyScenario, starterScenario } from './scenarios/start
 export { SAVE_VERSION, parseSave, type ParseResult, type SaveFile } from './save';
 export { encodeHistory, parseHistory, type HistorySave } from './historySave';
 export type * from './types';
-export { isLaunched, isWaitingToRestart, startProgress, startSeconds } from './starts';
+export { isLaunched, isWaitingToRestart, relocationProgress, startProgress, startSeconds } from './starts';
+export {
+  canUnlock,
+  isSizeUnlocked,
+  isUnlocked,
+  moveMode,
+  sizeTechId,
+  TECH_ROOT,
+  TECH_TREE,
+  techEntry,
+  type MoveMode,
+  type TechEntry,
+  type TechStatus,
+  type TechTheme,
+} from './techTree';

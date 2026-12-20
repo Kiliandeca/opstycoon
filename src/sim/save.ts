@@ -4,6 +4,7 @@ import { SIM_CONFIG } from './config';
 import { MIDDLE_START_BYTES, NEUTRAL_TRAITS, newWebsiteDatabase } from './databases';
 import { isVmSizeId } from './resources';
 import { initialResolvers } from './systems/dns';
+import { isUpgradeId, type UpgradeId } from './techTree';
 import { VM_GRID } from './vms';
 import type {
   Edge,
@@ -18,6 +19,7 @@ import type {
   SimNode,
   SimState,
   Vm,
+  VmSizeId,
 } from './types';
 
 /**
@@ -57,6 +59,8 @@ export interface SavedWorld {
   /** Elasticsearch clusters (D084) and the messages inside them (D088). Saves from before have none. */
   readonly searchClusters: readonly SearchCluster[];
   readonly searchPackets: readonly SearchStreamPacket[];
+  /** Upgrades of the tech tree unlocked (D163). Saves from before have none. */
+  readonly unlocked: readonly UpgradeId[];
   readonly outcomes: readonly Outcome[];
   readonly metrics: GlobalMetrics;
   readonly metricsWindow: SimState['metricsWindow'];
@@ -83,6 +87,7 @@ export function createSave(state: SimState): SaveFile {
     replicationPackets: state.replicationPackets,
     searchClusters: [...state.searchClusters.values()],
     searchPackets: state.searchPackets,
+    unlocked: [...state.unlocked],
     outcomes: state.outcomes,
     metrics: state.metrics,
     metricsWindow: state.metricsWindow,
@@ -124,17 +129,29 @@ export function parseSave(text: string): ParseResult {
   if (world.replicationPackets === undefined) world = { ...world, replicationPackets: [] };
   world = fillSearch(world);
   world = fillVmSizes(world);
+  world = fillUnlocked(world);
   return {
     ok: true,
     save: { format: SAVE_FORMAT, version: SAVE_VERSION, world: world as unknown as SavedWorld },
   };
 }
 
-/** Saves from before VM sizes (D105, same format version): every VM gets the default size. */
+/**
+ * Sizes the game had and dropped (D164), and the size a VM of an older save gets instead: the
+ * general purpose size with the same vCPUs.
+ */
+const REMOVED_SIZES: Readonly<Record<string, VmSizeId>> = { '2c-4g': '2c-8g' };
+
+/**
+ * Saves from before VM sizes (D105, same format version): every VM gets the default size. A VM of
+ * a size since removed (D164) gets its replacement.
+ */
 function fillVmSizes(world: Record<string, unknown>): Record<string, unknown> {
-  const vms = (world.vms as Record<string, unknown>[]).map((vm) =>
-    isVmSizeId(vm.size) ? vm : { ...vm, size: SIM_CONFIG.resources.defaultVmSize },
-  );
+  const vms = (world.vms as Record<string, unknown>[]).map((vm) => {
+    if (isVmSizeId(vm.size)) return vm;
+    const replaced = typeof vm.size === 'string' ? REMOVED_SIZES[vm.size] : undefined;
+    return { ...vm, size: replaced ?? SIM_CONFIG.resources.defaultVmSize };
+  });
   return { ...world, vms };
 }
 
@@ -216,6 +233,12 @@ function fillDatabases(world: Record<string, unknown>): Record<string, unknown> 
     return node;
   });
   return { ...world, nodes };
+}
+
+/** Saves from before the tech tree (D163, same format version) have nothing unlocked; unknown ids are dropped. */
+function fillUnlocked(world: Record<string, unknown>): Record<string, unknown> {
+  const unlocked = Array.isArray(world.unlocked) ? world.unlocked.map(String).filter(isUpgradeId) : [];
+  return { ...world, unlocked };
 }
 
 /**
@@ -337,6 +360,7 @@ export function restoreSave(state: SimState, save: SaveFile): void {
   state.replicationPackets = [...world.replicationPackets];
   state.searchClusters = new Map(world.searchClusters.map((cluster) => [cluster.name, cluster]));
   state.searchPackets = [...world.searchPackets];
+  state.unlocked = new Set(world.unlocked);
   state.outcomes = [...world.outcomes];
   state.metrics = world.metrics;
   state.metricsWindow = world.metricsWindow;

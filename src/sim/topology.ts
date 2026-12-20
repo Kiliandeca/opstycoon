@@ -382,7 +382,10 @@ export function setNodeUp(state: SimState, nodeId: NodeId, up: boolean): Result 
   delete node.oomKilled;
   // A repaired component starts before it answers (D109); a killed one stops starting.
   if (up) beginStart(state, node, 'start');
-  else delete node.starting;
+  else {
+    delete node.starting;
+    delete node.relocating;
+  }
   // Promote already demotes a former primary; this is a guard (D031).
   if (up) demoteIfOtherPrimary(state, node);
   markChanged(state, node);

@@ -35,9 +35,23 @@ const VIEWS: readonly { view: WorldView; label: string; title: string; icon: Rea
       </svg>
     ),
   },
+  {
+    view: 'tech',
+    label: 'Tech',
+    title: 'The tech tree: unlock new capabilities',
+    icon: (
+      <svg viewBox="0 0 20 20" aria-hidden="true">
+        <circle cx="10" cy="10" r="2.2" />
+        <circle cx="10" cy="3" r="1.6" />
+        <circle cx="16.5" cy="13.5" r="1.6" />
+        <circle cx="3.5" cy="13.5" r="1.6" />
+        <path d="M10 7.8V4.6M11.9 11.1l3.2 1.6M8.1 11.1l-3.2 1.6" />
+      </svg>
+    ),
+  },
 ];
 
-/** The two views of the world (D033), as big tabs above the canvas (D138). */
+/** The views of the world (D033) and the tech tree (D163), as big tabs above the canvas (D138). */
 export function ViewTabs({ view, onViewChange }: Props) {
   return (
     <nav className={styles.strip} role="tablist" aria-label="View">

@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { Simulation, type Position } from '../../sim';
 import { starterScenario } from '../../sim/scenarios/starter';
-import { run } from '../../sim/testing';
+import { run, testSimulation } from '../../sim/testing';
 import { clusterLayout } from './clusterLayout';
 import { NODE_HEIGHT, NODE_WIDTH } from './nodeSize';
 
 function starter(): Simulation {
-  const sim = new Simulation({ seed: 42, scenario: starterScenario });
+  const sim = testSimulation({ seed: 42, scenario: starterScenario });
   run(sim, 1); // the Elasticsearch cluster elects its master
   return sim;
 }

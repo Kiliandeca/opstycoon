@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { testSimulation } from '../../sim/testing';
 import { Simulation, basicScenario } from '../../sim';
 import { appProfile, appRequirements, presentNode, showsForwarded, trafficStats } from './nodePresenter';
 
-const sim = () => new Simulation({ seed: 1, scenario: basicScenario });
+const sim = () => testSimulation({ seed: 1, scenario: basicScenario });
 const view = (s: Simulation, id: string) => {
   const node = s.getState().nodes.get(id);
   if (!node) throw new Error(`missing ${id}`);

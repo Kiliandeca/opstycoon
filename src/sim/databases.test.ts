@@ -14,7 +14,7 @@ import { Rng, createRngState } from './rng';
 import { parseSave } from './save';
 import type { Scenario } from './scenarios/scenario';
 import { Simulation } from './simulation';
-import { run, runAndCollect, starterSim, TEST_SEED, handledBy } from './testing';
+import { handledBy, run, runAndCollect, starterSim, TEST_SEED, testSimulation } from './testing';
 import type { AppTraits, NodeId, SqlNode, WebsiteNode } from './types';
 
 const NEUTRAL: AppTraits = { dataSize: 1, writeShare: 1 };
@@ -58,7 +58,7 @@ function world(options: { shared?: boolean; traitsA?: AppTraits } = {}): Simulat
       ['app-b', options.shared ? 'db-1' : 'db-3'],
     ],
   };
-  return new Simulation({ seed: TEST_SEED, scenario });
+  return testSimulation({ seed: TEST_SEED, scenario });
 }
 
 const sql = (sim: Simulation, id: NodeId): SqlNode => {
@@ -245,7 +245,7 @@ describe('saves with databases', () => {
     run(sim, 2);
     const parsed = parseSave(JSON.stringify(sim.save()));
     expect(parsed.ok).toBe(true);
-    const restored = new Simulation({ seed: 1, scenario: { name: 'x', nodes: [], edges: [] } });
+    const restored = testSimulation({ seed: 1, scenario: { name: 'x', nodes: [], edges: [] } });
     if (parsed.ok) restored.dispatch({ type: 'loadSave', save: parsed.save });
     expect(restored.save().world).toEqual(sim.save().world);
   });

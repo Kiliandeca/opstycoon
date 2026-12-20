@@ -18,7 +18,24 @@
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 6px;
-  margin-top: 8px;
+}
+
+.group {
+  margin-top: 10px;
+}
+
+.groupTitle {
+  margin-bottom: 4px;
+  color: var(--color-muted);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.hint {
+  margin: 8px 0 0;
+  color: var(--color-muted);
+  font-size: 12px;
 }
 
 .card {
@@ -42,4 +59,10 @@
 .memory {
   color: var(--color-muted);
   font-size: 12px;
+}
+
+/* Not unlocked in the tech tree yet (D164). */
+.cardLocked {
+  opacity: 0.45;
+  cursor: not-allowed;
 }

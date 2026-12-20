@@ -1,4 +1,4 @@
-import { SIM_CONFIG, type ReadonlySimNode, type Vm } from '../../sim';
+import { SIM_CONFIG, startSeconds, type ReadonlySimNode, type Vm } from '../../sim';
 
 /**
  * Where a component is in its start (D111): a move's stop on its old VM (D155), an install on its
@@ -39,11 +39,41 @@ const LABEL: Record<StartPhase, StartProgress['label']> = {
 export function startProgressOf(node: ReadonlySimNode): StartProgress | null {
   const phase = startPhaseOf(node);
   const starting = node.starting;
-  if (!phase || !starting) return null;
+  if (!phase || !starting) return moveProgressOf(node);
   return {
     label: LABEL[phase],
     remaining: (starting.stopping ?? 0) + (starting.installing ?? 0) + starting.remaining,
     total: (starting.beforeStart ?? 0) + starting.total,
+  };
+}
+
+/**
+ * A move that keeps the old copy serving (D155's upgrades, D163): it installs on the new VM, then
+ * with "install first" stops and starts there, or with "start first" starts there while still
+ * serving. Same single bar as any move (D157), over the whole sequence; null otherwise.
+ */
+export type MovePhase = 'installing' | 'starting';
+
+export function movePhaseOf(node: ReadonlySimNode): MovePhase | null {
+  const move = node.relocating;
+  if (!node.up || !move) return null;
+  return move.installing !== undefined ? 'installing' : move.starting ? 'starting' : null;
+}
+
+function moveProgressOf(node: ReadonlySimNode): StartProgress | null {
+  const move = node.relocating;
+  const phase = movePhaseOf(node);
+  if (!move || !phase) return null;
+  const { installSeconds, moveStopSeconds } = SIM_CONFIG.resources;
+  const start = startSeconds(node);
+  const installing = move.installing ?? 0;
+  // Install first stops the old copy before the new one starts; start first never stops serving.
+  const stop = move.mode === 'installFirst' ? moveStopSeconds : 0;
+  const startLeft = move.starting ? move.starting.remaining : start;
+  return {
+    label: phase === 'installing' ? 'Installing' : 'Starting',
+    remaining: installing + stop + startLeft,
+    total: installSeconds + stop + (move.starting?.total ?? start),
   };
 }
 

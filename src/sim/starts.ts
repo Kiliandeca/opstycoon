@@ -1,5 +1,6 @@
 import { markChanged, markTopologyChanged } from './changes';
 import { SIM_CONFIG } from './config';
+import { moveMode } from './techTree';
 import type { DeepReadonly, SimNode, SimState, StartKind, VmId } from './types';
 import { demoteIfOtherPrimary } from './vms';
 
@@ -78,9 +79,14 @@ export function beginStart(
 }
 
 /**
- * Move a component to another VM (D155), the default way: it stops on its old VM, then installs
- * on the new one and starts there, down the whole time. A crashed component, or one whose VM is
- * down, has nothing to stop: it goes at once (a crashed one starts when repaired).
+ * Move a component to another VM (D155), the best way unlocked in the tech tree (D163):
+ * - stop first (the default): it stops on its old VM, then installs on the new one and starts
+ *   there, down the whole time;
+ * - install first: it installs on the new VM while it keeps serving, then stops and starts there;
+ * - start first: it installs and starts on the new VM while it keeps serving, then the wires
+ *   follow the new copy and the old one stops: no downtime.
+ * A crashed component, or one whose VM is down, has nothing to stop or keep serving: it goes at
+ * once (a crashed one starts when repaired).
  */
 export function beginMove(state: SimState, node: SimNode, vmId: VmId): void {
   const oldVmUp = node.vmId !== null && (state.vms.get(node.vmId)?.up ?? false);
@@ -91,18 +97,97 @@ export function beginMove(state: SimState, node: SimNode, vmId: VmId): void {
     markChanged(state, node);
     return;
   }
+  const mode = moveMode(state);
+  // Still starting where it is: nothing serves yet, so there's nothing to keep serving.
+  if (mode !== 'stopFirst' && !node.starting) {
+    node.relocating = { to: vmId, mode, installing: SIM_CONFIG.resources.installSeconds };
+    markChanged(state, node);
+    return;
+  }
+  stopThenStartOn(state, node, vmId, SIM_CONFIG.resources.installSeconds);
+}
+
+/** Stop where it is, go to `vmId`, install there for `install` seconds (if any), then start. */
+function stopThenStartOn(
+  state: SimState,
+  node: SimNode,
+  vmId: VmId,
+  install: number,
+  installedBefore = 0,
+): void {
   const seconds = startSeconds(node);
+  const stop = SIM_CONFIG.resources.moveStopSeconds;
   node.starting = {
     kind: 'move',
-    stopping: SIM_CONFIG.resources.moveStopSeconds,
+    stopping: stop,
     moveTo: vmId,
-    installing: SIM_CONFIG.resources.installSeconds,
-    beforeStart: SIM_CONFIG.resources.moveStopSeconds + SIM_CONFIG.resources.installSeconds,
+    ...(install > 0 ? { installing: install } : {}),
+    // The bar fills over the whole move (D157), an install done before the stop included.
+    beforeStart: installedBefore + stop + install,
     remaining: seconds,
     total: seconds,
   };
   delete node.heap;
   markChanged(state, node);
+}
+
+/**
+ * Advance the moves that keep the old copy serving (D155's upgrades). An install, and a start
+ * first's start, wait while the new VM is down; a new VM deleted meanwhile cancels the move.
+ */
+function advanceRelocations(state: SimState, dt: number, speeds: ReadonlyMap<VmId, number>): void {
+  for (const node of state.nodes.values()) {
+    const move = node.relocating;
+    if (!move) continue;
+    const target = state.vms.get(move.to);
+    if (!target || !node.up) {
+      delete node.relocating;
+      markChanged(state, node);
+      continue;
+    }
+    if (!target.up) continue;
+    if (move.installing !== undefined) {
+      move.installing -= dt;
+      if (move.installing > 1e-9) continue;
+      delete move.installing;
+      const install = SIM_CONFIG.resources.installSeconds;
+      if (move.mode === 'installFirst') {
+        // Installed: now the old copy stops, and the new one starts (down meanwhile).
+        delete node.relocating;
+        stopThenStartOn(state, node, move.to, 0, install);
+      } else {
+        const seconds = startSeconds(node);
+        move.starting = { remaining: seconds, total: seconds };
+        markChanged(state, node);
+      }
+      continue;
+    }
+    const start = move.starting;
+    if (!start) continue;
+    const before = relocationProgress(node) ?? 0;
+    start.remaining -= dt * (speeds.get(move.to) ?? 1);
+    if (Math.floor((relocationProgress(node) ?? 1) * 20) !== Math.floor(before * 20))
+      markChanged(state, node);
+    if (start.remaining > 1e-9) continue;
+    // Started: the wires follow the new copy, and the old one stops. A new process: a fresh heap.
+    node.vmId = move.to;
+    delete node.relocating;
+    delete node.heap;
+    markTopologyChanged(state);
+    markChanged(state, node);
+  }
+}
+
+/** How far a start first's new copy is in its start, 0 to 1; null when it isn't starting. */
+export function relocationProgress(node: DeepReadonly<SimNode>): number | null {
+  const start = node.relocating?.starting;
+  if (!start || !node.up) return null;
+  return Math.min(1, Math.max(0, 1 - start.remaining / start.total));
+}
+
+/** CPU a start first's new copy uses on `vmId` while it starts there (D115), in cores. */
+export function incomingStartCores(node: DeepReadonly<SimNode>, vmId: VmId): number {
+  return node.relocating?.to === vmId && relocationProgress(node) !== null ? startCpuCores(node) : 0;
 }
 
 /**
@@ -140,6 +225,7 @@ export function startProgress(node: DeepReadonly<SimNode>): number | null {
  */
 export function advanceStarts(state: SimState, dt: number): void {
   const speeds = startSpeeds(state);
+  advanceRelocations(state, dt, speeds);
   for (const node of state.nodes.values()) {
     const starting = node.starting;
     if (!starting) continue;
@@ -208,6 +294,11 @@ function startSpeeds(state: DeepReadonly<SimState>): Map<VmId, number> {
         ? startCpuCores(node)
         : 0;
     demand.set(vm.id, (demand.get(vm.id) ?? 0) + cores);
+    // A start first's new copy starts on its new VM (D155's upgrades).
+    const to = node.relocating?.to;
+    if (to !== undefined && state.vms.get(to)?.up) {
+      demand.set(to, (demand.get(to) ?? 0) + incomingStartCores(node, to));
+    }
   }
   const speeds = new Map<VmId, number>();
   for (const [vmId, cores] of demand) {

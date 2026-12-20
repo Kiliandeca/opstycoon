@@ -6,7 +6,15 @@ import { parseSave } from '../save';
 import { emptyScenario } from '../scenarios/starter';
 import { createRngState, Rng } from '../rng';
 import type { Outcome, WebsiteNode } from '../types';
-import { run, runAndCollect, starterSim, TEST_SEED, twoLbScenario, handledBy } from '../testing';
+import {
+  handledBy,
+  run,
+  runAndCollect,
+  starterSim,
+  TEST_SEED,
+  testSimulation,
+  twoLbScenario,
+} from '../testing';
 import { poisson, websiteRateAt } from './traffic';
 
 describe('traffic', () => {
@@ -71,7 +79,7 @@ describe('traffic', () => {
   });
 
   it('spreads requests round robin across every wired load balancer (D040)', () => {
-    const sim = new Simulation({ seed: TEST_SEED, scenario: twoLbScenario });
+    const sim = testSimulation({ seed: TEST_SEED, scenario: twoLbScenario });
     const firstHop = new Map<number, string>();
     for (let i = 0; i < 10 / SIM_CONFIG.tickSeconds; i++) {
       sim.step();
@@ -86,7 +94,7 @@ describe('traffic', () => {
   });
 
   it('keeps sending a dead load balancer its share: those requests fail (D040)', () => {
-    const sim = new Simulation({ seed: TEST_SEED, scenario: twoLbScenario });
+    const sim = testSimulation({ seed: TEST_SEED, scenario: twoLbScenario });
     sim.dispatch({ type: 'setNodeUp', nodeId: 'lb-2', up: false });
     // Served outcomes lag behind failures by a round trip and the components' work (D130).
     run(sim, 3);
@@ -208,7 +216,7 @@ describe('responses travel back (I-130, experiment)', () => {
     }
     const parsed = parseSave(JSON.stringify(save));
     if (!parsed.ok) throw new Error(parsed.error);
-    const restored = new Simulation({ seed: TEST_SEED, scenario: emptyScenario });
+    const restored = testSimulation({ seed: TEST_SEED, scenario: emptyScenario });
     expect(restored.dispatch({ type: 'loadSave', save: parsed.save }).ok).toBe(true);
     const { outcome } = followNextPacketById(restored, Number(packet.id));
     expect(outcome).toMatchObject({ result: 'served', nodeId: 'lb' });

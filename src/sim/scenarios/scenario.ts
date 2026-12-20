@@ -2,6 +2,7 @@ import { markChanged } from '../changes';
 import { clearWorld } from '../state';
 import { connect, createNode, link } from '../topology';
 import type {
+  VmSizeId,
   AppNeeds,
   AppTraits,
   ComponentType,
@@ -41,6 +42,8 @@ export interface ScenarioVm {
   readonly id: VmId;
   readonly name?: string;
   readonly position: Position;
+  /** Omitted: the default size, the smallest (D164). */
+  readonly size?: VmSizeId;
 }
 
 /** A starting topology the player can load. */

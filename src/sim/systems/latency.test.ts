@@ -2,13 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { SIM_CONFIG } from '../config';
 import { ladderStage1, ladderStage2 } from '../scenarios/ladder';
 import { Simulation } from '../simulation';
-import { HISTORY_POINTS, run, TEST_SEED } from '../testing';
+import { HISTORY_POINTS, run, TEST_SEED, testSimulation } from '../testing';
 import type { LatencySample } from '../types';
 import { percentile } from './metrics';
 
 /** Ladder stage 1 (website -> app-1 -> pg-1, 2 vCPU each) with this many users. */
 function stage1(users: number): Simulation {
-  const sim = new Simulation({ seed: TEST_SEED, scenario: ladderStage1 });
+  const sim = testSimulation({ seed: TEST_SEED, scenario: ladderStage1 });
   sim.dispatch({ type: 'setWebsiteUsers', nodeId: 'website', users });
   return sim;
 }
@@ -89,7 +89,7 @@ describe('request time at load balancers and app servers (D145)', () => {
   });
 
   it('counts at a load balancer the time of everything behind it', () => {
-    const sim = new Simulation({ seed: TEST_SEED, scenario: ladderStage2 });
+    const sim = testSimulation({ seed: TEST_SEED, scenario: ladderStage2 });
     run(sim, 30);
     const state = sim.getState();
     const lb = state.latencyHistory.get('lb')?.at(-1);

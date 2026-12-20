@@ -3,13 +3,23 @@ import { SIM_CONFIG } from './config';
 import type { Scenario } from './scenarios/scenario';
 import { basicScenario } from './scenarios/starter';
 import { Simulation } from './simulation';
-import type { Outcome } from './types';
+import { TECH_TREE } from './techTree';
+import type { Outcome, SimState } from './types';
 
 export const TEST_SEED = 42;
 
+/**
+ * The basic world on 2 vCPU / 8 GB VMs: the size most tests were written for, before new VMs
+ * started at the smallest size (D164). A test about sizes or progression sets its own.
+ */
+export const testScenario: Scenario = {
+  ...basicScenario,
+  vms: (basicScenario.vms ?? []).map((vm) => ({ ...vm, size: '2c-8g' })),
+};
+
 /** The starter world with a second load balancer: the website is wired to both (D040). */
 export const twoLbScenario: Scenario = {
-  ...basicScenario,
+  ...testScenario,
   name: 'Two load balancers',
   nodes: [...basicScenario.nodes, { id: 'lb-2', type: 'loadBalancer', position: { x: 200, y: 320 } }],
   edges: [
@@ -22,7 +32,23 @@ export const twoLbScenario: Scenario = {
 };
 
 export function starterSim(seed = TEST_SEED): Simulation {
-  return new Simulation({ seed, scenario: basicScenario });
+  return testSimulation({ seed, scenario: testScenario });
+}
+
+/**
+ * A simulation as most tests were written for, before VMs started at the smallest size (D164):
+ * every VM size unlocked, and VMs of the smallest size at 2 vCPU / 8 GB. A test about sizes or
+ * the tech tree builds a `Simulation` directly.
+ */
+export function testSimulation(options: ConstructorParameters<typeof Simulation>[0]): Simulation {
+  const sim = new Simulation(options);
+  for (const tech of TECH_TREE) {
+    if (tech.theme === 'vms' && tech.status === 'upgrade')
+      sim.dispatch({ type: 'unlockTech', techId: tech.id });
+  }
+  const state = sim.getState() as SimState;
+  for (const vm of state.vms.values()) if (vm.size === SIM_CONFIG.resources.defaultVmSize) vm.size = '2c-8g';
+  return sim;
 }
 
 /** Run the simulation for `seconds` and return every outcome that happened, in order. */

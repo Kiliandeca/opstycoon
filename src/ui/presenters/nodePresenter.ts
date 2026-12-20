@@ -1,4 +1,11 @@
-import { startPhaseOf, startProgressOf, type StartPhase, type StartProgress } from './startPresenter';
+import {
+  movePhaseOf,
+  startPhaseOf,
+  startProgressOf,
+  type MovePhase,
+  type StartPhase,
+  type StartProgress,
+} from './startPresenter';
 import {
   getDefinition,
   isMarkedUnhealthy,
@@ -48,6 +55,13 @@ export interface NodeView {
   readonly starting: StartPhase | null;
   /** The start's word for its card and button: Stopping, Installing, Starting or Restarting. */
   readonly startLabel: StartProgress['label'] | null;
+  /**
+   * A move that keeps it serving (D155's upgrades, D163): installing, then starting, on its new
+   * VM; null otherwise. It still answers meanwhile, so it isn't `starting`.
+   */
+  readonly moving: MovePhase | null;
+  /** The VM such a move goes to; null otherwise. */
+  readonly movingTo: Readonly<Vm> | null;
   /** An Elasticsearch node's cluster health, shown on every node of the cluster (D094); else null. */
   readonly clusterHealth: IndexHealth | null;
 }
@@ -69,7 +83,9 @@ export function presentNode(state: ReadonlySimState, node: ReadonlySimNode): Nod
     host,
     hostDown,
     starting: hostDown ? null : startPhaseOf(node),
-    startLabel: hostDown ? null : (startProgressOf(node)?.label ?? null),
+    startLabel: hostDown || !node.starting ? null : (startProgressOf(node)?.label ?? null),
+    moving: movePhaseOf(node),
+    movingTo: node.relocating ? (state.vms.get(node.relocating.to) ?? null) : null,
     clusterHealth: node.type === 'elasticsearch' ? (searchClusterView(state, node.id)?.health ?? null) : null,
   };
 }
@@ -226,6 +242,9 @@ function badgesOf(
   else if (isLaunching(node)) {
     badges.push((startProgressOf(node)?.label ?? 'Starting').toLowerCase());
   } else if (!running) badges.push(node.oomKilled ? 'OOM killed' : 'down');
+  else if (node.relocating) {
+    badges.push(`moving to ${state.vms.get(node.relocating.to)?.name ?? 'a VM'}`);
+  }
   if (node.type === 'website' && node.dnsOutageRemaining > 0) badges.push('DNS down');
   if (isSql(node)) badges.push(sqlRoleName(node.type, node.role));
   if (node.type === 'appServer' && node.websiteId === null) badges.push('no app');

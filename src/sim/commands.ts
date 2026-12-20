@@ -41,6 +41,7 @@ import { Rng } from './rng';
 import { startDnsOutage } from './systems/dns';
 import { runOomKiller } from './resources';
 import { beginStart } from './starts';
+import { unlockTech } from './techTree';
 import { createVm, moveVm, removeVm, renameVm, setHost, setVmSize, setVmUp } from './vms';
 
 /**
@@ -111,8 +112,10 @@ export type Command =
   | { readonly type: 'setVmSize'; readonly vmId: VmId; readonly size: VmSizeId }
   /** Delete an empty VM (D038). */
   | { readonly type: 'removeVm'; readonly vmId: VmId }
-  /** Move a component to another VM, instantly for now (D037). */
+  /** Move a component to another VM (D155), the best way unlocked (D163). */
   | { readonly type: 'setHost'; readonly nodeId: NodeId; readonly vmId: VmId }
+  /** Unlock an upgrade of the tech tree (D161 to D163): free and instant in the sandbox. */
+  | { readonly type: 'unlockTech'; readonly techId: string }
   | { readonly type: 'loadScenario'; readonly scenario: Scenario }
   | { readonly type: 'loadSave'; readonly save: SaveFile }
   /** Put back the graphs' history stored beside the autosave, right after loading it (D147). */
@@ -209,6 +212,8 @@ function runCommand(state: SimState, command: Command): CommandResult {
       return removeVm(state, command.vmId);
     case 'setHost':
       return setHost(state, command.nodeId, command.vmId);
+    case 'unlockTech':
+      return unlockTech(state, command.techId);
     case 'loadScenario':
       loadScenario(state, command.scenario);
       return { ok: true };

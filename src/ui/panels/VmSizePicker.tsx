@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { VM_SIZES, vmSizeLabel, type VmId, type VmSizeId } from '../../sim';
+import { vmSizeLabel, type VmId, type VmSizeId } from '../../sim';
 import { cx } from '../classNames';
-import { useSimulation } from '../simulation/hooks';
+import { presentVmSizes } from '../presenters/vmSizePresenter';
+import { useSimState, useSimulation } from '../simulation/hooks';
 import styles from './VmSizePicker.module.css';
 
 interface Props {
@@ -10,11 +11,13 @@ interface Props {
 }
 
 /**
- * The VM's size as text, with a Change size button that opens one card per size (D121). A click
- * on another card resizes at once: a running or booting VM reboots with it (D118).
+ * The VM's size as text, with a Change size button that opens one card per size (D121), grouped
+ * by Azure family. A click on another card resizes at once: a running or booting VM reboots with
+ * it (D118). Sizes not unlocked in the tech tree show greyed (D164).
  */
 export function VmSizePicker({ vmId, size }: Props) {
   const simulation = useSimulation();
+  const state = useSimState();
   const [open, setOpen] = useState(false);
 
   return (
@@ -25,31 +28,40 @@ export function VmSizePicker({ vmId, size }: Props) {
           {open ? 'Cancel' : 'Change size'}
         </button>
       </div>
-      {open && (
-        <div className={styles.grid} role="group" aria-label="VM sizes">
-          {VM_SIZES.map((option) => {
-            const current = option.id === size;
-            return (
-              <button
-                key={option.id}
-                type="button"
-                className={cx(styles.card, current && styles.cardCurrent)}
-                aria-pressed={current}
-                onClick={() => {
-                  if (current) return;
-                  simulation.dispatch({ type: 'setVmSize', vmId, size: option.id });
-                  setOpen(false);
-                }}
-              >
-                <span className={styles.cpu}>{option.vcpus} vCPU</span>
-                <span className={styles.memory}>
-                  {option.memoryMb / 1024} GB{current ? ' · current' : ''}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      )}
+      {open &&
+        presentVmSizes(state, size).map((group) => (
+          <div key={group.family} className={styles.group}>
+            <div className={styles.groupTitle}>{group.title}</div>
+            <div className={styles.grid} role="group" aria-label={`${group.title} sizes`}>
+              {group.options.map((option) => (
+                <button
+                  key={option.id}
+                  type="button"
+                  className={cx(
+                    styles.card,
+                    option.current && styles.cardCurrent,
+                    option.locked && styles.cardLocked,
+                  )}
+                  aria-pressed={option.current}
+                  disabled={option.locked}
+                  title={option.locked ? `Unlock ${option.techName} in the Tech tab` : undefined}
+                  onClick={() => {
+                    if (option.current || option.locked) return;
+                    simulation.dispatch({ type: 'setVmSize', vmId, size: option.id });
+                    setOpen(false);
+                  }}
+                >
+                  <span className={styles.cpu}>{option.vcpus} vCPU</span>
+                  <span className={styles.memory}>
+                    {option.memoryGb} GB
+                    {option.current ? ' · current' : option.locked ? ' · locked' : ''}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+        ))}
+      {open && <p className={styles.hint}>Unlock bigger sizes in the Tech tab.</p>}
     </div>
   );
 }

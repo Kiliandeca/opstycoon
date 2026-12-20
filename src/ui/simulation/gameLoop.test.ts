@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { SIM_CONFIG, Simulation } from '../../sim';
+import { testSimulation } from '../../sim/testing';
+import { SIM_CONFIG } from '../../sim';
 import { GameLoop, type FrameScheduler } from './gameLoop';
 
 /** Scheduler driven by the test: call `frame(ms)` to run the pending callback. */
@@ -25,7 +26,7 @@ function manualScheduler() {
 
 describe('GameLoop', () => {
   it('advances simulated time by real time x speed', () => {
-    const sim = new Simulation({ seed: 1 });
+    const sim = testSimulation({ seed: 1 });
     const clock = manualScheduler();
     const loop = new GameLoop(sim, clock.scheduler);
     loop.start();
@@ -39,7 +40,7 @@ describe('GameLoop', () => {
   });
 
   it('does not advance while paused but still renders frames', () => {
-    const sim = new Simulation({ seed: 1 });
+    const sim = testSimulation({ seed: 1 });
     const clock = manualScheduler();
     const loop = new GameLoop(sim, clock.scheduler);
     let frames = 0;
@@ -53,7 +54,7 @@ describe('GameLoop', () => {
   });
 
   it('clamps long gaps between frames', () => {
-    const sim = new Simulation({ seed: 1 });
+    const sim = testSimulation({ seed: 1 });
     const clock = manualScheduler();
     new GameLoop(sim, clock.scheduler).start();
     clock.frame(0);
@@ -63,7 +64,7 @@ describe('GameLoop', () => {
 
   it('stops scheduling frames after stop()', () => {
     const clock = manualScheduler();
-    const loop = new GameLoop(new Simulation({ seed: 1 }), clock.scheduler);
+    const loop = new GameLoop(testSimulation({ seed: 1 }), clock.scheduler);
     loop.start();
     loop.stop();
     expect(clock.isScheduled).toBe(false);

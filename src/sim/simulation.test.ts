@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { SIM_CONFIG } from './config';
 import { emptyScenario } from './scenarios/starter';
 import { Simulation } from './simulation';
-import { run, starterSim } from './testing';
+import { run, starterSim, testSimulation } from './testing';
 
 /** A comparable fingerprint of everything random-dependent in the state. */
 const fingerprint = (sim: Simulation) => {
@@ -29,7 +29,7 @@ describe('Simulation', () => {
   });
 
   it('runs fixed ticks and carries leftover time to the next advance', () => {
-    const sim = new Simulation({ seed: 1 });
+    const sim = testSimulation({ seed: 1 });
     const half = SIM_CONFIG.tickSeconds / 2;
     expect(sim.advance(half)).toBe(0);
     expect(sim.advance(half)).toBe(1);
@@ -37,13 +37,13 @@ describe('Simulation', () => {
   });
 
   it('caps the ticks of a single advance and drops the backlog', () => {
-    const sim = new Simulation({ seed: 1 });
+    const sim = testSimulation({ seed: 1 });
     expect(sim.advance(3600)).toBe(SIM_CONFIG.maxTicksPerAdvance);
     expect(sim.advance(0)).toBe(0);
   });
 
   it('notifies subscribers only when something visible changed', () => {
-    const sim = new Simulation({ seed: 1, scenario: emptyScenario });
+    const sim = testSimulation({ seed: 1, scenario: emptyScenario });
     let calls = 0;
     const unsubscribe = sim.subscribe(() => calls++);
     sim.step();

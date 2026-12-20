@@ -3,7 +3,7 @@ import { SIM_CONFIG } from './config';
 import { emptyScenario } from './scenarios/starter';
 import { Simulation } from './simulation';
 import { createSave, parseSave } from './save';
-import { run, runAndCollect, runUntilStarted, starterSim } from './testing';
+import { run, runAndCollect, runUntilStarted, starterSim, testSimulation } from './testing';
 import type { SimState } from './types';
 import { isRunning } from './vms';
 
@@ -22,7 +22,7 @@ describe('VMs (D033 to D039)', () => {
   });
 
   it('places a component on the picked VM or a new one, and requires a pick (D035)', () => {
-    const sim = new Simulation({ seed: 1, scenario: emptyScenario });
+    const sim = testSimulation({ seed: 1, scenario: emptyScenario });
     expect(sim.dispatch({ type: 'addNode', componentType: 'redis', position: origin }).ok).toBe(false);
     expect(sim.dispatch({ type: 'addNode', componentType: 'redis', position: origin, host: 'new' }).ok).toBe(
       true,
@@ -194,7 +194,7 @@ describe('VM reboot (D116)', () => {
     runUntilStarted(sim);
     const vmId = [...sim.getState().vms.keys()][0] ?? '';
     const vm = () => sim.getState().vms.get(vmId);
-    const size = vm()?.size === '4c-8g' ? '2c-4g' : '4c-8g';
+    const size = vm()?.size === '4c-8g' ? '2c-8g' : '4c-8g';
     sim.dispatch({ type: 'setVmSize', vmId, size });
     expect(vm()).toMatchObject({ up: false, stopping: { remaining: SIM_CONFIG.resources.vmStopSeconds } });
     expect(vm()?.booting).toBeUndefined();
@@ -225,7 +225,7 @@ describe('VM reboot (D116)', () => {
     run(sim, 6);
     expect(sim.getState().vms.get(vmId)?.booting?.remaining).toBeCloseTo(4, 1);
 
-    const size = sim.getState().vms.get(vmId)?.size === '4c-8g' ? '2c-4g' : '4c-8g';
+    const size = sim.getState().vms.get(vmId)?.size === '4c-8g' ? '2c-8g' : '4c-8g';
     sim.dispatch({ type: 'setVmSize', vmId, size });
     const booting = sim.getState().vms.get(vmId)?.booting;
     expect(booting?.remaining).toBe(SIM_CONFIG.resources.vmBootSeconds);

@@ -47,7 +47,7 @@ export function RestartButton({ target, label, title }: Props) {
 export function StartingButton({ nodeId }: { nodeId: NodeId }) {
   const simulation = useSimulation();
   const node = simulation.getState().nodes.get(nodeId);
-  useTicking(node?.starting !== undefined);
+  useTicking(node?.starting !== undefined || node?.relocating !== undefined);
   // Waiting to be launched again after the OOM killer (D114): the node shows OOM killed meanwhile.
   const progress = node && startProgressOf(node);
   if (!progress) return null;

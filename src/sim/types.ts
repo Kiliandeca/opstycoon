@@ -1,3 +1,4 @@
+import type { UpgradeId } from './techTree';
 import type { RngState } from './rng';
 
 export type ComponentType =
@@ -146,6 +147,24 @@ export interface Starting {
   readonly total: number;
 }
 
+/**
+ * A move that keeps the old copy serving (D155's upgrades): it installs on the new VM, and with
+ * "start first" also starts there, while the component still answers on its old VM.
+ */
+export interface Relocating {
+  /** The VM it moves to. */
+  readonly to: VmId;
+  /** Install first: then stop the old copy and start the new one. Start first: no downtime. */
+  readonly mode: 'installFirst' | 'startFirst';
+  /** Game seconds left of installing on the new VM: no CPU and no memory there (D155). */
+  installing?: number;
+  /**
+   * Start first, once installed: game seconds left of the new copy's start on the new VM, where it
+   * uses its start CPU and its memory rises (D113, D115). Then the wires follow it.
+   */
+  starting?: { remaining: number; readonly total: number };
+}
+
 interface NodeBase<T extends ComponentType> {
   readonly id: NodeId;
   readonly type: T;
@@ -160,6 +179,8 @@ interface NodeBase<T extends ComponentType> {
   oomKilled?: boolean;
   /** Set while it starts (D109): it doesn't answer until `remaining` (game seconds) reaches 0. */
   starting?: Starting;
+  /** A move in progress while it keeps serving on its old VM (D155's upgrades). */
+  relocating?: Relocating;
   /** A JVM's heap while it runs (D119). Absent: just started, at its baseline. */
   heap?: JvmHeap;
   /** VM it runs on (D033), or null for a website, which is a traffic source, not a host (D039). */
@@ -399,7 +420,24 @@ export interface Edge {
 
 /** A virtual machine components run on (D033). Several components may share one (D034). */
 /** A VM size from the cloud-like list (D105): vCPUs and GB of memory. */
-export type VmSizeId = '1c-2g' | '2c-4g' | '4c-8g' | '8c-16g';
+export type VmSizeId =
+  | '1c-2g'
+  | '2c-8g'
+  | '4c-16g'
+  | '8c-32g'
+  | '16c-64g'
+  | '32c-128g'
+  | '2c-16g'
+  | '4c-32g'
+  | '8c-64g'
+  | '16c-128g'
+  | '4c-8g'
+  | '8c-16g'
+  | '16c-32g'
+  | '32c-64g';
+
+/** Azure's VM families (D164): general purpose, memory optimized, compute optimized. */
+export type VmFamily = 'general' | 'memory' | 'compute';
 
 export interface Vm {
   readonly id: VmId;
@@ -660,6 +698,8 @@ export interface SimState {
   latencyHistory: Map<NodeId, LatencySample[]>;
   /** Elasticsearch clusters by name (D084). */
   searchClusters: Map<string, SearchCluster>;
+  /** Upgrades of the tech tree unlocked so far (D161 to D163). Built entries aren't listed. */
+  unlocked: Set<UpgradeId>;
   /** Messages inside Elasticsearch clusters (D088). */
   searchPackets: SearchStreamPacket[];
   ids: {
@@ -685,11 +725,13 @@ export interface SimState {
 export type DeepReadonly<T> =
   T extends Map<infer K, infer V>
     ? ReadonlyMap<K, DeepReadonly<V>>
-    : T extends (infer U)[]
-      ? readonly DeepReadonly<U>[]
-      : T extends object
-        ? { readonly [P in keyof T]: DeepReadonly<T[P]> }
-        : T;
+    : T extends Set<infer S>
+      ? ReadonlySet<DeepReadonly<S>>
+      : T extends (infer U)[]
+        ? readonly DeepReadonly<U>[]
+        : T extends object
+          ? { readonly [P in keyof T]: DeepReadonly<T[P]> }
+          : T;
 
 export type ReadonlySimState = DeepReadonly<SimState>;
 export type ReadonlySimNode = DeepReadonly<SimNode>;

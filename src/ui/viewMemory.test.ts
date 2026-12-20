@@ -18,7 +18,14 @@ describe('view memory (D140)', () => {
   it('comes back to the view that was open', () => {
     writeView('infrastructure');
     expect(readView()).toBe('infrastructure');
+    writeView('tech');
+    expect(readView()).toBe('tech');
     writeView('logical');
     expect(readView()).toBe('logical');
+  });
+
+  it('reads the older memory, from before the tech tab', () => {
+    localStorage.setItem('ops-tycoon:infrastructure-view', 'true');
+    expect(readView()).toBe('infrastructure');
   });
 });

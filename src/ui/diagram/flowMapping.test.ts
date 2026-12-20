@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { testSimulation } from '../../sim/testing';
 import { Simulation } from '../../sim';
 import { starterScenario } from '../../sim/scenarios/starter';
 import { syncFlowEdges } from './flowMapping';
@@ -15,7 +16,7 @@ const links = (sim: Simulation) =>
 
 describe('cluster lines of collapsed groups (D096)', () => {
   it('hides lines inside a collapsed group and draws lines to the outside from the stack', () => {
-    const sim = new Simulation({ seed: 42, scenario: starterScenario });
+    const sim = testSimulation({ seed: 42, scenario: starterScenario });
     expect(sim.dispatch({ type: 'group', items: ['es-2', 'es-3'] })).toEqual({ ok: true });
     const groupId = [...sim.getState().groups.keys()][0] as string;
     const esLinks = links(sim).filter((link) =>
@@ -31,7 +32,7 @@ describe('cluster lines of collapsed groups (D096)', () => {
   });
 
   it('hides packets between two members of one stack', () => {
-    const sim = new Simulation({ seed: 42, scenario: starterScenario });
+    const sim = testSimulation({ seed: 42, scenario: starterScenario });
     sim.dispatch({ type: 'group', items: ['pg-1', 'pg-2'] });
     const state = sim.getState();
     expect(replicationPoint(state, { from: 'pg-1', to: 'pg-2', progress: 0.5 })).toBeNull();

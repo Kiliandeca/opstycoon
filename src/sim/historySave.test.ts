@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { encodeHistory, parseHistory } from './historySave';
 import { Simulation } from './simulation';
-import { run, starterSim, TEST_SEED } from './testing';
+import { run, starterSim, TEST_SEED, testSimulation } from './testing';
 import { starterScenario } from './scenarios/starter';
 import { SIM_CONFIG } from './config';
 
 /** A fresh simulation loaded from `sim`'s save and history, as a reload does. */
 function reloaded(sim: Simulation, history = JSON.stringify(encodeHistory(sim.getState()))): Simulation {
-  const next = new Simulation({ seed: TEST_SEED, scenario: starterScenario });
+  const next = testSimulation({ seed: TEST_SEED, scenario: starterScenario });
   next.dispatch({ type: 'loadSave', save: sim.save() });
   const parsed = parseHistory(history);
   if (parsed) next.dispatch({ type: 'restoreHistory', history: parsed });

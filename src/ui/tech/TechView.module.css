@@ -1,0 +1,280 @@
+/* The tech tab (D161 to D163): the radial tree on the canvas's background, with its controls and
+   an entry's card floating over it. */
+.view {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: var(--color-bg);
+  background-image: radial-gradient(var(--color-grid) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+
+.canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.canvas:active {
+  cursor: grabbing;
+}
+
+.ring {
+  fill: none;
+  stroke: var(--color-border);
+  stroke-dasharray: 4 6;
+}
+
+.root {
+  fill: var(--color-surface);
+  stroke: var(--color-handle);
+  stroke-width: 2;
+}
+
+.link {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2.5;
+  opacity: 0.9;
+}
+
+.linkFaded {
+  opacity: 0.3;
+}
+
+/* An entry: a box in its theme's color, filled once unlocked (D162). */
+.box {
+  cursor: pointer;
+}
+
+.boxBack {
+  fill: var(--color-panel);
+}
+
+.boxFace {
+  fill: var(--color-surface);
+  stroke: var(--accent);
+  stroke-width: 1.5;
+}
+
+.boxName {
+  fill: var(--color-text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.boxState,
+.boxHidden {
+  fill: var(--color-muted);
+  font-size: 11px;
+}
+
+.box:hover .boxFace {
+  fill: var(--color-surface-hover);
+}
+
+.unlocked .boxFace {
+  fill: color-mix(in srgb, var(--accent) 20%, var(--color-panel));
+}
+
+.unlocked:hover .boxFace {
+  fill: color-mix(in srgb, var(--accent) 28%, var(--color-panel));
+}
+
+.available .boxFace {
+  stroke-width: 2;
+}
+
+.available .boxState {
+  fill: var(--accent);
+}
+
+.locked .boxFace,
+.planned .boxFace {
+  fill: var(--color-panel);
+  stroke: var(--color-handle);
+  stroke-dasharray: 5 4;
+}
+
+.locked .boxName {
+  fill: var(--color-muted);
+}
+
+.planned .boxName {
+  fill: var(--color-muted);
+  font-weight: 500;
+}
+
+.planned .boxFace {
+  stroke: var(--color-border);
+}
+
+.selected .boxFace {
+  stroke: var(--color-focus);
+  stroke-width: 3;
+  stroke-dasharray: none;
+}
+
+/* Top left: the option and the zoom. */
+.toolbar {
+  position: absolute;
+  top: 12px;
+  left: 16px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 10px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--color-panel) 92%, transparent);
+  font-size: 13px;
+}
+
+.option {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.zoom {
+  display: flex;
+  gap: 4px;
+}
+
+.zoom button,
+.unlock {
+  min-width: 28px;
+  padding: 4px 9px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-small);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.zoom button:hover,
+.unlock:hover {
+  background: var(--color-surface-hover);
+}
+
+.zoom button:focus-visible,
+.unlock:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+/* Bottom left: what the looks mean. */
+.legend {
+  position: absolute;
+  bottom: 14px;
+  left: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  color: var(--color-muted);
+  font-size: 12px;
+  pointer-events: none;
+}
+
+.legend span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.swatch {
+  display: inline-block;
+  width: 16px;
+  height: 11px;
+  border: 1.5px solid #60a5fa;
+  border-radius: 3px;
+}
+
+.swatchUnlocked {
+  background: color-mix(in srgb, #60a5fa 25%, var(--color-panel));
+}
+
+.swatchAvailable {
+  border-width: 2px;
+  background: var(--color-surface);
+}
+
+.swatchLocked {
+  border: 1.5px dashed var(--color-handle);
+}
+
+.swatchPlanned {
+  border: 1.5px dashed var(--color-border);
+}
+
+.hint {
+  margin-left: 6px;
+}
+
+/* An entry's card, at the top right like the other cards (D017), under the help button. */
+.card {
+  composes: card from '../panels/panel.module.css';
+  position: absolute;
+  top: 56px;
+  right: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border-top: 3px solid var(--accent);
+}
+
+.cardHeader {
+  composes: cardHeader from '../panels/panel.module.css';
+}
+
+.cardTheme {
+  composes: heading from '../panels/panel.module.css';
+  color: var(--accent);
+}
+
+.cardClose {
+  composes: close from '../panels/panel.module.css';
+}
+
+.cardTitle {
+  margin: -4px 0 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.cardText {
+  margin: 0;
+  color: var(--color-text);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.cardFooter {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 2px;
+}
+
+.unlock {
+  border-color: var(--accent);
+  font-weight: 600;
+}
+
+.cardNote {
+  color: var(--color-muted);
+  font-size: 12px;
+}
+
+.cardDone {
+  color: var(--color-success);
+  font-size: 13px;
+  font-weight: 600;
+}

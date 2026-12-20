@@ -7,7 +7,7 @@ import { parseSave } from './save';
 import type { Scenario } from './scenarios/scenario';
 import { clusterHealth, indexHealth, indexPrefix, randomSearchIndices } from './search';
 import { Simulation } from './simulation';
-import { handledBy, run, runAndCollect, runUntilStarted, TEST_SEED } from './testing';
+import { handledBy, run, runAndCollect, runUntilStarted, TEST_SEED, testSimulation } from './testing';
 import type { ElasticsearchNode, SearchCluster } from './types';
 
 /**
@@ -34,7 +34,7 @@ function world(count: number, wireSearch = true): Simulation {
     edges: [['site', 'app'], ['app', 'db'], ...(wireSearch ? es.map((id) => ['app', id] as const) : [])],
     links: es.slice(1).map((id) => ['es-1', id] as const),
   };
-  return new Simulation({ seed: TEST_SEED, scenario });
+  return testSimulation({ seed: TEST_SEED, scenario });
 }
 
 /** The test cluster, found through es-1, or es-2 once es-1 is deleted. */
@@ -317,7 +317,7 @@ describe('Elasticsearch node loss and recovery (D087)', () => {
     const parsed = parseSave(JSON.stringify(sim.save()));
     expect(parsed.ok).toBe(true);
     if (!parsed.ok) return;
-    const copy = new Simulation({ seed: 1 });
+    const copy = testSimulation({ seed: 1 });
     copy.dispatch({ type: 'loadSave', save: parsed.save });
     run(sim, 5);
     run(copy, 5);

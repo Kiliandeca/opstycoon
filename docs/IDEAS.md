@@ -141,13 +141,43 @@ Owner's notes (2026-12-06): good ideas, but too soon. Planned order after the MV
 
 ### I-140: Upgrades that improve the mechanisms: a tech tree, or the developers (owner idea, 2026-12-19)
 
-Status: Proposed. For later, after the resources (I-010).
+Status: Proposed. For later, after the resources (I-010). Both ways kept, as two layers: D161, I-156.
 Unlocks that change the numbers of the capacity model: a shorter start time (D109), a smaller CPU cost per request (D100), a smaller memory footprint (D106), and so on. Two ways the owner sees to get them, not decided yet:
 
 - **A global tech tree** to unlock, paid with the resources of I-010 (money, tech points).
 - **The developers who build the apps.** The player asks them for improvements ("make the app start faster", "cache this query"); they ship a new version of the app some time later, and the player has to install it (deploy it on each app server, which could tie in with rolling deploys and the risk of a bad release).
 
 The engine already reads these numbers per software from `SIM_CONFIG.resources`, so an upgrade could become a per-website or per-app modifier on them. Related: I-134 (app technologies), I-010 (resources).
+
+### I-156: The global tech tree and per-app developer upgrades (owner direction, 2026-12-20)
+
+Status: **Accepted (D161)** for the split (global = what ops can do, per app = what the code does), **D162** for the radial tree, **D163** for the Tech tab (built). Still proposed: what pays for each layer, the developer upgrades, and designing the planned entries. Builds on I-140.
+The owner wants two layers: a **global tech tree** of capabilities and new components that apply to the whole game, and **per-app upgrades** asked from the developers that improve one app only. The tree would get its own tab next to Logical and Infrastructure.
+
+LLM proposal for the split: **global = what the ops team can do** (tools, components, procedures, automations); **per app = what the code does** (it needs a new version from the developers, then a deploy). Real example of the line: draining a backend out of the load balancer is ops (global), while an app that finishes its requests on SIGTERM is code (per app), both from I-144.
+
+Upgrades already mentioned, sorted by that split:
+
+- **Global, operations:** move with install first, then start first (D155); faster repairs, auto-repair (I-119).
+- **Global, reliability:** automatic failover, Patroni-like (D031); drain out of the load balancer before a stop (I-144 level 3); load balancer retries (I-152).
+- **Global, network:** faster links (I-154); zones and regions (I-153).
+- **Global, components:** new kinds unlocked when the player has felt the problem (I-031, I-030 eras); managed components (I-149).
+- **Global, observability:** levels from blind to tracing (I-032).
+- **Global, automation:** autoscaling, runbooks (I-019), paid with tech points (ROADMAP, after the MVP).
+- **Per app, developers:** faster start (D109), less CPU per request (D100), less memory (D106), finish requests on SIGTERM (I-144 level 2), cache queries in Redis, send reads to replicas.
+
+Tree layout: the LLM's first options (a grid of branches by era, a radial graph by category, branch columns, rails) were **rejected** by the owner (2026-12-20): no strict separation by category. **Owner direction:** a **free tree** where several branches grow out per theme, and a theme splits into sub-branches, for example a VM theme with one branch for sizes and another for VM automation (auto reboot). LLM mockup of that direction: themes (VMs, moves, load balancer, databases, cache, search, observability, network) grow from a central root (first labeled "Garage", an era name; now an unlabeled dot, D163), automation sits inside its theme (auto reboot under VMs, runbooks under alerts), and a few upgrades also need something from another theme (dashed link: start first needs load balancer drain, auto failover needs alerts). Shown radial from the center or left to right, with pan and zoom, and an option to show only what's next (unlocked upgrades and their direct children, with a "+N" for hidden ones). **Accepted (D162):** the owner then removed eras and cross-theme links (one path to each upgrade), picked left to right over radial, and kept parents centered beside their children rather than a strict grid. Still proposed: "show only what's next", and, at the owner's request (2026-12-20), layouts in more directions drawn the same way (parents centered beside their children, at full size with drag to move): **left and right** of a central root, **four directions** (themes also growing up and down), and **radial** (each theme a wedge sized by its upgrades, curved links). The owner chose **radial** (D162). Open topics, in a suggested order: the split; the tab and layout; what pays for each layer (money, tech points, developer time; I-010); how a developer upgrade arrives (a new version to deploy, I-020); the first upgrades to build.
+
+**VM branch (owner direction, 2026-12-20): Accepted (D164).** Virtual Machine → II (2 vCPU) → III (4) → IV (8) → V (16); from II a memory-optimized line (owner's numbers: 2 vCPU 8 GB, 4/16, 8/32, 16/64) and a compute-optimized line "similar". Checked against Azure ([research/vm-sizes.md](research/vm-sizes.md)): the owner's memory line has general purpose's ratio (Dsv5, 4 GiB per vCPU); Azure's memory optimized (Esv5) has 8 GiB per vCPU, its compute optimized (Fsv2) 2 GiB per vCPU, which is also the ratio of the game's current sizes (D105). LLM proposal to match Azure: main line general purpose (2/8, 4/16, 8/32, 16/64), memory optimized 2/16 to 16/128, compute optimized 2/4 to 16/32, and the base VM a small 1 vCPU size (burstable-like). The owner chose to match Azure exactly, a 1 vCPU / 2 GB first VM, locked sizes shown greyed, and every VM starting at the smallest size (D164).
+
+**A 1 vCPU / 4 GB step between Virtual Machine and VM II (owner question, 2026-12-20, Proposed, leaning no).** The owner wondered about it, but doubts it matters, since CPU is what limits the early game. The numbers agree: in the starter world on 1 vCPU / 2 GB VMs, app VMs use about 37% to 42% of their memory and Elasticsearch VMs 40% to 47%, while the apps run at 90% to 120% of their vCPU. 4 GB would only help to put more components on one VM, and they would then share the same single vCPU. It's not a real cloud size either: Azure's general purpose and memory optimized families start at 2 vCPUs, and its 1 vCPU sizes are burstable (B1s 1 GiB, B1ms 2 GiB, unverified; research/vm-sizes.md). If an early step is wanted, one that changes CPU would matter more, for example burstable CPU credits on the first VM (bursts above its share until its credits run out), or memory that matters earlier (I-155).
+
+**Layout: same-ring dependencies and a settled force layout (owner question, 2026-12-20): Accepted (D165).** The owner asked whether Memory optimized I and Compute optimized I could depend on VM II while sitting on VM II's ring, and whether the tree could arrange itself "using gravity" but deterministically, so it never moves. Today the ring is the depth in the tree (D162), so a same-ring dependency is impossible, and a crowded ring pushes every entry of that depth out (D164). LLM proposal, in two parts:
+
+1. **A tier per entry instead of depth:** each entry names its ring (VM II, Memory optimized I and Compute optimized I all tier 2), and a parent may sit on the same ring, linked sideways along it.
+2. **A settled force layout:** start from today's radial positions, run a fixed number of steps of a small force simulation (links as springs, boxes pushing apart as rectangles, each entry pulled to its ring and its theme's wedge), with no randomness, computed once when the tab opens and never animated. The same tree always draws the same picture. Adding an entry can nudge its neighbors.
+
+Alternative: hand-placed positions per entry (fully fixed, more manual work when entries are added).
 
 ### I-141: A start uses CPU, per software (owner question, 2026-12-19)
 

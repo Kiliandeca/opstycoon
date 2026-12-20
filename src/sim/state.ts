@@ -10,6 +10,7 @@ export function createEmptyState(seed: number): SimState {
     edges: new Map(),
     vms: new Map(),
     groups: new Map(),
+    unlocked: new Set(),
     outgoing: new Map(),
     packets: [],
     queues: new Map(),
@@ -87,6 +88,7 @@ export function clearWorld(state: SimState): void {
   state.latencyHistory = new Map();
   state.searchClusters = new Map();
   state.searchPackets = [];
+  state.unlocked = new Set();
   for (const type of Object.keys(state.ids.perType) as (keyof typeof state.ids.perType)[]) {
     state.ids.perType[type] = 0;
   }

@@ -129,7 +129,7 @@ function InfraNodeView({ data, selected }: NodeProps<InfraFlowNode>) {
           offset={outputOffset(outputs, protocol)}
         />
       ))}
-      {view.starting && <StartingButton nodeId={node.id} />}
+      {(view.starting || view.moving) && <StartingButton nodeId={node.id} />}
       {restartTarget && (
         <RestartButton
           target={restartTarget}

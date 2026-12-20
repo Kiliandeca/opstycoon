@@ -18,3 +18,19 @@ export function writeFlag(key: string, value: boolean): void {
     // Not persisted; the preference still applies for this session.
   }
 }
+
+export function readText(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+export function writeText(key: string, value: string): void {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // Not persisted; the preference still applies for this session.
+  }
+}

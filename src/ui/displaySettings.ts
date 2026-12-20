@@ -32,3 +32,22 @@ function subscribe(listener: () => void): () => void {
 export function useWireStyle(): WireStyle {
   return useSyncExternalStore(subscribe, getWireStyle);
 }
+
+const TECH_ONLY_NEXT_KEY = 'ops-tycoon:tech-only-next';
+
+/**
+ * The tech tab shows the whole tree, or only what's unlocked and the next step of each branch: an
+ * option for now, until the owner picks what feels better (D163). Per browser, like the wires.
+ */
+let techOnlyNext = readFlag(TECH_ONLY_NEXT_KEY, false);
+
+export function setTechOnlyNext(value: boolean): void {
+  if (value === techOnlyNext) return;
+  techOnlyNext = value;
+  writeFlag(TECH_ONLY_NEXT_KEY, value);
+  for (const listener of listeners) listener();
+}
+
+export function useTechOnlyNext(): boolean {
+  return useSyncExternalStore(subscribe, () => techOnlyNext);
+}

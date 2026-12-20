@@ -13,10 +13,14 @@ import { ViewTabs } from './panels/ViewTabs';
 import { VmCard } from './panels/VmCard';
 import { useOnWorldLoaded } from './simulation/hooks';
 import { SimulationProvider } from './simulation/SimulationProvider';
+import { TechView } from './tech/TechView';
 import { readView, writeView } from './viewMemory';
 
-/** The logical view (components and wires) or the infrastructure view (VMs), toggled (D033). */
-export type WorldView = 'logical' | 'infrastructure';
+/**
+ * The logical view (components and wires), the infrastructure view (VMs), toggled (D033), and the
+ * tech tree (D161 to D163).
+ */
+export type WorldView = 'logical' | 'infrastructure' | 'tech';
 
 export function App() {
   return (
@@ -78,6 +82,8 @@ function Game() {
               />
             )}
           />
+        ) : view === 'tech' ? (
+          <TechView />
         ) : (
           <InfraView
             selectedVmId={selectedVmId}
@@ -114,7 +120,9 @@ function Game() {
         <div className={styles.helpDock}>
           <HelpPopup />
         </div>
-        <div className={styles.paletteDock}>{view === 'logical' ? <Palette /> : <NewVmButton />}</div>
+        {view !== 'tech' && (
+          <div className={styles.paletteDock}>{view === 'logical' ? <Palette /> : <NewVmButton />}</div>
+        )}
       </main>
       <footer className={styles.bottom}>
         <SpeedControls />

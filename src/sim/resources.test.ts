@@ -6,15 +6,17 @@ import {
   jvmHeap,
   memoryProfile,
   requestCpuSeconds,
+  VM_SIZES,
   vmSize,
   vmUsage,
 } from './resources';
 import { createSave, parseSave } from './save';
 import { emptyScenario, starterScenario } from './scenarios/starter';
 import { Simulation } from './simulation';
+import { canUnlock } from './techTree';
 import { isWaitingToRestart } from './starts';
-import { HISTORY_POINTS, run, runUntilStarted, starterSim } from './testing';
-import type { DeepReadonly, Packet, SimNode, SimState, VmSizeId } from './types';
+import { HISTORY_POINTS, run, runUntilStarted, starterSim, testSimulation } from './testing';
+import type { DeepReadonly, Packet, SimNode, SimState, Vm, VmSizeId } from './types';
 
 const origin = { x: 0, y: 0 };
 const cost = SIM_CONFIG.resources.cpuSeconds;
@@ -26,12 +28,14 @@ function nodeOf(sim: Simulation, id: string): DeepReadonly<SimNode> {
 }
 
 /** An empty world with one VM of `size` and the given components on it. */
-function vmWith(types: SimNode['type'][], size: VmSizeId = SIM_CONFIG.resources.defaultVmSize) {
-  const sim = new Simulation({ seed: 1, scenario: emptyScenario });
+/** A VM of `size`: 2 vCPU / 8 GB (VM II) by default. */
+function vmWith(types: SimNode['type'][], size: VmSizeId = '2c-8g') {
+  const sim = testSimulation({ seed: 1, scenario: emptyScenario });
   sim.dispatch({ type: 'createVm', position: origin });
   const [vm] = sim.getState().vms.values();
   if (!vm) throw new Error('no vm');
-  sim.dispatch({ type: 'setVmSize', vmId: vm.id, size });
+  // Created at that size, without the reboot a resize would bring (D118).
+  (vm as Vm).size = size;
   for (const componentType of types)
     sim.dispatch({ type: 'addNode', componentType, position: origin, host: vm.id });
   runUntilStarted(sim);
@@ -41,21 +45,40 @@ function vmWith(types: SimNode['type'][], size: VmSizeId = SIM_CONFIG.resources.
 /** The OS's memory on a VM right now: it wanders a little around its footprint (D153). */
 const osNow = (sim: Simulation, vmId: string): number => vmUsage(sim.getState(), vmId)?.os.memoryMb ?? 0;
 
-describe('VM sizes (D105)', () => {
-  it('gives a new VM 2 vCPU and 4 GB, and resizes it from the list only', () => {
-    const { sim, vmId } = vmWith([]);
-    sim.dispatch({ type: 'setVmSize', vmId, size: '2c-4g' });
-    expect(vmSize(sim.getState().vms.get(vmId)?.size ?? '1c-2g')).toEqual({
-      id: '2c-4g',
-      vcpus: 2,
-      memoryMb: 4096,
+describe('VM sizes (D105, D164)', () => {
+  it('gives a new VM the smallest size, and resizes it only to sizes unlocked in the tech tree', () => {
+    const sim = new Simulation({ seed: 1, scenario: emptyScenario });
+    sim.dispatch({ type: 'createVm', position: origin });
+    const [vm] = sim.getState().vms.values();
+    const vmId = vm?.id ?? '';
+    expect(vmSize(vm?.size ?? '2c-8g')).toEqual({
+      id: '1c-2g',
+      vcpus: 1,
+      memoryMb: 2048,
+      family: 'general',
+      tier: 1,
     });
-    expect(sim.dispatch({ type: 'setVmSize', vmId, size: '8c-16g' }).ok).toBe(true);
-    expect(sim.getState().vms.get(vmId)?.size).toBe('8c-16g');
+    expect(sim.dispatch({ type: 'setVmSize', vmId, size: '2c-8g' }).ok).toBe(false);
+    sim.dispatch({ type: 'unlockTech', techId: 'vm2' });
+    expect(sim.dispatch({ type: 'setVmSize', vmId, size: '2c-8g' }).ok).toBe(true);
+    // Memory and compute optimized need VM II.
+    expect(canUnlock(sim.getState(), 'vmCompute1').ok).toBe(true);
+    expect(sim.dispatch({ type: 'setVmSize', vmId, size: '2c-16g' }).ok).toBe(false);
+    sim.dispatch({ type: 'unlockTech', techId: 'vmMemory1' });
+    expect(sim.dispatch({ type: 'setVmSize', vmId, size: '2c-16g' }).ok).toBe(true);
+    expect(sim.getState().vms.get(vmId)?.size).toBe('2c-16g');
     expect(sim.dispatch({ type: 'setVmSize', vmId, size: '3c-5g' as '1c-2g' }).ok).toBe(false);
   });
 
-  it('keeps sizes in saves, and gives VMs of older saves the default size', () => {
+  it('follows Azure: 4 GB per vCPU general purpose, 8 memory optimized, 2 compute optimized', () => {
+    for (const size of VM_SIZES) {
+      if (size.id === '1c-2g') continue;
+      const perVcpu = size.memoryMb / 1024 / size.vcpus;
+      expect(perVcpu).toBe({ general: 4, memory: 8, compute: 2 }[size.family]);
+    }
+  });
+
+  it('keeps sizes in saves, gives VMs of older saves the default size, and replaces removed sizes', () => {
     const { sim, vmId } = vmWith([], '4c-8g');
     const save = createSave(sim.getState() as SimState);
     const parsed = parseSave(JSON.stringify(save));
@@ -64,7 +87,13 @@ describe('VM sizes (D105)', () => {
     const old = JSON.parse(JSON.stringify(save)) as { world: { vms: Record<string, unknown>[] } };
     delete old.world.vms[0]?.size;
     const migrated = parseSave(JSON.stringify(old));
-    expect(migrated.ok && migrated.save.world.vms.find((vm) => vm.id === vmId)?.size).toBe('2c-4g');
+    expect(migrated.ok && migrated.save.world.vms.find((vm) => vm.id === vmId)?.size).toBe('1c-2g');
+
+    // A size since removed (D164) becomes the general purpose size with its vCPUs.
+    const removed = JSON.parse(JSON.stringify(save)) as { world: { vms: Record<string, unknown>[] } };
+    if (removed.world.vms[0]) removed.world.vms[0].size = '2c-4g';
+    const replaced = parseSave(JSON.stringify(removed));
+    expect(replaced.ok && replaced.save.world.vms[0]?.size).toBe('2c-8g');
   });
 });
 
@@ -157,8 +186,8 @@ describe('Memory footprints by runtime family (D106)', () => {
   it('counts the OS and every running component: a JVM starts with a quarter of its heap resident (D119)', () => {
     const { sim, vmId } = vmWith(['mysql', 'elasticsearch']);
     const usage = vmUsage(sim.getState(), vmId);
-    // 4 GB: Elasticsearch's heap is 2,048 MB, a quarter of it resident once started.
-    const baseline = 2048 * mem.jvmBaselineHeapShare + mem.jvmOffHeapMb;
+    // 8 GB: Elasticsearch's heap is 4,096 MB, a quarter of it resident once started.
+    const baseline = 4096 * mem.jvmBaselineHeapShare + mem.jvmOffHeapMb;
     expect(usage?.memoryMb).toBeCloseTo(
       osNow(sim, vmId) + mem.mysqlBufferPoolMb + mem.mysqlProcessMb + baseline,
       6,
@@ -181,14 +210,14 @@ describe('JVM heap (D119)', () => {
   it('makes more of the heap resident as requests allocate, up to all of it, and never less', () => {
     const { sim, vmId } = vmWith(['elasticsearch']);
     const [es] = [...sim.getState().nodes.values()];
-    expect(jvmHeap(sim.getState(), es as SimNode)).toEqual({ residentMb: 512, usedMb: 512, maxMb: 2048 });
+    expect(jvmHeap(sim.getState(), es as SimNode)).toEqual({ residentMb: 1024, usedMb: 1024, maxMb: 4096 });
     allocate(sim, es, 500);
-    expect(jvmHeap(sim.getState(), es as SimNode)?.residentMb).toBe(1012);
+    expect(jvmHeap(sim.getState(), es as SimNode)?.residentMb).toBe(1524);
     allocate(sim, es, 5000);
     const heap = jvmHeap(sim.getState(), es as SimNode);
-    expect(heap?.residentMb).toBe(2048);
+    expect(heap?.residentMb).toBe(4096);
     expect(vmUsage(sim.getState(), vmId)?.memoryMb).toBeCloseTo(
-      osNow(sim, vmId) + 2048 + mem.jvmOffHeapMb,
+      osNow(sim, vmId) + 4096 + mem.jvmOffHeapMb,
       6,
     );
   });
@@ -199,17 +228,17 @@ describe('JVM heap (D119)', () => {
     const used = () => jvmHeap(sim.getState(), es as SimNode)?.usedMb ?? 0;
     const seen: number[] = [];
     for (let i = 0; i < 200; i++) {
-      allocate(sim, es, 20);
+      allocate(sim, es, 40);
       seen.push(used());
     }
-    // It climbs, drops to 20% of 2,048 MB at each collection, and climbs again.
-    expect(Math.max(...seen)).toBeLessThan(2048 * mem.jvmGcTriggerShare);
+    // It climbs, drops to 20% of 4,096 MB at each collection, and climbs again.
+    expect(Math.max(...seen)).toBeLessThan(4096 * mem.jvmGcTriggerShare);
     expect(seen.filter((mb, k) => k > 0 && mb < (seen[k - 1] ?? 0)).length).toBeGreaterThan(2);
-    expect(Math.min(...seen)).toBeGreaterThanOrEqual(2048 * mem.jvmLiveHeapShare);
+    expect(Math.min(...seen)).toBeGreaterThanOrEqual(4096 * mem.jvmLiveHeapShare);
   });
 
   it('grows with the searches a node serves', () => {
-    const sim = new Simulation({ seed: 1, scenario: starterScenario });
+    const sim = testSimulation({ seed: 1, scenario: starterScenario });
     run(sim, 2);
     const nodes = [...sim.getState().nodes.values()].filter((node) => node.type === 'elasticsearch');
     run(sim, 30);
@@ -225,7 +254,7 @@ describe('JVM heap (D119)', () => {
     sim.dispatch({ type: 'setNodeUp', nodeId: es?.id ?? '', up: false });
     sim.dispatch({ type: 'setNodeUp', nodeId: es?.id ?? '', up: true });
     runUntilStarted(sim);
-    expect(jvmHeap(sim.getState(), es as SimNode)?.residentMb).toBe(512);
+    expect(jvmHeap(sim.getState(), es as SimNode)?.residentMb).toBe(1024);
   });
 });
 
@@ -358,7 +387,7 @@ describe('VM history for the graphs (D120)', () => {
     // The OS's memory wanders a little between the sample and now (D153).
     expect(last?.memoryMb).toBeCloseTo(vmUsage(sim.getState(), vmId)?.memoryMb ?? 0, -1);
     expect(last?.cpuCores).toBeGreaterThanOrEqual(0);
-    expect(last).toMatchObject({ vcpus: 2, memoryLimitMb: 4096 });
+    expect(last).toMatchObject({ vcpus: 2, memoryLimitMb: 8192 });
 
     // A resize shows as a step in the limit; the VM reboots meanwhile (D118), and its boot shows (D122).
     sim.dispatch({ type: 'setVmSize', vmId, size: '4c-8g' });

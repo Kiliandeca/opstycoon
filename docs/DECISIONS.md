@@ -825,7 +825,7 @@ Append-only. Each entry: date, decision, why, and alternatives considered. To re
 
 ## D105: VMs come in cloud-like sizes (2026-12-19)
 
-- **Decision:** a VM has a size from a list of real general-purpose sizes: **1 vCPU / 2 GB, 2 vCPU / 4 GB, 4 vCPU / 8 GB, 8 vCPU / 16 GB**. The player picks it per VM in the VM's card, free in the sandbox (money later). A new VM is **2 vCPU / 4 GB**.
+- **Decision:** a VM has a size from a list of real general-purpose sizes: **1 vCPU / 2 GB, 2 vCPU / 4 GB, 4 vCPU / 8 GB, 8 vCPU / 16 GB**. The player picks it per VM in the VM's card, free in the sandbox (money later). A new VM is **2 vCPU / 4 GB**. _(Changed by D164: a new VM is 1 vCPU / 2 GB, 4 / 8 and 8 / 16 are Azure's compute optimized family, 2 / 4 is gone, and the other sizes are unlocked in the tech tree.)_
 - **Why:** The owner's choice (2026-12-19) among a cloud-like list, one fixed size, and free sliders. It's how cloud providers sell VMs, and it gives scaling up a meaning next to scaling out (I-136, question 7).
 - **Settled during implementation (to review):** size ids `1c-2g` to `8c-16g`; resizing is instant; old saves' VMs get 2 vCPU / 4 GB. The VM card shows a Size picker and a Usage section: CPU as "1.5 / 1 vCPU: starved", memory as "1.3 / 2 GB", a bar of each split by component (shares of what they want when starved), and a list with each component's CPU % and memory, Linux last.
 
@@ -1151,8 +1151,8 @@ Append-only. Each entry: date, decision, why, and alternatives considered. To re
   - **A VM going down during a move:** like any start, it ends the move where the component is. Killed during the stop, it stays on its old VM, down, and starts there when the VM comes back; killed during the install or start, it stays on the new VM and starts there when the VM comes back, without installing again. If the new VM is deleted during the stop, the component installs and starts on its old VM.
   - Killing the component during a move cancels it the same way.
   - A database moved while a replica was promoted comes back a replica (D031): every start that ends now checks for another primary, which also covers repairs.
-  - The "Move" level is the default one only: the upgrades wait for the tech tree.
-- **Still open:** how the upgrades are unlocked, cancelling a move, and a database's data (I-128).
+  - The "Move" level is the default one only: the upgrades wait for the tech tree (built in D163).
+- **Still open:** cancelling a move, and a database's data (I-128). How the upgrades are unlocked: D163.
 
 ## D156: A new component installs for 5 s before it starts (2026-12-20)
 
@@ -1181,3 +1181,63 @@ Append-only. Each entry: date, decision, why, and alternatives considered. To re
 - **Decision:** like a component's start (D157), a resized VM's centered button (D123) shows **one bar over its stop and its boot**, its text naming the phase, "Stopping" then "Booting", and its countdown running to when the VM is up. A reboot without a stop fills over its boot alone.
 - **Why:** The owner's request (2026-12-20): "Same thing the VM has stopping+booting, should be combined".
 - **Settled during implementation (to review):** the VM's bar ends when the VM is up; its components then show their own start on their nodes (D111), as before.
+
+## D161: Two layers of upgrades: a global tech tree for ops, per-app upgrades from the developers (2026-12-20)
+
+- **Decision:** upgrades come in two layers. The **global tech tree** holds what the ops team can do: new components, tools, procedures and automations, which apply to the whole game once unlocked. **Per-app upgrades** hold what an app's code does: the player asks the developers, they ship a new version, and it changes that app only. Example of the line: draining a backend out of the load balancer before a stop is global, an app that finishes its requests on SIGTERM is per app (I-144).
+- **Why:** The owner's direction (2026-12-20): "a global tech tree the player unlock global upgrade, like new capabilities or new components" and "a progress system/upgrades for each app, linked to the notion of requesting things from developers". They approved the LLM's rule for the split, "global = what ops can do, per app = what the code does", because it follows the real line between infrastructure and application code.
+- **Not decided yet:** the tree's tab and layout, what pays for each layer, how a developer upgrade arrives, and the first upgrades (I-156).
+
+## D162: The tech tree is a free radial tree, one path to each upgrade (2026-12-20)
+
+- **Decision:** the global tech tree (D161) is a **free tree**: themes grow from one root, and a theme splits into sub-branches (for example VMs → sizes, VMs → auto reboot). The tree is **radial**: the root sits at the center, each theme takes a **wedge** of the circle sized by how many upgrades it holds, each depth is a ring further out, a parent sits **centered on its children's angles**, and links curve outward. The player drags to move around it at full size. There are **no eras** and no strict category rows. Each upgrade has **exactly one parent**, so there's only one path to it: no links across themes.
+- **Why:** The owner's direction (2026-12-20). They rejected the LLM's layouts grouped by category and era ("We don't have to have a strict separation per category"), asked for "a free tree with multiple branch going out per theme", then for something "more grid like, aligned but not everything grouped" with "only 1 path to an upgrade", and preferred left to right over radial. Seeing a strict grid, they asked to drop it again: "I like things that were not all at the same level like in the previous left to right exemple". Shown left and right, four directions and radial drawn that way, they chose radial ("let's go with radial").
+- **Not decided yet:** the themes and upgrades themselves, whether far branches are hidden until reached, and what pays for an upgrade (I-156).
+
+## D163: The tech tab: free instant unlocks in the sandbox, the planned tree, and the two faster moves built (2026-12-20)
+
+- **Decision:** a third tab, **Tech**, next to Logical and Infrastructure, draws the global tech tree (D161) radially (D162).
+  - **Unlocking:** while the game is a sandbox (D007), an upgrade is unlocked by a click, **free and instant**. A price comes with money or tech points later.
+  - **Content:** the whole tree from the mockup. What the game already has (VMs, the default move, load balancer, several load balancers, Redis, search and its index replicas, databases and read replicas, status, metrics, latency) is **unlocked from the start**. The designed upgrades, **Install first** and **Start first** (D155), can be unlocked, each after its parent. Everything else is shown as **planned**: in its place in the tree, not clickable.
+  - **The faster moves are built:** once unlocked, a move uses the best way unlocked. **Install first** installs on the new VM while the component keeps serving, then stops it and starts it there (down for the stop and the start). **Start first** also starts the new copy on the new VM while the old one serves, then the wires follow the new copy and the old one stops: no downtime.
+  - **The center:** an unlabeled dot the themes grow from, with no card. It was first labeled "Garage", an era name; the owner asked to remove it with the eras and chose no label (2026-12-20).
+  - **Far branches:** a per-browser option in the tab, **Show only what's next** (off by default), hides what's further than one step from what's unlocked and shows "+N" for each hidden branch, so the owner can try both and decide later.
+- **Why:** The owner's answers (2026-12-20) to "Implement in game": free and instant unlocks for now, the mockup tree with planned entries, both move upgrades built, and "make this an option so I can choose later what feels better" for hiding far branches.
+- **Settled during implementation (to review):**
+  - The move picks the best way unlocked on its own; there's no per-move choice.
+  - A component still starting moves the default way: nothing serves yet. A crashed one, or one whose VM is down, still moves at once.
+  - While it keeps serving, its node shows the usual centered button, one bar over the whole move (D157): "Installing", then "Stopping" and "Starting" (install first), or "Installing" then "Starting" (start first). It stays running, with a "moving to vm-x" badge; its entry on the old VM reads "→ vm-x" and the new VM shows a dashed ghost entry ("installing", then "starting").
+  - Start first: the new copy's start CPU and its rising memory count on the new VM (and slow starts there like any start, D115); the VM card lists it as "(moving in)". At the switch, its waiting line goes with it, and the old copy's CPU and memory are freed at once (no drain yet, I-144).
+  - A kill, or its old VM going down, cancels the move: it stays where it was. The new VM going down pauses the install or start; the new VM deleted cancels it. If the OOM killer picks the new copy, the move fails and the old copy keeps serving.
+  - Unlocks are saved with the world (saves from before have none), and Reset or Clear start with none.
+  - Look: rings at 280, 440, 590 and 730 px from the root; a theme gets at least 2.2 leaves' worth of the circle so small themes don't overlap; one color per theme; unlocked boxes filled, available ones with a solid border and "Free to unlock", locked and planned ones dashed. Drag to move, scroll or +/- to zoom (35% to 200%), Center to go back. Clicking an entry opens its card at the top right, with Unlock when it can be.
+  - The tab remembered across reloads (D140) is now stored by name; older memory still opens the infrastructure view.
+
+## D164: The VM branch unlocks Azure's three size families; a new VM starts at the smallest size (2026-12-20)
+
+- **Decision:** the tech tree's VM theme (D162) unlocks VM sizes, matching Azure's families exactly ([research/vm-sizes.md](research/vm-sizes.md)):
+  - **Virtual Machine** (unlocked from the start): **1 vCPU / 2 GB**, a small VM like Azure's burstable B1ms.
+  - **Virtual Machine II to VI**, general purpose (Dsv5, 4 GB per vCPU): 2 / 8, 4 / 16, 8 / 32, 16 / 64, 32 / 128.
+  - From **VM II**, one ring further out (on VM III's ring), **Memory optimized I to IV** (Esv5, 8 GB per vCPU): 2 / 16, 4 / 32, 8 / 64, 16 / 128.
+  - From **VM II**, one ring further out (on VM III's ring), **Compute optimized I to IV** (Fsv2, 2 GB per vCPU): 4 / 8, 8 / 16, 16 / 32, 32 / 64. Three of D105's sizes are this family; its 2 vCPU / 4 GB is gone.
+  - Each entry unlocks one size and needs the one before it in its line.
+  - **Every VM starts at the smallest size**: new VMs and the VMs of the starter world (Reset). The first thing a player unlocks and does is upgrading a VM to tier II.
+  - The size picker shows **every size**, grouped by family; sizes not unlocked are **greyed and locked**, with "Unlock in the Tech tab". A VM keeps a size it already has, unlocked or not.
+- **Why:** The owner laid out the branch (2026-12-20): "Virtual Machine => Virtual Machine II (2Cpu) => … => Virtual Machine V (16 CPU)", a Memory Optimised line and a Compute optimized line from VM II, and asked whether it matched Azure. Seeing it built, they moved both lines' first tier to VM II's ring: "it doesn't make sense to unlock them otherwise because VM III is better" (first built branching from Virtual Machine, then from VM II on the same ring, D165). Seeing that, they asked to move both first tiers to the next ring instead (2026-12-20): Memory optimized I and Compute optimized I now sit on VM III's ring, still after VM II. Then they asked (2026-12-20) that the first compute optimized be 4 vCPU / 8 GB and the first memory optimized 4 / 32, beside VM III on its ring and requiring VM III, so each line starts where it's a real choice next to VM III. Last, compute optimized requires **VM II** instead (2026-12-20): "That way every upgrade has an interest otherwise if you already have VM III it doesn't have any interest to unlock compute optimized (as long as we don't have the cost mecanic)". Then memory optimized went back to 2 vCPU / 16 GB, also requiring VM II (2026-12-20). So from VM II the player picks between VM III (4 / 16), memory optimized I (2 / 16, the same memory on 2 vCPU) and compute optimized I (4 / 8, VM III's vCPUs with half its memory). The owner found it good and added VM VI (32 / 128) and Compute optimized IV (32 / 64) (2026-12-20). Their memory numbers (2 / 8 to 16 / 64) were Azure's general purpose ratio, and the game's sizes were Azure's compute optimized ratio. They chose "Match Azure exactly", 1 vCPU / 2 GB for the first VM, locked sizes shown in the picker, and for a new VM: "Can they be the smallest size? So the first thing the player will unlock and do is the vm upgrade to tier 2".
+- **Settled during implementation (to review):**
+  - New size ids follow the old pattern (`2c-8g`, `16c-128g`…); the old ids keep their sizes. A VM of an old save with no size gets 1 vCPU / 2 GB; one with the removed 2 vCPU / 4 GB gets VM II, 2 vCPU / 8 GB.
+  - Tech ids `vm2`…`vm6`, `vmMemory1`…`vmMemory4`, `vmCompute1`…`vmCompute4`; the tree draws memory optimized on one side of the general line and compute optimized on the other, with two more rings (870 and 1010 px) for the deepest entries. Overlaps are settled by D165's force layout.
+  - Each entry's card shows only its size ("4 vCPU, 32 GB"): the owner writes the descriptions themself (2026-12-20).
+  - The starter world on 1 vCPU VMs still serves all three websites with no failure at its starting traffic, but its apps run near 90% to 120% of a vCPU (balance report). The balance ladder's targets (D127, D129) assumed 2 vCPU VMs and now read **OFF**, to retune together with prices.
+  - Tests that weren't about sizes run on 2 vCPU / 8 GB VMs (VM II), with every size unlocked (`testSimulation` in `src/sim/testing.ts`); they were written for 2 vCPU / 4 GB, and only the JVM heap tests needed new numbers.
+
+## D165: The tech tree has a ring per entry and settles with a fixed force layout (2026-12-20)
+
+- **Decision:** two changes to the tech tree's layout (D162):
+  - **A ring per entry (its tier)**, not its depth in the tree. An entry is one ring further out than its parent by default, but it may sit **on its parent's ring**, linked sideways along it. Memory optimized I and Compute optimized I depend on **VM II** again (as the owner first laid out the branch). They first sat beside it on its ring, then on the next ring, then memory optimized moved beside VM III; now both are one ring past VM II again (D164). No entry sits on its parent's ring today, but the option stays.
+  - **A settled force layout:** the radial layout is the starting point, then a small force simulation runs a fixed number of steps: boxes push each other apart, each entry is pulled back to its ring and toward its place in its theme's wedge. There's no randomness, and it runs once when the tree is drawn, never animated, so the same tree always looks the same and nothing moves on screen. Adding an entry can nudge its neighbors.
+- **Why:** The owner asked (2026-12-20): "Are we forced to switch the parent branch? We should be able to depend on a research from the same ring", noticed overlaps, and asked for a layout "using gravity or something but … deterministic that stay the same and doesn't move". Between tiers with a force layout, a mockup of both, and hand-placed positions, they chose "Tiers + force layout".
+- **Settled during implementation (to review):**
+  - An entry beside its parent starts a box and 70 px away from it along the ring (on the side of its order among its siblings), and keeps that room, so the short arc linking them shows. Its branch counts one more leaf, so the theme's wedge widens for it.
+  - The layout runs 300 steps of pulls (back to the ring, back toward the wedge angle) and pushes (overlapping boxes, 16 px apart), then 60 steps of pushes only. It takes about 10 ms, once per set of visible entries; unlocking an entry doesn't move anything.
+  - The rings stay at 280, 440, 590, 730, 870 and 1010 px, then 140 px apart; an entry ends within a few pixels of its ring.

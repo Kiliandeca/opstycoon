@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { SIM_CONFIG, Simulation, type Outcome, type ReadonlySimState } from '../../sim';
+import { SIM_CONFIG, type Outcome, type ReadonlySimState } from '../../sim';
 import { ladderStage1 } from '../../sim/scenarios/ladder';
-import { run, TEST_SEED } from '../../sim/testing';
+import { run, TEST_SEED, testSimulation } from '../../sim/testing';
 import {
   FAILURE_PULSE_MIN_INTERVAL,
   GAUGE_SHOW_AT,
@@ -54,7 +54,7 @@ describe('failure pulses', () => {
 
 describe('line gauges (D134)', () => {
   it('fills a full line to the top and flashes where requests are refused', () => {
-    const sim = new Simulation({ seed: TEST_SEED, scenario: ladderStage1 });
+    const sim = testSimulation({ seed: TEST_SEED, scenario: ladderStage1 });
     sim.dispatch({ type: 'setWebsiteUsers', nodeId: 'website', users: 4000 });
     run(sim, 10);
     const state = sim.getState();
@@ -70,7 +70,7 @@ describe('line gauges (D134)', () => {
   });
 
   it('shows a line only once it is almost full', () => {
-    const sim = new Simulation({ seed: TEST_SEED, scenario: ladderStage1 });
+    const sim = testSimulation({ seed: TEST_SEED, scenario: ladderStage1 });
     sim.dispatch({ type: 'setWebsiteUsers', nodeId: 'website', users: 4000 });
     // The app's line grows by about 20 requests a second, up to its 100.
     run(sim, 2);
@@ -85,12 +85,12 @@ describe('line gauges (D134)', () => {
   });
 
   it('draws nothing when no component has a line', () => {
-    const sim = new Simulation({ seed: TEST_SEED, scenario: ladderStage1 });
+    const sim = testSimulation({ seed: TEST_SEED, scenario: ladderStage1 });
     expect(lineGauges(sim.getState())).toEqual([]);
   });
 
   it('finds the gauge under the pointer, with a little slack around it (D154)', () => {
-    const sim = new Simulation({ seed: TEST_SEED, scenario: ladderStage1 });
+    const sim = testSimulation({ seed: TEST_SEED, scenario: ladderStage1 });
     sim.dispatch({ type: 'setWebsiteUsers', nodeId: 'website', users: 4000 });
     run(sim, 10);
     const gauges = lineGauges(sim.getState());

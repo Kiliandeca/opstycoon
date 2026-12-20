@@ -3,8 +3,8 @@ import { SIM_CONFIG } from './config';
 import { smoothNoise } from './noise';
 import { vmUsage } from './resources';
 import { ladderStage1 } from './scenarios/ladder';
-import { Simulation } from './simulation';
-import { run, TEST_SEED } from './testing';
+
+import { run, TEST_SEED, testSimulation } from './testing';
 
 describe('memory wobble (D153)', () => {
   it('stays in [-1, 1], is the same for the same key and time, and drifts smoothly', () => {
@@ -22,7 +22,7 @@ describe('memory wobble (D153)', () => {
   });
 
   it("moves an app's and the OS's memory within 5% of their footprint, not a database's", () => {
-    const sim = new Simulation({ seed: TEST_SEED, scenario: ladderStage1 });
+    const sim = testSimulation({ seed: TEST_SEED, scenario: ladderStage1 });
     const { appMb, osMb, noiseShare } = SIM_CONFIG.resources.memory;
     const apps = new Set<number>();
     const oses = new Set<number>();

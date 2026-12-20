@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { Simulation } from '../../sim';
+
 import { ladderStage1 } from '../../sim/scenarios/ladder';
-import { run, TEST_SEED } from '../../sim/testing';
+import { run, TEST_SEED, testSimulation } from '../../sim/testing';
 import { formatLine, gaugeTooltip } from './linePresenter';
 
 describe('waiting line text (D130)', () => {
@@ -21,7 +21,7 @@ describe('waiting line text (D130)', () => {
 
 describe('waiting gauge tooltip (D154)', () => {
   it('names the line and gives its count against the limit', () => {
-    const sim = new Simulation({ seed: TEST_SEED, scenario: ladderStage1 });
+    const sim = testSimulation({ seed: TEST_SEED, scenario: ladderStage1 });
     sim.dispatch({ type: 'setWebsiteUsers', nodeId: 'website', users: 4000 });
     run(sim, 10);
     const waiting = sim.getState().queues.get('app-1')?.length ?? 0;
@@ -32,7 +32,7 @@ describe('waiting gauge tooltip (D154)', () => {
   });
 
   it('keeps the same length whatever the count, so the tooltip does not change size', () => {
-    const sim = new Simulation({ seed: TEST_SEED, scenario: ladderStage1 });
+    const sim = testSimulation({ seed: TEST_SEED, scenario: ladderStage1 });
     const lengths = new Set<number>();
     for (const users of [500, 4000]) {
       sim.dispatch({ type: 'setWebsiteUsers', nodeId: 'website', users });

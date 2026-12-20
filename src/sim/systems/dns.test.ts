@@ -8,6 +8,7 @@ import {
   runAndCollect,
   starterSim,
   TEST_SEED,
+  testSimulation,
   twoLbScenario,
 } from '../testing';
 import { staleRecords } from './dns';
@@ -16,7 +17,7 @@ import { staleRecords } from './dns';
 const drainSeconds = (ttl: number) => ttl / SIM_CONFIG.dns.timeScale;
 
 function twoLbSim(): Simulation {
-  const sim = new Simulation({ seed: TEST_SEED, scenario: twoLbScenario });
+  const sim = testSimulation({ seed: TEST_SEED, scenario: twoLbScenario });
   run(sim, 1); // every resolver group has cached both records
   return sim;
 }

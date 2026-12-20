@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { Simulation } from '../../sim';
+
 import { ladderStage1 } from '../../sim/scenarios/ladder';
-import { run, TEST_SEED } from '../../sim/testing';
+import { run, TEST_SEED, testSimulation } from '../../sim/testing';
 import { cpuPressure } from './cpuPressurePresenter';
 
 describe('CPU pressure notice (D152)', () => {
   it('names what it gets, what it wants, the full VM and who shares it', () => {
-    const sim = new Simulation({ seed: TEST_SEED, scenario: ladderStage1 });
+    const sim = testSimulation({ seed: TEST_SEED, scenario: ladderStage1 });
     sim.dispatch({ type: 'setWebsiteUsers', nodeId: 'website', users: 3000 });
     sim.dispatch({ type: 'setHost', nodeId: 'pg-1', vmId: 'vm-app-1' });
     expect(cpuPressure(sim.getState(), 'app-1')).toBeUndefined();
@@ -19,7 +19,7 @@ describe('CPU pressure notice (D152)', () => {
   });
 
   it('holds for a few seconds after the last second under pressure, then clears', () => {
-    const sim = new Simulation({ seed: TEST_SEED, scenario: ladderStage1 });
+    const sim = testSimulation({ seed: TEST_SEED, scenario: ladderStage1 });
     sim.dispatch({ type: 'setWebsiteUsers', nodeId: 'website', users: 3000 });
     sim.dispatch({ type: 'setHost', nodeId: 'pg-1', vmId: 'vm-app-1' });
     run(sim, 40);

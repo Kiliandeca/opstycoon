@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { vmUsage } from '../resources';
 import { ladderStage1 } from '../scenarios/ladder';
 import { Simulation } from '../simulation';
-import { run, TEST_SEED } from '../testing';
+import { run, TEST_SEED, testSimulation } from '../testing';
 
 function stage1(users: number, sharedVm: boolean): Simulation {
-  const sim = new Simulation({ seed: TEST_SEED, scenario: ladderStage1 });
+  const sim = testSimulation({ seed: TEST_SEED, scenario: ladderStage1 });
   sim.dispatch({ type: 'setWebsiteUsers', nodeId: 'website', users });
   if (sharedVm) sim.dispatch({ type: 'setHost', nodeId: 'pg-1', vmId: 'vm-app-1' });
   return sim;

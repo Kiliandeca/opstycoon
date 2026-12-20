@@ -6,7 +6,7 @@ import { parseSave } from './save';
 import type { Scenario } from './scenarios/scenario';
 import { nodeOutputs } from './selectors';
 import { Simulation } from './simulation';
-import { run, runAndCollect, runUntilStarted, TEST_SEED, handledBy } from './testing';
+import { handledBy, run, runAndCollect, runUntilStarted, TEST_SEED, testSimulation } from './testing';
 import type { AppNeeds } from './types';
 
 /**
@@ -25,7 +25,7 @@ function world(needs: AppNeeds, redis = needs.redis !== 'none'): Simulation {
     ],
     edges: [['site', 'app'], ['app', 'db'], ...(wireRedis ? [['app', 'redis'] as const] : [])],
   };
-  const sim = new Simulation({ seed: TEST_SEED, scenario });
+  const sim = testSimulation({ seed: TEST_SEED, scenario });
   run(sim, 2);
   return sim;
 }

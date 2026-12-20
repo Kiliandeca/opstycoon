@@ -153,15 +153,31 @@ export const SIM_CONFIG = {
    * unverified there and only meant to be the right size, not exact.
    */
   resources: {
-    /** Cloud-like general-purpose VM sizes (D105), smallest first. */
+    /**
+     * VM sizes (D105, D164), Azure's three families (docs/research/vm-sizes.md), each unlocked in
+     * the tech tree tier by tier. The first size is a small 1 vCPU VM, like Azure's burstable
+     * B1ms; then general purpose (Dsv5, 4 GB per vCPU), memory optimized (Esv5, 8 GB per vCPU) and
+     * compute optimized (Fsv2, 2 GB per vCPU).
+     */
     vmSizes: [
-      { id: '1c-2g', vcpus: 1, memoryMb: 2048 },
-      { id: '2c-4g', vcpus: 2, memoryMb: 4096 },
-      { id: '4c-8g', vcpus: 4, memoryMb: 8192 },
-      { id: '8c-16g', vcpus: 8, memoryMb: 16384 },
+      { id: '1c-2g', vcpus: 1, memoryMb: 2048, family: 'general', tier: 1 },
+      { id: '2c-8g', vcpus: 2, memoryMb: 8192, family: 'general', tier: 2 },
+      { id: '4c-16g', vcpus: 4, memoryMb: 16384, family: 'general', tier: 3 },
+      { id: '8c-32g', vcpus: 8, memoryMb: 32768, family: 'general', tier: 4 },
+      { id: '16c-64g', vcpus: 16, memoryMb: 65536, family: 'general', tier: 5 },
+      { id: '32c-128g', vcpus: 32, memoryMb: 131072, family: 'general', tier: 6 },
+      // Memory optimized starts at 2 vCPU, compute optimized at 4, both after VM II (D164).
+      { id: '2c-16g', vcpus: 2, memoryMb: 16384, family: 'memory', tier: 1 },
+      { id: '4c-32g', vcpus: 4, memoryMb: 32768, family: 'memory', tier: 2 },
+      { id: '8c-64g', vcpus: 8, memoryMb: 65536, family: 'memory', tier: 3 },
+      { id: '16c-128g', vcpus: 16, memoryMb: 131072, family: 'memory', tier: 4 },
+      { id: '4c-8g', vcpus: 4, memoryMb: 8192, family: 'compute', tier: 1 },
+      { id: '8c-16g', vcpus: 8, memoryMb: 16384, family: 'compute', tier: 2 },
+      { id: '16c-32g', vcpus: 16, memoryMb: 32768, family: 'compute', tier: 3 },
+      { id: '32c-64g', vcpus: 32, memoryMb: 65536, family: 'compute', tier: 4 },
     ],
-    /** Size of a new VM (D105): 2 vCPU, 4 GB. */
-    defaultVmSize: '2c-4g',
+    /** Size of a new VM (D164): the smallest, the only one unlocked from the start. */
+    defaultVmSize: '1c-2g',
     /**
      * CPU time one request costs a component, in seconds (D100). The app's is 10 times its real
      * order of magnitude (D128), so ladder stage 1 ends around 2,000 users (D127), and SQL's 50 times

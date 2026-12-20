@@ -14,3 +14,4 @@ Read the matching file before modeling or changing a component. When a session r
 | [elasticsearch.md](elasticsearch.md)   | Master election, quorum, shards, primary-backup replication, health     | Elasticsearch              |
 | [linux-cpu.md](linux-cpu.md)           | CPU sharing on a VM, single-threaded caps, cgroup throttling, steal     | VMs (capacity, D098)       |
 | [resource-usage.md](resource-usage.md) | CPU per request, memory per process with usual configs, by runtime      | All (capacity, D100, D106) |
+| [vm-sizes.md](vm-sizes.md)             | Cloud VM size families: general purpose, memory and compute optimized   | VMs (sizes, D105)          |

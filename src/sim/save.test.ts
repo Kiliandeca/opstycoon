@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { SIM_CONFIG } from './config';
 import { parseSave } from './save';
 import { emptyScenario } from './scenarios/starter';
-import { Simulation } from './simulation';
-import { run, runAndCollect, starterSim } from './testing';
+
+import { run, runAndCollect, starterSim, testSimulation } from './testing';
 
 describe('saves (D028)', () => {
   it('resumes exactly: a restored world continues identically to the original', () => {
@@ -14,7 +14,7 @@ describe('saves (D028)', () => {
     const text = JSON.stringify(original.save());
     const parsed = parseSave(text);
     if (!parsed.ok) throw new Error(parsed.error);
-    const restored = new Simulation({ seed: 999, scenario: emptyScenario });
+    const restored = testSimulation({ seed: 999, scenario: emptyScenario });
     expect(restored.dispatch({ type: 'loadSave', save: parsed.save }).ok).toBe(true);
 
     expect(restored.getState().packets.length).toBeGreaterThan(0);
@@ -65,7 +65,7 @@ describe('saves (D028)', () => {
       expect(parsed.save.version).toBe(4);
       expect(parsed.save.world).not.toHaveProperty('primaryMissingSeconds');
       expect(parsed.save.world.edges).toEqual(current.world.edges);
-      const sim = new Simulation({ seed: 1, scenario: emptyScenario });
+      const sim = testSimulation({ seed: 1, scenario: emptyScenario });
       expect(sim.dispatch({ type: 'loadSave', save: parsed.save }).ok).toBe(true);
       expect(sim.dispatch({ type: 'promote', nodeId: 'pg-2' }).ok).toBe(true);
     }
@@ -102,7 +102,7 @@ describe('saves (D028)', () => {
     const boxes = world.vms.map((vm) => `${vm.position.x},${vm.position.y}`);
     expect(new Set(boxes).size).toBe(boxes.length);
 
-    const sim = new Simulation({ seed: 1, scenario: emptyScenario });
+    const sim = testSimulation({ seed: 1, scenario: emptyScenario });
     expect(sim.dispatch({ type: 'loadSave', save: parsed.save }).ok).toBe(true);
     // New VMs don't collide with migrated ones.
     sim.dispatch({ type: 'createVm' });
@@ -127,7 +127,7 @@ describe('saves (D028)', () => {
     expect(website.ttlSeconds).toBe(SIM_CONFIG.dns.defaultTtlSeconds);
     expect(website.resolvers).toHaveLength(SIM_CONFIG.dns.resolverGroups);
     expect('roundRobinCursor' in website).toBe(false);
-    const restored = new Simulation({ seed: 1, scenario: emptyScenario });
+    const restored = testSimulation({ seed: 1, scenario: emptyScenario });
     expect(restored.dispatch({ type: 'loadSave', save: parsed.save }).ok).toBe(true);
     expect(runAndCollect(restored, 5).every((o) => o.result === 'served')).toBe(true);
   });
@@ -135,7 +135,7 @@ describe('saves (D028)', () => {
   it('keeps VMs across a save and load', () => {
     const sim = starterSim();
     sim.dispatch({ type: 'setVmUp', vmId: 'vm-db', up: false });
-    const copy = new Simulation({ seed: 1, scenario: emptyScenario });
+    const copy = testSimulation({ seed: 1, scenario: emptyScenario });
     copy.dispatch({ type: 'loadSave', save: sim.save() });
     expect(copy.getState().vms.get('vm-db')).toMatchObject({ name: 'db-1', up: false });
     expect(copy.getState().nodes.get('pg-1')?.vmId).toBe('vm-db');

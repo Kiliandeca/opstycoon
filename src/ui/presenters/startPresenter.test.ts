@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { SIM_CONFIG } from '../../sim';
 import { run, starterSim } from '../../sim/testing';
-import { bootProgressOf, startPhaseOf, startProgressOf } from './startPresenter';
+import { bootProgressOf, movePhaseOf, startPhaseOf, startProgressOf } from './startPresenter';
 
 const { installSeconds, moveStopSeconds, startSeconds, vmBootSeconds, vmStopSeconds } = SIM_CONFIG.resources;
 
@@ -24,6 +24,44 @@ describe('start button and phases (D155 to D157)', () => {
     expect(startProgressOf(node)?.label).toBe('Starting');
     expect(startProgressOf(node)?.remaining).toBeCloseTo(startSeconds.app - 1, 1);
     expect(startProgressOf(node)?.total).toBe(total);
+  });
+
+  it('fills one bar over an install first move, while it still serves (D163)', () => {
+    const sim = starterSim();
+    sim.dispatch({ type: 'unlockTech', techId: 'moveInstallFirst' });
+    sim.dispatch({ type: 'setHost', nodeId: 'app-1', vmId: 'vm-app-2' });
+    const node = () => {
+      const found = sim.getState().nodes.get('app-1');
+      if (!found) throw new Error('missing app-1');
+      return found;
+    };
+    const total = installSeconds + moveStopSeconds + startSeconds.app;
+    expect(startPhaseOf(node())).toBeNull();
+    expect(movePhaseOf(node())).toBe('installing');
+    expect(startProgressOf(node())).toEqual({ label: 'Installing', remaining: total, total });
+    // Then the stop and the start continue the same bar.
+    run(sim, installSeconds + 0.1);
+    expect(startProgressOf(node())?.label).toBe('Stopping');
+    expect(startProgressOf(node())?.total).toBe(total);
+    expect(startProgressOf(node())?.remaining).toBeCloseTo(total - installSeconds - 0.1, 1);
+  });
+
+  it('fills one bar over a start first move: installing, then starting (D163)', () => {
+    const sim = starterSim();
+    sim.dispatch({ type: 'unlockTech', techId: 'moveInstallFirst' });
+    sim.dispatch({ type: 'unlockTech', techId: 'moveStartFirst' });
+    sim.dispatch({ type: 'setHost', nodeId: 'app-1', vmId: 'vm-app-2' });
+    const node = () => {
+      const found = sim.getState().nodes.get('app-1');
+      if (!found) throw new Error('missing app-1');
+      return found;
+    };
+    const total = installSeconds + startSeconds.app;
+    expect(startProgressOf(node())).toEqual({ label: 'Installing', remaining: total, total });
+    run(sim, installSeconds + 1);
+    expect(movePhaseOf(node())).toBe('starting');
+    expect(startProgressOf(node())?.label).toBe('Starting');
+    expect(startProgressOf(node())?.total).toBe(total);
   });
 
   it('reads Installing for a new component, then Starting', () => {

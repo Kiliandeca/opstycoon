@@ -1,6 +1,6 @@
 import { SIM_CONFIG } from '../config';
 import { chargeCpu } from '../resources';
-import { isLaunched, startCpuCores } from '../starts';
+import { incomingStartCores, isLaunched, startCpuCores } from '../starts';
 import type { DeepReadonly, NodeId, QueuedRequest, SimNode, SimState, VmId } from '../types';
 import { isRunning } from '../vms';
 
@@ -199,6 +199,8 @@ function startCores(state: SimState, vmId: VmId | null): number {
   let cores = 0;
   for (const node of state.nodes.values()) {
     if (node.vmId === vmId && node.up && isLaunched(node)) cores += startCpuCores(node);
+    // A start first's new copy starting here (D155's upgrades).
+    cores += incomingStartCores(node, vmId);
   }
   return cores;
 }

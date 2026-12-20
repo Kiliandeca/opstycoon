@@ -1,9 +1,19 @@
 import { SIM_CONFIG } from './config';
 import { markChanged } from './changes';
 import { smoothNoise } from './noise';
-import { beginStart, startProgress } from './starts';
+import { beginStart, incomingStartCores, relocationProgress, startProgress } from './starts';
 import { isRunning } from './vms';
-import type { DeepReadonly, JvmHeap, NodeId, Packet, SimNode, SimState, VmId, VmSizeId } from './types';
+import type {
+  DeepReadonly,
+  JvmHeap,
+  NodeId,
+  Packet,
+  SimNode,
+  SimState,
+  VmFamily,
+  VmId,
+  VmSizeId,
+} from './types';
 
 /**
  * Capacity (D098 to D106): every component on a VM draws from the VM's CPU and memory. CPU comes
@@ -20,16 +30,19 @@ export interface VmSize {
   readonly id: VmSizeId;
   readonly vcpus: number;
   readonly memoryMb: number;
+  /** Its Azure family, and its step in that family's line of the tech tree (D164). */
+  readonly family: VmFamily;
+  readonly tier: number;
 }
 
-/** Cloud-like general-purpose sizes (D105), smallest first. */
+/** Cloud-like sizes (D105, D164), by family, smallest first. */
 export const VM_SIZES: readonly VmSize[] = SIM_CONFIG.resources.vmSizes;
 
 /** Size of a new VM (D105). */
 export const DEFAULT_VM_SIZE: VmSizeId = SIM_CONFIG.resources.defaultVmSize;
 
 export function vmSize(id: VmSizeId): VmSize {
-  return VM_SIZES.find((size) => size.id === id) ?? (VM_SIZES[1] as VmSize);
+  return VM_SIZES.find((size) => size.id === id) ?? (VM_SIZES[0] as VmSize);
 }
 
 export function isVmSizeId(value: unknown): value is VmSizeId {
@@ -165,6 +178,14 @@ function residentMb(node: DeepReadonly<SimNode>, profile: MemoryProfile, vmMemor
   return heapOf(node, vmMemoryMb).residentMb + profile.offHeapMb;
 }
 
+/** Memory a process just started takes: a JVM at its baseline heap (D119), others their footprint. */
+function freshResidentMb(profile: MemoryProfile, vmMemoryMb: number): number {
+  if (profile.runtime !== 'jvm') return footprintMb(profile, vmMemoryMb);
+  return (
+    maxHeapMb(profile, vmMemoryMb) * SIM_CONFIG.resources.memory.jvmBaselineHeapShare + profile.offHeapMb
+  );
+}
+
 /** A JVM's maximum heap on a VM with this much RAM (D106). */
 function maxHeapMb(profile: Extract<MemoryProfile, { runtime: 'jvm' }>, vmMemoryMb: number): number {
   return Math.min(vmMemoryMb * profile.heapShare, profile.maxHeapMb);
@@ -253,6 +274,11 @@ export interface NodeUsage {
   readonly cpuPressure: boolean;
   /** Memory it takes, in MB. 0 when it isn't running. */
   readonly memoryMb: number;
+  /**
+   * A start first's new copy starting on this VM while the component still serves from its old
+   * one (D155's upgrades). Absent for a component that runs here.
+   */
+  readonly incoming?: true;
 }
 
 export interface VmUsage {
@@ -323,6 +349,26 @@ export function vmUsage(state: DeepReadonly<SimState>, vmId: VmId): VmUsage | nu
     memory += usage.memoryMb;
     nodes.push({ ...usage, cpuPressure: false });
   }
+  // A start first's new copy starting here (D155's upgrades): its start CPU, and its memory rising
+  // as it starts, like any start (D113, D115).
+  for (const node of state.nodes.values()) {
+    if (node.relocating?.to !== vmId || !vm.up) continue;
+    const progress = relocationProgress(node);
+    const profile = memoryProfile(node);
+    if (progress === null) continue;
+    const cores = incomingStartCores(node, vmId);
+    const memoryMb = profile ? freshResidentMb(profile, size.memoryMb) * progress : 0;
+    cpu += cores;
+    memory += memoryMb;
+    nodes.push({
+      nodeId: node.id,
+      cpuCores: cores,
+      cpuUsedCores: cores,
+      memoryMb,
+      cpuPressure: false,
+      incoming: true,
+    });
+  }
   // Only a full VM puts pressure on its components: below its size, each gets what it wants.
   if (cpu > size.vcpus) {
     const { pressureMissingShare } = SIM_CONFIG.resources;
@@ -363,6 +409,13 @@ export function runOomKiller(state: SimState): void {
         if (row.memoryMb > 0 && row.memoryMb >= (victim?.memoryMb ?? 0)) victim = row;
       const node = victim && state.nodes.get(victim.nodeId);
       if (!node) break;
+      if (victim?.incoming) {
+        // A start first's new copy killed on its new VM: the move fails, the old copy serves on.
+        delete node.relocating;
+        markChanged(state, node);
+        usage = vmUsage(state, vm.id);
+        continue;
+      }
       // Killed, then restarted by its service manager after a moment (D111, D114). Its memory rises
       // again as it starts (D113): if it doesn't fit, it's killed again partway (a crash loop).
       // A component still starting can be the victim too, if it's the biggest by then.
