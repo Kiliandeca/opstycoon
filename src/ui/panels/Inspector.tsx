@@ -25,6 +25,7 @@ import { latencySummary, latestLatencySample } from '../presenters/latencyPresen
 import { formatLine, LINE_LABEL } from '../presenters/linePresenter';
 import { presentIncome } from '../presenters/moneyPresenter';
 import { milestoneText, websitePointsText } from '../presenters/techPointsPresenter';
+import { presentUserTrend } from '../presenters/usersPresenter';
 import { appProfile, appRequirements, presentNode, showsForwarded } from '../presenters/nodePresenter';
 import { useSimState, useSimulation } from '../simulation/hooks';
 import { CardTabs, type CardTab } from './CardTabs';
@@ -38,6 +39,7 @@ import { DRAG_HANDLE } from './useDraggableCard';
 import { RestartActionButton } from './RestartActionButton';
 import { LatencyGraphs } from './LatencyGraphs';
 import { RangeSelector } from './RangeSelector';
+import { UsersGraph } from './UsersGraph';
 
 interface Props {
   readonly selectedNodeId: NodeId | null;
@@ -194,6 +196,7 @@ function NodeDetails({ state, node, onClose, pinned, onTogglePin, onOpenVm }: De
           ) : websiteTab === 'usage' ? (
             <>
               <RangeSelector />
+              <UsersGraph state={state} website={node} />
               <LatencyGraphs state={state} nodeId={node.id} />
             </>
           ) : (
@@ -360,39 +363,47 @@ function ProfileSection({ node }: { node: WebsiteView }) {
   );
 }
 
-/** The website's number of users, which sets its traffic (D019). */
+/** The website's users, which set its traffic (D019), and whether they come or go (D182). */
 function UsersControl({ node }: { node: WebsiteView }) {
   const simulation = useSimulation();
+  const trend = presentUserTrend(simulation.getState(), node);
   const milestone = milestoneText(node);
   const earned = websitePointsText(simulation.getState(), node);
   const income = presentIncome(simulation.getState(), node);
   return (
     <section className={styles.section}>
       <h3 className={styles.heading}>Users</h3>
-      <input
-        type="range"
-        className={styles.slider}
-        aria-label="Users"
-        min={0}
-        max={SIM_CONFIG.website.maxUsers}
-        step={100}
-        value={node.users}
-        onChange={(event) =>
-          simulation.dispatch({
-            type: 'setWebsiteUsers',
-            nodeId: node.id,
-            users: Number(event.currentTarget.value),
-          })
-        }
-      />
       <p className={styles.muted}>
         {formatUsers(node.users)} · about {Math.round(websiteRequestRate(node))} req/s
       </p>
+      <p className={trend.losing ? styles.warningText : styles.muted}>{trend.text}</p>
       <p className={styles.muted}>
         {income.earned} · {income.reason}
       </p>
       {earned && <p className={styles.muted}>{earned}</p>}
       {milestone && <p className={styles.muted}>{milestone}</p>}
+      {/* A debug aid (D183), not in production builds: users come and go on their own. */}
+      {import.meta.env.DEV && (
+        <label className={styles.debug}>
+          Set users (debug)
+          <input
+            type="range"
+            className={styles.slider}
+            aria-label="Set users (debug)"
+            min={0}
+            max={SIM_CONFIG.website.maxUsers}
+            step={100}
+            value={node.users}
+            onChange={(event) =>
+              simulation.dispatch({
+                type: 'setWebsiteUsers',
+                nodeId: node.id,
+                users: Number(event.currentTarget.value),
+              })
+            }
+          />
+        </label>
+      )}
     </section>
   );
 }

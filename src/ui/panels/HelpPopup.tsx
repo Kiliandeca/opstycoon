@@ -59,7 +59,10 @@ export function HelpPopup() {
           comes back once it has started, which takes longer for heavy software.
         </li>
         <li>Press Delete or Backspace to remove the selection.</li>
-        <li>Click your website to change its number of users, and so its traffic.</li>
+        <li>
+          A website that works well gains users, and so traffic. One that fails loses them, faster. Click it
+          to see how many come or go.
+        </li>
         <li>
           Each website has its own app server tile. Its app needs Postgres or MySQL, and maybe Redis as a
           cache or a data store: click the website to see which.

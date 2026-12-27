@@ -8,7 +8,7 @@ import { ladderStage1, ladderStage2, safeStage2 } from './scenarios/ladder';
 import { starterScenario } from './scenarios/starter';
 import { Simulation } from './simulation';
 import { serverCostPerMinute, tierOf } from './systems/money';
-import { giveMoney, run, runUntilStarted } from './testing';
+import { fixUsers, giveMoney, run, runUntilStarted } from './testing';
 import type { VmId } from './types';
 
 /** Where a ladder stage should end (D126): the users, and the VM whose CPU fills then. */
@@ -204,6 +204,7 @@ export function measure(
   const sim = new Simulation({ seed: options.seed, scenario: infrastructure.scenario });
   // It measures load: debt must not stop its VMs (D179).
   giveMoney(sim);
+  fixUsers(sim);
   let users = 0;
   for (const node of sim.getState().nodes.values()) {
     if (node.type !== 'website') continue;

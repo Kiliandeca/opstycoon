@@ -10,7 +10,14 @@ describe('latency text (D101)', () => {
   });
 
   it('shows p50 then p95, or a dash when nothing was served', () => {
-    const sample = { time: 1, p50Seconds: 0.114, p95Seconds: 0.154, servedPerSecond: 5, failedPerSecond: 0 };
+    const sample = {
+      time: 1,
+      p50Seconds: 0.114,
+      p95Seconds: 0.154,
+      servedPerSecond: 5,
+      failedPerSecond: 0,
+      users: 500,
+    };
     expect(latencySummary(sample)).toBe('114 ms · p95 154 ms');
     expect(latencySummary({ ...sample, p50Seconds: null, p95Seconds: null })).toBe('–');
     expect(latencySummary(undefined)).toBe('–');

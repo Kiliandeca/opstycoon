@@ -51,7 +51,7 @@ These weren't explicitly decided by the owner. Keep or change them:
 3. The owner tries the VM version (D033 to D039) and reviews the "settled during implementation" list in D039. Still open in I-118: VM events, sizes and capacity, Kubernetes.
 4. Data per website is implemented (D052 to D060); the owner reviews the "settled during implementation" notes in D052, D055, D058 and D060. Redis as a data store is still open in I-125; data loss, lost writes and migration are proposals (I-126 to I-128)., then implement. Data loss, lost writes and migration follow (I-126 to I-128).
 5. Groups in the logical view (I-129): a group is a view only (D063) and holds identical members only (D064); wiring a group wires every member (D065); a collapsed group is a stack of offset cards (D066) that expands in place (D067), created by dragging onto an identical node or selecting and grouping (D068); an unwired node joins by adopting the group's wires (D069); Ungroup and dragging out (D070); an editable name (D071); not shown in the infrastructure view (D072); any kind but websites and SQL nodes (D073); no nesting (D074); expanded state saved (D075). **Implemented**; the owner reviews the "settled during implementation" list in D063. Postgres, MySQL and Elasticsearch nodes group within their cluster (D096), **implemented**; the owner reviews D096's list.
-6. Design the economy, one question at a time: users earn money that pays for the servers (D171, D172), tech points are engineering time (D169), no game over but lasting losses (D170). Tech points are built (D176), except those for incidents, and so is money (D179). Next: how users grow and leave, since the users slider still sets the income. Open: how developer time is paid for (I-160), failures that happen on their own (I-040, I-137), how users grow and leave (I-158).
+6. Design the economy, one question at a time: users earn money that pays for the servers (D171, D172), tech points are engineering time (D169), no game over but lasting losses (D170). Tech points are built (D176), except those for incidents, and so is money (D179). So is how users grow and leave (D182). Open: whether slow answers drive users away, how developer time is paid for (I-160), failures that happen on their own (I-040, I-137).
 7. Keep reviewing `IDEAS.md` as needed.
 
 ---
@@ -93,3 +93,6 @@ These weren't explicitly decided by the owner. Keep or change them:
 - Built money (D179): served requests pay by availability, VMs cost a running price, milestones pay a bonus, debt blocks growth and at its limit the provider stops VMs.
 - Built the Billing tab (D180): server costs over time by resource type or by server, and income per website.
 - The balance report now checks the economy (D181): income against server costs on three reference setups, with targets and a test. All are within range.
+- Users now come and go on their own (D182): healthy websites grow, failing ones lose users down to a loyal core.
+- A website's Metrics tab draws its users over time, and the users slider is now a debug tool (D183).
+- The Billing tab ends with a graph of the cash (D184).

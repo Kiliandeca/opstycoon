@@ -93,6 +93,7 @@ describe('what websites earn (D172)', () => {
         p50Seconds: null,
         p95Seconds: null,
         servedPerSecond: 10_000 - failedOf10000,
+        users: null,
         failedPerSecond: failedOf10000,
       };
       const state = { ...live(world()), latencyHistory: new Map([['website', [sample]]]) };

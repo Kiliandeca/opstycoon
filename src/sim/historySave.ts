@@ -32,6 +32,8 @@ interface SavedBilling {
   readonly starts: readonly number[];
   readonly seconds: readonly number[];
   readonly names: Readonly<Record<string, string>>;
+  /** The balance at the end of each sample (D184). Missing from history stored before it. */
+  readonly balances?: readonly (number | null)[];
   readonly groups: Readonly<Record<BillingGroup, Readonly<Record<string, number | readonly number[]>>>>;
 }
 
@@ -60,10 +62,12 @@ type Kind = 'vm' | 'node' | 'latency';
 const COLUMNS = {
   vm: ['cpuCores', 'memoryMb', 'vcpus', 'memoryLimitMb'],
   node: ['cpuCores', 'memoryMb', 'waiting', 'writeWaiting', 'oldestWaitSeconds', 'cpuUsedCores', 'vcpus'],
-  latency: ['p50Seconds', 'p95Seconds', 'servedPerSecond', 'failedPerSecond'],
+  latency: ['p50Seconds', 'p95Seconds', 'servedPerSecond', 'failedPerSecond', 'users'],
 } as const satisfies Record<Kind, readonly string[]>;
 
 const round = (value: number | null): number | null => (value === null ? null : Number(value.toPrecision(3)));
+/** Users are shown in full, not to 3 digits. */
+const whole = (value: number | null): number | null => (value === null ? null : Math.floor(value));
 const hundredths = (value: number): number => Math.round(value * 100) / 100;
 
 /** The graphs' history as it's stored (D147). */
@@ -76,7 +80,7 @@ export function encodeHistory(state: ReadonlySimState): HistorySave {
       hundredths((row.time ?? 0) - (i === 0 ? 0 : (rows[i - 1]?.time ?? 0))),
     );
     const columns = COLUMNS[kind].map((key) => {
-      const values = rows.map((row) => round(row[key] ?? null));
+      const values = rows.map((row) => (key === 'users' ? whole(row[key] ?? null) : round(row[key] ?? null)));
       return values.every((value) => value === values[0]) ? (values[0] ?? null) : values;
     });
     series.push({ kind, id, times, columns });
@@ -110,7 +114,8 @@ function isSeries(value: unknown): value is SavedSeries {
   if (typeof series.id !== 'string' || !Array.isArray(times) || !Array.isArray(columns)) return false;
   if (!times.every((time) => typeof time === 'number')) return false;
   return (
-    columns.length === COLUMNS[kind].length &&
+    // History stored before a website's users were kept (D183) misses that last column.
+    (columns.length === COLUMNS[kind].length || (kind === 'latency' && columns.length === 4)) &&
     columns.every(
       (column) =>
         column === null ||
@@ -179,6 +184,7 @@ function encodeBilling(state: ReadonlySimState): SavedBilling {
     starts: samples.map((sample) => sample.start),
     seconds: samples.map((sample) => hundredths(sample.seconds)),
     names: { ...names },
+    balances: samples.map(({ balance }) => (balance === null ? null : Math.round(balance))),
     groups,
   };
 }
@@ -201,6 +207,7 @@ function decodeBilling(save: SavedBilling): Billing {
       types: read('types'),
       income: read('income'),
       bonuses: read('bonuses'),
+      balance: save.balances?.[i] ?? null,
     };
   });
   return { samples, names: { ...save.names } };
@@ -212,9 +219,14 @@ function isBilling(value: unknown): value is SavedBilling {
   const isNumbers = (item: unknown, length: number): boolean =>
     Array.isArray(item) && item.length === length && item.every((cell) => typeof cell === 'number');
   if (!isObject(value) || !Array.isArray(value.starts)) return false;
-  const { starts, seconds, names, groups } = value;
+  const { starts, seconds, names, groups, balances } = value;
   const { length } = value.starts;
   if (!isNumbers(starts, length) || !isNumbers(seconds, length)) return false;
+  const validBalances =
+    Array.isArray(balances) &&
+    balances.length === length &&
+    balances.every((cell) => cell === null || typeof cell === 'number');
+  if (balances !== undefined && !validBalances) return false;
   if (!isObject(names) || !Object.values(names).every((name) => typeof name === 'string')) return false;
   if (!isObject(groups)) return false;
   return BILLING_GROUPS.every((group) => {

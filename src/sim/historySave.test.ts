@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { encodeHistory, parseHistory } from './historySave';
+import { encodeHistory, parseHistory, restoreHistory } from './historySave';
+import type { SimState } from './types';
 import { Simulation } from './simulation';
 import { run, starterSim, TEST_SEED, testSimulation } from './testing';
 import { starterScenario } from './scenarios/starter';
@@ -66,5 +67,26 @@ describe('graph history across a reload (D147)', () => {
     const sim = starterSim();
     run(sim, SIM_CONFIG.historySeconds + 10);
     expect(JSON.stringify(encodeHistory(sim.getState())).length).toBeLessThan(150_000);
+  });
+
+  it("keeps a website's users in full, and still reads history stored without them (D183)", () => {
+    const sim = starterSim();
+    sim.dispatch({ type: 'setWebsiteUsers', nodeId: 'website', users: 2345 });
+    run(sim, 5);
+    const state = sim.getState() as SimState;
+    const saved = JSON.parse(JSON.stringify(encodeHistory(state))) as {
+      series: { kind: string; columns: unknown[] }[];
+    };
+    const reload = () => {
+      state.latencyHistory = new Map();
+      const history = parseHistory(JSON.stringify(saved));
+      if (!history) throw new Error('history refused');
+      restoreHistory(state, history);
+      return state.latencyHistory.get('website')?.at(-1);
+    };
+    expect(reload()?.users).toBe(2345);
+    for (const series of saved.series) if (series.kind === 'latency') series.columns.pop();
+    expect(reload()?.users).toBeNull();
+    expect(reload()?.servedPerSecond).toBeGreaterThanOrEqual(0);
   });
 });

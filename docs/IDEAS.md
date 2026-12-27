@@ -393,6 +393,28 @@ LLM proposal:
 
 What it can't tell: how fast money piles up in real play, and whether saving up feels good. That needs playtests, users who grow and leave on their own, and something else to buy.
 
+### I-166: Users who grow and leave on their own (owner request, 2026-12-27)
+
+Status: **Accepted (D182)**, except the questions at the end. Fills in I-158's "users grow slowly, leave faster, down to a loyal core", whose principle is accepted (D169, D170).
+
+LLM proposal, one rule per website, from the requests of the last 20 s:
+
+- **At least 99% served:** +5% users a minute.
+- **Below:** it loses users in proportion to its failures, 25% a minute when everything fails, 2.5% when 10% fails.
+- **Loyal core:** never below 500 users, a new website's start (D127), so the player is never stuck.
+
+Tried in the engine on the ladder's setups, in game time, with nobody touching anything:
+
+| Setup                        | Start | Result                                                                                     |
+| ---------------------------- | ----- | ------------------------------------------------------------------------------------------ |
+| 1 app, 1 database, 1 vCPU    | 500   | Full after about 16 minutes, then stays around 1,000 to 1,100 users, at almost no profit   |
+| The same, 2 vCPU             | 1,200 | Full after about 12 minutes, then stays around 2,100 to 2,200                              |
+| LB, 3 apps, database, 2 vCPU | 3,000 | A 2-minute full outage at 4,000 users: down to about 2,400, back at 4,000 after 10 minutes |
+
+Losing 50% a minute was tried too: the same outage left 1,500 users and took over 16 minutes to recover from.
+
+To decide after the rule: whether slow answers also drive users away. The users slider is kept for debug (D183).
+
 ### I-141: A start uses CPU, per software (owner question, 2026-12-19)
 
 Status: **Accepted (D115)**, the first two points; the third stays for later.

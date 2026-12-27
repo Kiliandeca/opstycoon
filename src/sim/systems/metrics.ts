@@ -15,6 +15,7 @@ import { isRunning, nodesOnVm } from '../vms';
 import { lineDetails, type LineDetails } from './queues';
 import { advanceMoney } from './money';
 import { advanceTechPoints } from './techPoints';
+import { advanceUsers } from './users';
 
 /** Turn the window counters into per-second rates once per metrics window. */
 export function updateMetrics(state: SimState, dt: number): void {
@@ -63,6 +64,7 @@ export function updateMetrics(state: SimState, dt: number): void {
   sampleLatencies(state, seconds);
   advanceTechPoints(state, seconds);
   advanceMoney(state, seconds);
+  advanceUsers(state, seconds);
 
   state.metrics = { servedPerSecond: window.served / seconds, failedPerSecond: window.failed / seconds };
   state.metricsWindow = { elapsed: 0, served: 0, failed: 0 };
@@ -139,6 +141,7 @@ function sampleLatencies(state: SimState, seconds: number): void {
       p95Seconds: percentile(sorted, 0.95),
       servedPerSecond: (counters?.served ?? 0) / seconds,
       failedPerSecond: (counters?.failed ?? 0) / seconds,
+      users: node.type === 'website' ? node.users : null,
     };
     history.set(node.id, appendKept(state.latencyHistory.get(node.id), sample));
   }

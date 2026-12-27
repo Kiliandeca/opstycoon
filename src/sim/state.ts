@@ -15,6 +15,7 @@ export function createEmptyState(seed: number): SimState {
     techPoints: 0,
     money: SIM_CONFIG.money.start,
     providerStopIn: null,
+    usersFixed: false,
     billing: { samples: [], names: {} },
     outgoing: new Map(),
     packets: [],

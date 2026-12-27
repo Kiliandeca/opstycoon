@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { emptyScenario, Simulation, starterScenario } from '../../sim';
 import { giveMoney, run, runUntilStarted } from '../../sim/testing';
-import { presentBilling, roundTop } from './billingPresenter';
+import { cashScale, presentBilling, roundTop } from './billingPresenter';
 
 const starter = (seconds: number) => {
   const sim = new Simulation({ seed: 1, scenario: starterScenario });
@@ -51,6 +51,19 @@ describe('billing tab (D180)', () => {
     expect(websites.chart.series).toHaveLength(3);
     for (const row of websites.rows) expect(row.availability).toMatch(/% · ×/);
     expect(income.now).toMatch(/^\$\d+ a minute now$/);
+  });
+
+  it('draws the cash, with zero always on the scale (D184)', () => {
+    const sim = starter(30);
+    const { cash } = presentBilling(sim.getState(), 120, 'type');
+    expect(cash.inDebt).toBe(false);
+    expect(cash.chart.points).toHaveLength(24);
+    expect(cash.chart.points[0]?.balance).toBeNull();
+    expect(cash.chart.points.at(-1)?.balance).toBe(sim.getState().money);
+    expect(cashScale([0, 1454])).toEqual({ top: 2000, bottom: 0 });
+    expect(cashScale([-300, -20])).toEqual({ top: 0, bottom: -400 });
+    expect(cashScale([5, -1000])).toEqual({ top: 200, bottom: -1000 });
+    expect(cashScale([])).toEqual({ top: 10, bottom: 0 });
   });
 
   it('keeps a deleted server in the past', () => {

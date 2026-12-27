@@ -2,7 +2,7 @@ import { markVmChanged } from '../changes';
 import { SIM_CONFIG } from '../config';
 import type { DeepReadonly, NodeId, SimState, Vm, VmSizeId, WebsiteNode } from '../types';
 import { setVmUp, type Result } from '../vms';
-import { recordBilling } from './billing';
+import { recordBalance, recordBilling } from './billing';
 import { websiteTraffic } from './websiteTraffic';
 
 /**
@@ -31,6 +31,7 @@ export function advanceMoney(state: SimState, seconds: number): void {
   for (const { cost } of vms) state.money -= cost;
   recordBilling(state, { seconds, vms, income });
   advanceProviderStop(state, seconds);
+  recordBalance(state);
 }
 
 /** What a VM of a size costs a minute (D179). */

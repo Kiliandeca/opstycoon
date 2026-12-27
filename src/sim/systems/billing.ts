@@ -22,7 +22,15 @@ function currentSample(state: SimState): BillingSample {
   const samples = state.billing.samples;
   const last = samples.at(-1);
   if (last && last.start === start) return last;
-  const sample: BillingSample = { start, seconds: 0, vms: {}, types: {}, income: {}, bonuses: {} };
+  const sample: BillingSample = {
+    start,
+    seconds: 0,
+    vms: {},
+    types: {},
+    income: {},
+    bonuses: {},
+    balance: null,
+  };
   samples.push(sample);
   const oldest = start - SIM_CONFIG.historySeconds;
   while (samples[0] && samples[0].start <= oldest) samples.shift();
@@ -50,6 +58,11 @@ export function recordBilling(state: SimState, window: BillingWindow): void {
     add(sample.income, websiteId, amount);
     nameWebsite(state, websiteId);
   }
+}
+
+/** Note the balance (D184), once everything of the window is counted. */
+export function recordBalance(state: SimState): void {
+  currentSample(state).balance = state.money;
 }
 
 /** Add a milestone's one-time bonus (D172), apart from what requests earn. */

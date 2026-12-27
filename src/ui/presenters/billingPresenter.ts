@@ -72,6 +72,15 @@ export interface BillingChart {
   readonly top: number;
 }
 
+/** The player's money over time (D184). */
+export interface CashChart {
+  /** The balance at the end of each column; null before the history starts. */
+  readonly points: readonly { readonly when: string; readonly balance: number | null }[];
+  /** The scale: from zero, or from below it when the range has debt. */
+  readonly top: number;
+  readonly bottom: number;
+}
+
 export interface CostRow extends BillingSeries {
   readonly detail: string;
   /** What it costs now: "$75/min". */
@@ -93,6 +102,7 @@ export interface BillingView {
   readonly profit: { readonly total: string; readonly now: string; readonly losing: boolean };
   readonly costs: { readonly chart: BillingChart; readonly rows: readonly CostRow[] };
   readonly websites: { readonly chart: BillingChart; readonly rows: readonly WebsiteRow[] };
+  readonly cash: { readonly now: string; readonly inDebt: boolean; readonly chart: CashChart };
 }
 
 type Amounts = Readonly<Record<string, number>>;
@@ -133,6 +143,12 @@ export function presentBilling(
   const websiteSeries = pickSeries(state, websiteIds, earnedTotals);
   const earnedTotal = totalOf(earnedTotals);
 
+  const cashPoints = Array.from({ length: slots }, (_, slot) => {
+    const start = from + slot * size;
+    const inside = samples.filter((sample) => sample.start >= start && sample.start < start + size);
+    return { when: whenText(state.time - (start + size)), balance: inside.at(-1)?.balance ?? null };
+  });
+
   const income = incomePerMinute(state);
   const servers = serverCostPerMinute(state);
   return {
@@ -165,6 +181,11 @@ export function presentBilling(
         requests: formatMoney(requestTotals[id] ?? 0),
         share: shareOf(incomeNow[id] ?? 0, income),
       })),
+    },
+    cash: {
+      now: formatMoney(Math.floor(state.money)),
+      inDebt: state.money < 0,
+      chart: { points: cashPoints, ...cashScale(cashPoints.map((point) => point.balance ?? 0)) },
     },
   };
 }
@@ -259,6 +280,16 @@ export function roundTop(value: number): number {
   if (value <= 10) return 10;
   const power = 10 ** Math.floor(Math.log10(value));
   return (([1, 2, 4, 5, 10] as const).find((step) => step * power >= value - 1e-6) ?? 10) * power;
+}
+
+/** Always with zero in it. In debt, neither side gets so small that the labels would overlap. */
+export function cashScale(balances: readonly number[]): { top: number; bottom: number } {
+  const high = Math.max(0, ...balances);
+  const low = Math.max(0, ...balances.map((balance) => -balance));
+  if (low === 0) return { top: roundTop(high), bottom: 0 };
+  if (high === 0) return { top: 0, bottom: -roundTop(low) };
+  const top = roundTop(Math.max(high, low / 5));
+  return { top, bottom: -roundTop(Math.max(low, top / 5)) };
 }
 
 const shareOf = (amount: number, total: number): string =>

@@ -88,6 +88,33 @@ describe('billing history (D180)', () => {
     expect(next.getState().billing).toEqual({ samples: [], names: {} });
   });
 
+  it('notes the balance at the end of each sample, back after a reload (D184)', () => {
+    const sim = new Simulation({ seed: 1, scenario: emptyScenario });
+    sim.dispatch({ type: 'createVm' });
+    run(sim, 12);
+    // One $10 VM: 5 s cost $0.83.
+    expect(samplesOf(sim)[0]?.balance).toBeCloseTo(SIM_CONFIG.money.start - (10 / 60) * 5, 5);
+    expect(samplesOf(sim).at(-1)?.balance).toBe(sim.getState().money);
+    // At the debt limit the balance is held.
+    giveMoney(sim, -SIM_CONFIG.money.debtLimit);
+    run(sim, 8);
+    expect(samplesOf(sim).at(-1)?.balance).toBe(-SIM_CONFIG.money.debtLimit);
+
+    const saved = JSON.parse(JSON.stringify(encodeHistory(sim.getState()))) as {
+      billing: { balances?: unknown };
+    };
+    const last = () => {
+      const next = new Simulation({ seed: 1, scenario: emptyScenario });
+      next.dispatch({ type: 'loadSave', save: sim.save() });
+      const history = parseHistory(JSON.stringify(saved));
+      if (history) next.dispatch({ type: 'restoreHistory', history });
+      return samplesOf(next).at(-1);
+    };
+    expect(last()?.balance).toBe(-SIM_CONFIG.money.debtLimit);
+    delete saved.billing.balances;
+    expect(last()?.balance).toBeNull();
+  });
+
   it('history from before it still loads, and a damaged bill is refused', () => {
     const sim = starterSim();
     run(sim, 20);

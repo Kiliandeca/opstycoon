@@ -304,6 +304,19 @@ export const SIM_CONFIG = {
     minPacketSpacing: 0.25,
   },
   /** Money (D171, D172, D179), in dollars. Every number here is a first value to tune. */
+  /** Users who come and go on their own (D182). */
+  users: {
+    /** Seconds of a website's requests that decide: at most `history.fineSeconds`. */
+    windowSeconds: 20,
+    /** Share of requests served from which a website gains users. */
+    healthyShare: 0.99,
+    /** Share of its users a healthy website gains a minute. */
+    growthPerMinute: 0.05,
+    /** Share of its users a website loses a minute when every request fails; in proportion below. */
+    lossPerMinute: 0.25,
+    /** Users who never leave: a new website's (D127), so the player can always go on (D169). */
+    loyalCore: 500,
+  },
   money: {
     /** What a new world starts with. */
     start: 1000,

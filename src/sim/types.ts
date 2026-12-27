@@ -94,6 +94,8 @@ export interface LatencySample {
   readonly servedPerSecond: number;
   /** Its requests that failed per second, wherever they failed. */
   readonly failedPerSecond: number;
+  /** A website's users then (D183); null for the others, and in history stored before it. */
+  readonly users: number | null;
 }
 
 /** A served request's latency (D101), kept for the percentiles of a website, load balancer or app server. */
@@ -250,7 +252,7 @@ export interface WebsiteDatabase {
 }
 
 export type WebsiteNode = NodeBase<'website'> & {
-  /** Number of users; together they generate the website's traffic (D019). */
+  /** Its users; together they generate its traffic (D019). Not whole: they change all the time (D182). */
   users: number;
   /** Unused since arrivals are random (D135); kept so older saves still load. */
   spawnAccumulator: number;
@@ -460,6 +462,8 @@ export interface BillingSample {
   readonly income: Record<NodeId, number>;
   /** One-time milestone bonuses, by website. */
   readonly bonuses: Record<NodeId, number>;
+  /** The player's money at its end (D184); null in history stored before it. */
+  balance: number | null;
 }
 
 export interface Billing {
@@ -746,6 +750,8 @@ export interface SimState {
   money: number;
   /** Game seconds until the provider stops the next VM, at the debt limit; null otherwise (D179). */
   providerStopIn: number | null;
+  /** Websites keep the users they are given (D182): for the balance report and tests. Not saved. */
+  usersFixed: boolean;
   /** Costs and income over time, for the Billing tab (D180). Kept with the graphs' history, not saved. */
   billing: Billing;
   /** Messages inside Elasticsearch clusters (D088). */

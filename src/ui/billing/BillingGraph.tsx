@@ -1,7 +1,7 @@
-import { useState, type MouseEvent } from 'react';
 import type { BillingChart } from '../presenters/billingPresenter';
 import { formatMoney } from '../presenters/moneyPresenter';
 import styles from './BillingView.module.css';
+import { GraphFrame } from './GraphFrame';
 
 interface Props {
   readonly chart: BillingChart;
@@ -15,42 +15,19 @@ interface Props {
  * part, stacked on the one before, so the top line is the total. Hovering reads every part.
  */
 export function BillingGraph({ chart, label, span }: Props) {
-  const [hovered, setHovered] = useState<number | null>(null);
   const { series, columns, top } = chart;
-  const column = hovered === null ? undefined : columns[hovered];
-
-  const onMove = (event: MouseEvent<HTMLDivElement>) => {
-    const box = event.currentTarget.getBoundingClientRect();
-    const share = (event.clientX - box.left) / box.width;
-    setHovered(Math.min(columns.length - 1, Math.max(0, Math.round(share * (columns.length - 1)))));
-  };
-  const center = hovered === null ? 0 : (hovered / (columns.length - 1)) * 100;
-
   return (
-    <figure className={styles.figure} aria-label={label}>
-      <div className={styles.scale} aria-hidden="true">
-        {[top, top / 2, 0].map((value) => (
-          <span key={value}>{formatMoney(value)}</span>
-        ))}
-      </div>
-      <div className={styles.plot} onMouseMove={onMove} onMouseLeave={() => setHovered(null)}>
-        <span className={styles.gridLine} style={{ top: 0 }} />
-        <span className={styles.gridLine} style={{ top: '50%' }} />
-        <svg className={styles.lines} viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-          {stackedLines(chart).map(({ id, color, area, line }) => (
-            <g key={id}>
-              <polygon points={area} fill={color} className={styles.area} />
-              <polyline points={line} stroke={color} className={styles.line} />
-            </g>
-          ))}
-        </svg>
-        {column && <span className={styles.guide} style={{ left: `${center}%` }} />}
-        {column && (
-          <div
-            className={styles.tooltip}
-            style={center > 50 ? { right: `${100 - center + 2}%` } : { left: `${center + 2}%` }}
-            role="status"
-          >
+    <GraphFrame
+      label={label}
+      span={span}
+      unit="$ a minute"
+      ticks={[top, top / 2, 0].map((value, i) => ({ label: formatMoney(value), at: i * 50 }))}
+      count={columns.length}
+      readout={(index) => {
+        const column = columns[index];
+        if (!column) return null;
+        return (
+          <>
             <span className={styles.tooltipWhen}>{column.when}</span>
             {column.values === null ? (
               <span>No data yet</span>
@@ -72,15 +49,17 @@ export function BillingGraph({ chart, label, span }: Props) {
                   ))}
               </>
             )}
-          </div>
-        )}
-      </div>
-      <figcaption className={styles.axis}>
-        <span>{span} ago</span>
-        <span>$ a minute</span>
-        <span>now</span>
-      </figcaption>
-    </figure>
+          </>
+        );
+      }}
+    >
+      {stackedLines(chart).map(({ id, color, area, line }) => (
+        <g key={id}>
+          <polygon points={area} fill={color} className={styles.area} />
+          <polyline points={line} stroke={color} className={styles.line} />
+        </g>
+      ))}
+    </GraphFrame>
   );
 }
 

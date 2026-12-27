@@ -7,6 +7,7 @@ import { useSimState } from '../simulation/hooks';
 import { readText, writeText } from '../storage';
 import { BillingGraph } from './BillingGraph';
 import styles from './BillingView.module.css';
+import { CashGraph } from './CashGraph';
 
 const GROUPING_KEY = 'ops-tycoon:billing-grouping';
 const GROUPINGS: readonly { id: CostGrouping; label: string }[] = [
@@ -16,7 +17,7 @@ const GROUPINGS: readonly { id: CostGrouping; label: string }[] = [
 
 /**
  * The Billing tab (D180), like a cloud provider's cost center: what the servers cost over time, by
- * type or one by one, and apart from it what each website earns.
+ * type or one by one, apart from it what each website earns, and the money left (D184).
  */
 export function BillingView() {
   const state = useSimState();
@@ -134,6 +135,18 @@ export function BillingView() {
             </tbody>
           </table>
           {billing.websites.rows.length === 0 && <p className={styles.muted}>No website yet.</p>}
+        </section>
+
+        <section className={styles.card} aria-label="Cash">
+          <header className={styles.cardHeader}>
+            <h2 className={styles.title}>Cash</h2>
+            <span className={cx(styles.cash, billing.cash.inDebt && styles.losing)}>{billing.cash.now}</span>
+          </header>
+          <CashGraph
+            chart={billing.cash.chart}
+            label={`Cash, ${period.toLowerCase()}`}
+            span={rangeLabel(range)}
+          />
         </section>
       </div>
     </div>

@@ -45,6 +45,12 @@
   font-weight: 700;
 }
 
+.cash {
+  font-size: 15px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
 .losing {
   color: var(--color-danger);
 }
@@ -86,7 +92,7 @@
   font-size: 13px;
 }
 
-/* The graph: a scale at the left, the columns, and the time under them. */
+/* The graph: a scale at the left, the lines, and the time under them. */
 .figure {
   display: grid;
   grid-template-columns: auto 1fr;
@@ -95,14 +101,18 @@
 }
 
 .scale {
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  margin: -7px 0;
+  position: relative;
+  width: 52px;
   color: var(--color-muted);
   font-size: 11px;
   font-variant-numeric: tabular-nums;
   text-align: right;
+}
+
+.scale span {
+  position: absolute;
+  right: 0;
+  transform: translateY(-50%);
 }
 
 .plot {

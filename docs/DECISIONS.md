@@ -1432,3 +1432,37 @@ Append-only. Each entry: date, decision, why, and alternatives considered. To re
   - The ladder's VMs name their size, 2 vCPU and 8 GB: they had followed the default down to 1 vCPU (D164), which put stage 1 off its target (D127).
   - Income is counted at the average traffic, and the ceiling against the requests really served, so the random traffic (D133) barely moves the result: 2 points at most across 8 seeds when well filled.
 - **First reading:** 57% and 64% kept when well filled, 34% for the safe setup, 3%, 9% and -16% when overloaded. All within range, so no price or income changed.
+
+## D182: Users come and go on their own (2026-12-27)
+
+- **Decision:** a website's users change by themselves, from its requests of the last 20 s:
+  - **At least 99% served:** it gains **5%** users a minute.
+  - **Below:** it loses users in proportion to its failures: **25%** a minute when every request fails, 2.5% when 10% do.
+  - **Loyal core:** it never loses users below **500**, a new website's start (D127), so the player is never stuck (D169).
+- **Why:** The owner asked for the website users' fluctuation and approved the proposed rule and numbers (I-166), after a trial in the engine: an overloaded website settles at what its infrastructure holds instead of collapsing, and a 2-minute outage takes about 10 minutes to recover from. Losing 50% a minute was tried and felt too harsh.
+- **Settled during implementation (to review):**
+  - The website's card says how many users come or go a minute, and why they leave, in amber.
+  - The users slider stays for now and sets the current number, which then changes on its own. Fewer than 500 can be set: failing doesn't lower them, and nothing pulls them up but growth.
+  - Growth stops at 20,000 users, the slider's maximum. A website without any request neither gains nor loses users.
+  - The balance report (D125, D181) and most tests keep the users fixed: they measure a steady load.
+- **First reading:** the starter world, untouched, grows for about 9 minutes, fills up, then loses roughly $35 a minute until the player adds capacity.
+- **Not decided yet:** whether slow answers also drive users away. The users slider became a debug tool (D183).
+
+## D183: A graph of a website's users, and the users slider is a debug tool (2026-12-27)
+
+- **Decision:** a website's **Metrics** tab has a graph of its **users over time**. The users slider stays, but only for **debug**: users come and go on their own (D182).
+- **Why:** The owner's answer to what D182 left open: "Keep for debug, add a chart with the number of use evolution".
+- **Settled during implementation (to review):**
+  - The graph comes first in the tab, before latency and requests, over the same 2, 10 or 30 minutes (D146), with the users now and how many come or go.
+  - It survives a reload like the other graphs (D147).
+  - The slider is at the end of the card's Users section, dashed and labeled "Set users (debug)". Like the Unlearn button (D168), it shows only on the development server, not in a production build.
+
+## D184: The Billing tab ends with a graph of the cash (2026-12-27)
+
+- **Decision:** at the bottom of the Billing tab (D180), a **Cash** card draws the player's money over time.
+- **Why:** The owner asked (2026-12-27): "Add a graph of the cash in billing at the bottom".
+- **Settled during implementation (to review):**
+  - One line over the same 2, 10 or 30 minutes as the other graphs, with the balance now in the card's header, red in debt.
+  - Zero is always on the scale, so the line's height is the real amount; in debt, the scale goes below it.
+  - Unlike the income graph, it includes the milestone bonuses: they show as steps.
+  - It survives a reload with the rest of the billing history.

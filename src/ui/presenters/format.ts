@@ -2,7 +2,7 @@ export const formatRate = (perSecond: number): string => `${Math.round(perSecond
 
 /** "2,000 users"; English grouping regardless of the browser locale, so the UI stays consistent. */
 export const formatUsers = (users: number): string =>
-  `${users.toLocaleString('en-US')} ${users === 1 ? 'user' : 'users'}`;
+  `${Math.floor(users).toLocaleString('en-US')} ${Math.floor(users) === 1 ? 'user' : 'users'}`;
 
 export const formatPercent = (ratio: number | null): string =>
   ratio === null ? '–' : `${(ratio * 100).toFixed(ratio === 1 ? 0 : 1)}%`;

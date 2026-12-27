@@ -110,6 +110,16 @@
   composes: danger from '../controls.module.css';
 }
 
+/* Debug aid (D183): dashed, like the Tech tab's, so it doesn't read as part of the game. */
+.debug {
+  display: block;
+  padding: 6px 8px;
+  border: 1px dashed var(--color-handle);
+  border-radius: 6px;
+  color: var(--color-muted);
+  font-size: 12px;
+}
+
 .slider {
   width: 100%;
   accent-color: var(--color-focus);
