@@ -25,11 +25,14 @@ import { latencySummary, latestLatencySample } from '../presenters/latencyPresen
 import { formatLine, LINE_LABEL } from '../presenters/linePresenter';
 import { presentIncome } from '../presenters/moneyPresenter';
 import { milestoneText, websitePointsText } from '../presenters/techPointsPresenter';
+import { formatVersion, presentReleases } from '../presenters/releasePresenter';
 import { presentUserTrend } from '../presenters/usersPresenter';
 import { appProfile, appRequirements, presentNode, showsForwarded } from '../presenters/nodePresenter';
+import { useDebugActions } from '../displaySettings';
 import { useSimState, useSimulation } from '../simulation/hooks';
 import { CardTabs, type CardTab } from './CardTabs';
 import { ComponentUsage } from './ComponentUsage';
+import { UpdateButton } from './UpdateButton';
 import { CpuPressureNotice } from './CpuPressureNotice';
 import { GroupCard } from './GroupCard';
 import { autoRebootSeconds } from '../presenters/startPresenter';
@@ -37,6 +40,7 @@ import styles from './Inspector.module.css';
 import { PinButton } from './PinButton';
 import { DRAG_HANDLE } from './useDraggableCard';
 import { RestartActionButton } from './RestartActionButton';
+import { KillButton } from './KillButton';
 import { LatencyGraphs } from './LatencyGraphs';
 import { RangeSelector } from './RangeSelector';
 import { UsersGraph } from './UsersGraph';
@@ -179,9 +183,9 @@ function NodeDetails({ state, node, onClose, pinned, onTogglePin, onOpenVm }: De
       </header>
       <p className={styles.title}>{view.title}</p>
       <p className={cx(styles.status, styles[view.tone])}>
-        {view.running ? 'Running' : (view.startLabel ?? 'Down')}
+        {view.running ? 'Running' : (view.startLabel ?? (node.stopped ? 'Stopped' : 'Down'))}
         {view.badges
-          .filter((b) => b !== 'down' && b !== view.startLabel?.toLowerCase())
+          .filter((b) => b !== 'down' && b !== 'stopped' && b !== view.startLabel?.toLowerCase())
           .map((badge) => ` · ${badge}`)}
       </p>
 
@@ -190,6 +194,7 @@ function NodeDetails({ state, node, onClose, pinned, onTogglePin, onOpenVm }: De
           {websiteTab === 'overview' ? (
             <>
               {metrics}
+              <ReleasesSection state={state} node={node} />
               <ProfileSection node={node} />
               <UsersControl node={node} />
             </>
@@ -244,6 +249,7 @@ function NodeDetails({ state, node, onClose, pinned, onTogglePin, onOpenVm }: De
       )}
 
       <div className={styles.actions}>
+        <UpdateButton className={styles.button} node={node} />
         {isSql(node) && node.role === 'replica' && (
           <button
             type="button"
@@ -251,7 +257,7 @@ function NodeDetails({ state, node, onClose, pinned, onTogglePin, onOpenVm }: De
             disabled={!view.running}
             title={
               !view.running
-                ? 'Restart it first'
+                ? 'It must be running first'
                 : node.type === 'mysql'
                   ? 'Make this replica the source (STOP REPLICA; RESET REPLICA ALL)'
                   : 'Make this replica the primary (pg_ctl promote)'
@@ -266,15 +272,17 @@ function NodeDetails({ state, node, onClose, pinned, onTogglePin, onOpenVm }: De
             <button
               type="button"
               className={styles.button}
-              onClick={() => simulation.dispatch({ type: 'setNodeUp', nodeId: node.id, up: false })}
+              disabled={node.draining !== undefined && ['stop', 'vm'].includes(node.draining.then.kind)}
+              title="It stays down until you start it"
+              onClick={() => simulation.dispatch({ type: 'stopNode', nodeId: node.id })}
             >
-              Kill
+              Stop
             </button>
           ) : (
             <RestartActionButton
               className={styles.button}
               target={{ kind: 'node', id: node.id }}
-              label="Restart"
+              label={node.stopped ? 'Start' : 'Restart'}
             />
           ))}
         <button
@@ -284,13 +292,16 @@ function NodeDetails({ state, node, onClose, pinned, onTogglePin, onOpenVm }: De
         >
           Delete
         </button>
+        {node.type !== 'website' && node.up && (
+          <KillButton command={{ type: 'setNodeUp', nodeId: node.id, up: false }} />
+        )}
       </div>
     </>
   );
 }
 
 /**
- * The VM it runs on (D033). Changing it moves the component, instantly for now (D037): a shortcut
+ * The VM it runs on (D033). Changing it moves the component (D155, D189): a shortcut
  * for dragging it to another VM in the infrastructure view (D036).
  */
 function HostControl({
@@ -332,12 +343,12 @@ function HostControl({
         </p>
       ) : !host.up ? (
         <p className={styles.danger}>
-          {host.name} is down, so {node.label} is too.
+          {host.name} is {host.stopped ? 'stopped' : 'down'}, so {node.label} is too.
           {rebootsIn !== null && ` It reboots on its own in ${rebootsIn}s.`}{' '}
           <RestartActionButton
             className={styles.button}
             target={{ kind: 'vm', id: host.id }}
-            label="Reboot VM"
+            label={host.stopped ? 'Start VM' : 'Reboot VM'}
           />
         </p>
       ) : (
@@ -363,9 +374,38 @@ function ProfileSection({ node }: { node: WebsiteView }) {
   );
 }
 
+/** Its developers' latest release and which servers run it (D185). */
+function ReleasesSection({ state, node }: { state: ReadonlySimState; node: WebsiteView }) {
+  const simulation = useSimulation();
+  const releases = presentReleases(state, node);
+  const debug = useDebugActions();
+  return (
+    <section className={styles.section}>
+      <h3 className={styles.heading}>Latest release</h3>
+      <p className={styles.status}>
+        <span className={styles.version}>{releases.latest}</span>
+      </p>
+      <p className={styles.muted}>{releases.running}</p>
+      {releases.warning && <p className={styles.warningText}>{releases.warning}</p>}
+      {/* A debug aid (D187), not in production builds. */}
+      {debug && (
+        <button
+          type="button"
+          className={styles.debugButton}
+          title="Its developers publish their next version now"
+          onClick={() => simulation.dispatch({ type: 'publishRelease', nodeId: node.id })}
+        >
+          New release (debug)
+        </button>
+      )}
+    </section>
+  );
+}
+
 /** The website's users, which set its traffic (D019), and whether they come or go (D182). */
 function UsersControl({ node }: { node: WebsiteView }) {
   const simulation = useSimulation();
+  const debug = useDebugActions();
   const trend = presentUserTrend(simulation.getState(), node);
   const milestone = milestoneText(node);
   const earned = websitePointsText(simulation.getState(), node);
@@ -383,7 +423,7 @@ function UsersControl({ node }: { node: WebsiteView }) {
       {earned && <p className={styles.muted}>{earned}</p>}
       {milestone && <p className={styles.muted}>{milestone}</p>}
       {/* A debug aid (D183), not in production builds: users come and go on their own. */}
-      {import.meta.env.DEV && (
+      {debug && (
         <label className={styles.debug}>
           Set users (debug)
           <input
@@ -484,7 +524,9 @@ function AppSection({ state, node }: { state: ReadonlySimState; node: AppServerV
       <h3 className={styles.heading}>Application</h3>
       {website?.type === 'website' ? (
         <>
-          <p className={styles.status}>{website.label}</p>
+          <p className={styles.status}>
+            {website.label} <span className={styles.version}>{formatVersion(node.release)}</span>
+          </p>
           <h3 className={styles.heading}>Requirements</h3>
           <ul className={styles.requirements}>
             {appRequirements(state, node.id).map((requirement) => (
@@ -801,10 +843,15 @@ function BackendList({ state, backends }: { state: ReadonlySimState; backends: B
       ) : (
         <ul className={styles.backends}>
           {entries.map(([id, health]) => (
-            <li key={id} className={health.healthy ? styles.ok : styles.down}>
+            <li
+              key={id}
+              className={
+                state.nodes.get(id)?.drained ? styles.starting : health.healthy ? styles.ok : styles.down
+              }
+            >
               <span>{state.nodes.get(id)?.label ?? id}</span>
               <span>
-                {health.healthy ? 'healthy' : 'unhealthy'}
+                {state.nodes.get(id)?.drained ? 'out' : health.healthy ? 'healthy' : 'unhealthy'}
                 {health.consecutiveFailures > 0 && ` (${health.consecutiveFailures} failed)`}
               </span>
             </li>

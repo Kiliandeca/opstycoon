@@ -1,4 +1,4 @@
-import { SIM_CONFIG, startSeconds, type ReadonlySimNode, type Vm } from '../../sim';
+import { isUpdatingBeside, SIM_CONFIG, startSeconds, type ReadonlySimNode, type Vm } from '../../sim';
 
 /**
  * Where a component is in its start (D111): a move's stop on its old VM (D155), an install on its
@@ -17,9 +17,12 @@ export function startPhaseOf(node: ReadonlySimNode): StartPhase | null {
 
 /** The centered button while it starts: its text and countdown, in game seconds (D095, D110). */
 export interface StartProgress {
-  readonly label: 'Stopping' | 'Installing' | 'Starting' | 'Restarting';
-  /** Until it answers: the rest of the whole sequence, not only of this phase. */
-  readonly remaining: number;
+  readonly label: 'Draining' | 'Stopping' | 'Installing' | 'Starting' | 'Restarting';
+  /**
+   * Until it answers: the rest of the whole sequence, not only of this phase. null while it drains
+   * (D189): that lasts as long as its pending requests.
+   */
+  readonly remaining: number | null;
   /** The whole sequence: a move's stop, an install and the start (D157). */
   readonly total: number;
 }
@@ -52,17 +55,21 @@ export function startProgressOf(node: ReadonlySimNode): StartProgress | null {
  * with "install first" stops and starts there, or with "start first" starts there while still
  * serving. Same single bar as any move (D157), over the whole sequence; null otherwise.
  */
-export type MovePhase = 'installing' | 'starting';
+export type MovePhase = 'draining' | 'installing' | 'starting';
 
 export function movePhaseOf(node: ReadonlySimNode): MovePhase | null {
   const move = node.relocating;
+  if (node.up && node.draining) return 'draining';
   if (!node.up || !move) return null;
   return move.installing !== undefined ? 'installing' : move.starting ? 'starting' : null;
 }
 
+const DRAINING = { label: 'Draining', remaining: null, total: 0 } as const;
+
 function moveProgressOf(node: ReadonlySimNode): StartProgress | null {
   const move = node.relocating;
   const phase = movePhaseOf(node);
+  if (phase === 'draining') return DRAINING;
   if (!move || !phase) return null;
   const { installSeconds, moveStopSeconds } = SIM_CONFIG.resources;
   const start = startSeconds(node);
@@ -73,15 +80,16 @@ function moveProgressOf(node: ReadonlySimNode): StartProgress | null {
   return {
     label: phase === 'installing' ? 'Installing' : 'Starting',
     remaining: installing + stop + startLeft,
-    total: installSeconds + stop + (move.starting?.total ?? start),
+    // An update beside the old version has nothing to install (D185).
+    total: (isUpdatingBeside(node) ? 0 : installSeconds) + stop + (move.starting?.total ?? start),
   };
 }
 
 /** The VM's centered button while it stops for a resize, then boots (D123, D116). */
 export interface BootProgress {
-  readonly label: 'Stopping' | 'Booting';
-  /** Until it's up: the rest of the stop and the boot. */
-  readonly remaining: number;
+  readonly label: 'Draining' | 'Stopping' | 'Booting';
+  /** Until it's up: the rest of the stop and the boot; null while it drains (D189). */
+  readonly remaining: number | null;
   readonly total: number;
 }
 
@@ -91,6 +99,7 @@ export interface BootProgress {
  */
 export function bootProgressOf(vm: Readonly<Vm>): BootProgress | null {
   const boot = SIM_CONFIG.resources.vmBootSeconds;
+  if (vm.draining) return DRAINING;
   if (vm.stopping) {
     return { label: 'Stopping', remaining: vm.stopping.remaining + boot, total: vm.stopping.total + boot };
   }

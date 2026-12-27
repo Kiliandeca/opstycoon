@@ -4,6 +4,7 @@ import { SIM_CONFIG } from './config';
 import { MIDDLE_START_BYTES, NEUTRAL_TRAITS, newWebsiteDatabase } from './databases';
 import { isVmSizeId } from './resources';
 import { initialResolvers } from './systems/dns';
+import { secondsToNextRelease } from './systems/releases';
 import { milestonePassed } from './systems/techPoints';
 import { isUpgradeId, type UpgradeId } from './techTree';
 import { VM_GRID } from './vms';
@@ -141,6 +142,7 @@ export function parseSave(text: string): ParseResult {
   world = fillUnlocked(world);
   world = fillTechPoints(world);
   world = fillMoney(world);
+  world = fillReleases(world);
   return {
     ok: true,
     save: { format: SAVE_FORMAT, version: SAVE_VERSION, world: world as unknown as SavedWorld },
@@ -255,9 +257,26 @@ function fillMoney(world: Record<string, unknown>): Record<string, unknown> {
   };
 }
 
+/** Saves from before releases (D185, same format version): every app server runs its website's first. */
+function fillReleases(world: Record<string, unknown>): Record<string, unknown> {
+  const nodes = (world.nodes as Record<string, unknown>[]).map((node) => {
+    if (node.type === 'appServer' && !isNumber(node.release)) return { ...node, release: 0 };
+    if (node.type !== 'website' || isNumber(node.release)) return node;
+    return { ...node, release: 0, nextReleaseIn: secondsToNextRelease(String(node.id), 0), mixedSeconds: 0 };
+  });
+  return { ...world, nodes };
+}
+
+/** The move upgrades became the rollouts (D189): a save that has them keeps what it paid for. */
+function renamedTech(id: unknown): string {
+  if (id === 'moveInstallFirst') return 'rolloutGraceful';
+  if (id === 'moveStartFirst') return 'rolloutStartFirst';
+  return String(id);
+}
+
 /** Saves from before the tech tree (D163, same format version) have nothing unlocked; unknown ids are dropped. */
 function fillUnlocked(world: Record<string, unknown>): Record<string, unknown> {
-  const unlocked = Array.isArray(world.unlocked) ? world.unlocked.map(String).filter(isUpgradeId) : [];
+  const unlocked = Array.isArray(world.unlocked) ? world.unlocked.map(renamedTech).filter(isUpgradeId) : [];
   return { ...world, unlocked };
 }
 

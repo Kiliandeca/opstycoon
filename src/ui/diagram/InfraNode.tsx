@@ -19,6 +19,7 @@ import {
   type SqlEngine,
 } from '../../sim';
 import { cx } from '../classNames';
+import { useDebugActions } from '../displaySettings';
 import { COMPONENT_STYLE, PROTOCOL_STYLE, type PortShape } from '../presenters/componentStyle';
 import { presentNode } from '../presenters/nodePresenter';
 import { useSimulation, useFlashWhenDone } from '../simulation/hooks';
@@ -37,6 +38,8 @@ import {
   outputOffset,
 } from './geometry';
 import { setLinkDrag, useLinkDragSource } from './linkDrag';
+import { ActionButton } from './ActionButton';
+import { NodeUpdateButton } from './NodeUpdateButton';
 import { RestartButton, StartingButton } from './RestartButton';
 import styles from './InfraNode.module.css';
 
@@ -49,6 +52,7 @@ function InfraNodeView({ data, selected }: NodeProps<InfraFlowNode>) {
   const state = simulation.getState();
   const acceptsLink = useAcceptsLink(data.nodeId);
   const node = state.nodes.get(data.nodeId);
+  const debug = useDebugActions();
   // React Flow measures ports once: re-measure when they change, e.g. a loaded save gives a node
   // with the same id other outputs, so wires to the new ones can attach.
   const updateNodeInternals = useUpdateNodeInternals();
@@ -112,13 +116,24 @@ function InfraNodeView({ data, selected }: NodeProps<InfraFlowNode>) {
       </div>
       <div className={styles.footer}>
         {view.badges
-          .filter((badge) => !(restartable && badge === 'down'))
+          .filter((badge) => !(restartable && (badge === 'down' || badge === 'stopped')))
           .map((badge) => (
             <span key={badge} className={styles.badge}>
               {badge}
             </span>
           ))}
         <span className={styles.stats}>{view.stats}</span>
+        <NodeUpdateButton nodes={[node]} />
+        {/* A debug aid (D187), not in production builds. */}
+        {debug && node.type === 'website' && (
+          <ActionButton
+            look="debug"
+            command={{ type: 'publishRelease', nodeId: node.id }}
+            title="Debug: its developers publish their next version now"
+          >
+            Release
+          </ActionButton>
+        )}
       </div>
       {outputs.map((protocol) => (
         <Port
@@ -133,10 +148,19 @@ function InfraNodeView({ data, selected }: NodeProps<InfraFlowNode>) {
       {restartTarget && (
         <RestartButton
           target={restartTarget}
-          label={restartTarget.kind === 'vm' ? 'Reboot VM' : 'Restart'}
+          label={
+            restartTarget.kind === 'vm'
+              ? host?.stopped
+                ? 'Start VM'
+                : 'Reboot VM'
+              : node.stopped
+                ? 'Start'
+                : 'Restart'
+          }
+          calm={view.tone === 'stopped'}
           title={
             restartTarget.kind === 'vm' && host
-              ? `Reboot VM ${host.name}: it boots, then everything on it starts`
+              ? `${host.stopped ? 'Start' : 'Reboot'} VM ${host.name}: it boots, then everything on it starts`
               : undefined
           }
         />

@@ -10,7 +10,7 @@ import {
 } from 'react';
 import { techEntry } from '../../sim';
 import { cx } from '../classNames';
-import { setTechOnlyNext, useTechOnlyNext } from '../displaySettings';
+import { setTechOnlyNext, useDebugActions, useTechOnlyNext } from '../displaySettings';
 import {
   presentTechTree,
   techCardTransform,
@@ -282,6 +282,7 @@ interface CardProps {
 
 /** An entry's card: what it does, and how to get it. */
 function TechCard({ node, parent, balance, transform, onUnlock, onUnlearn, onClose }: CardProps) {
+  const debug = useDebugActions();
   return (
     <aside
       className={styles.card}
@@ -311,7 +312,7 @@ function TechCard({ node, parent, balance, transform, onUnlock, onUnlearn, onClo
           <>
             <span className={styles.cardDone}>Unlocked</span>
             {/* A debug aid (D168), not in production builds. What starts unlocked can't be taken back. */}
-            {import.meta.env.DEV && techEntry(node.id)?.status === 'upgrade' && (
+            {debug && techEntry(node.id)?.status === 'upgrade' && (
               <button
                 type="button"
                 className={styles.unlearn}

@@ -15,6 +15,7 @@ import { isRunning, nodesOnVm } from '../vms';
 import { lineDetails, type LineDetails } from './queues';
 import { advanceMoney } from './money';
 import { advanceTechPoints } from './techPoints';
+import { advanceReleases } from './releases';
 import { advanceUsers } from './users';
 
 /** Turn the window counters into per-second rates once per metrics window. */
@@ -64,6 +65,7 @@ export function updateMetrics(state: SimState, dt: number): void {
   sampleLatencies(state, seconds);
   advanceTechPoints(state, seconds);
   advanceMoney(state, seconds);
+  advanceReleases(state, seconds);
   advanceUsers(state, seconds);
 
   state.metrics = { servedPerSecond: window.served / seconds, failedPerSecond: window.failed / seconds };

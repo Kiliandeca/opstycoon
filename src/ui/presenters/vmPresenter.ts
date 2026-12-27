@@ -63,7 +63,7 @@ export function presentVmUsage(state: ReadonlySimState, vmId: VmId): VmUsageView
     .map((row) => ({
       nodeId: row.nodeId,
       // A start first's new copy starting here (D155's upgrades): named apart from what runs here.
-      label: `${state.nodes.get(row.nodeId)?.label ?? row.nodeId}${row.incoming ? ' (moving in)' : ''}`,
+      label: `${state.nodes.get(row.nodeId)?.label ?? row.nodeId}${row.incoming ? (state.nodes.get(row.nodeId)?.vmId === vmId ? ' (new version)' : ' (moving in)') : ''}`,
       cpuPercent: Math.round((row.cpuCores / size.vcpus) * 100),
       memoryMb: Math.round(row.memoryMb),
     }))

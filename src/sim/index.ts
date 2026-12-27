@@ -81,13 +81,13 @@ export {
   canUnlock,
   isSizeUnlocked,
   isUnlocked,
-  moveMode,
+  rolloutMode,
   sizeTechId,
   TECH_ROOT,
   TECH_TREE,
   techEntry,
   techPrice,
-  type MoveMode,
+  type RolloutMode,
   type TechEntry,
   type TechStatus,
   type TechTheme,
@@ -98,10 +98,20 @@ export {
   canAffordVm,
   incomePerMinute,
   incomeTier,
+  isBilled,
   nextProviderStop,
   serverCostPerMinute,
   vmCostPerMinute,
   websiteAvailability,
   websiteIncomePerMinute,
 } from './systems/money';
+export {
+  mismatchFailShare,
+  pendingRelease,
+  releasesBehind,
+  servingReleases,
+  websiteRelease,
+} from './systems/releases';
+export { canDeploy } from './systems/deploys';
+export { isUpdatingBeside } from './starts';
 export { recentFailedShare, userChangePerMinute } from './systems/users';

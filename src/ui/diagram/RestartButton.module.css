@@ -37,6 +37,15 @@
   outline-offset: 2px;
 }
 
+.calm {
+  border-color: var(--color-handle);
+  background: var(--color-surface);
+}
+
+.calm:hover {
+  background: color-mix(in srgb, var(--color-handle) 40%, var(--color-surface));
+}
+
 .progress,
 .progress:hover {
   display: flex;
@@ -58,4 +67,16 @@
 .label {
   position: relative;
   font-variant-numeric: tabular-nums;
+}
+
+/* Inside a component's row in the infrastructure view (D191): the size of its action buttons. */
+.compact {
+  flex: none;
+  min-width: 84px;
+  height: 18px;
+  margin-left: auto;
+  padding: 0 8px;
+  border-width: 1px;
+  box-shadow: none;
+  font-size: 10px;
 }

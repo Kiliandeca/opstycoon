@@ -310,7 +310,7 @@ export function techStateLabel({ state, price }: Pick<TechNodeView, 'state' | 'p
 /** Each theme's color, close to the components it is about. */
 export const TECH_THEME_COLOR: Readonly<Record<TechTheme, string>> = {
   vms: '#60a5fa',
-  moves: '#c084fc',
+  rollouts: '#c084fc',
   loadBalancer: '#2dd4bf',
   cache: '#f87171',
   search: '#fec514',
@@ -320,7 +320,7 @@ export const TECH_THEME_COLOR: Readonly<Record<TechTheme, string>> = {
 
 export const TECH_THEME_NAME: Readonly<Record<TechTheme, string>> = {
   vms: 'VMs',
-  moves: 'Moves',
+  rollouts: 'Rollouts',
   loadBalancer: 'Load balancer',
   cache: 'Cache',
   search: 'Search',

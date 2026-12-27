@@ -51,3 +51,24 @@ export function setTechOnlyNext(value: boolean): void {
 export function useTechOnlyNext(): boolean {
   return useSyncExternalStore(subscribe, () => techOnlyNext);
 }
+
+const DEBUG_ACTIONS_KEY = 'ops-tycoon:debug-actions';
+
+/** Debug actions exist only on the development server, never in production builds. */
+export const HAS_DEBUG_ACTIONS: boolean = import.meta.env.DEV;
+
+/** Whether the debug actions are shown (D192): kill, release, set users, unlearn. Per browser. */
+let debugActions = readFlag(DEBUG_ACTIONS_KEY, true);
+
+export function setDebugActions(value: boolean): void {
+  if (value === debugActions) return;
+  debugActions = value;
+  writeFlag(DEBUG_ACTIONS_KEY, value);
+  for (const listener of listeners) listener();
+}
+
+export const getDebugActions = (): boolean => HAS_DEBUG_ACTIONS && debugActions;
+
+export function useDebugActions(): boolean {
+  return useSyncExternalStore(subscribe, getDebugActions);
+}

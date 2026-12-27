@@ -294,18 +294,11 @@ function Diagram({ selectedNodeId, onSelectNode, pinnedNodeIds, renderCard }: Di
     return check.ok ? null : check.error;
   })();
 
-  // Double-click kills a node or restarts it (D116), and expands a stack (D067).
+  // Double-click expands a stack (D067). On a node it does nothing (D187).
   const onNodeDoubleClick = useCallback<NodeMouseHandler<DiagramFlowNode>>(
     (_event, flowNode) => {
-      if (flowNode.type === 'groupStack') {
+      if (flowNode.type === 'groupStack')
         simulation.dispatch({ type: 'setGroupExpanded', groupId: flowNode.id, expanded: true });
-        return;
-      }
-      if (flowNode.type !== 'infra') return;
-      const node = simulation.getState().nodes.get(flowNode.id);
-      if (!node) return;
-      if (node.up) simulation.dispatch({ type: 'setNodeUp', nodeId: node.id, up: false });
-      else if (node.type !== 'website') simulation.dispatch({ type: 'setNodeUp', nodeId: node.id, up: true });
     },
     [simulation],
   );

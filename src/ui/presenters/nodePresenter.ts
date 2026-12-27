@@ -10,6 +10,7 @@ import {
   getDefinition,
   isMarkedUnhealthy,
   isRunning,
+  isUpdatingBeside,
   isSql,
   searchClusterView,
   searchNodeRole,
@@ -28,7 +29,7 @@ import {
 } from '../../sim';
 import { formatBytes, formatRate, formatUsers } from './format';
 
-export type NodeTone = 'ok' | 'warning' | 'down' | 'starting';
+export type NodeTone = 'ok' | 'warning' | 'down' | 'starting' | 'stopped';
 
 export interface NodeView {
   readonly title: string;
@@ -76,7 +77,7 @@ export function presentNode(state: ReadonlySimState, node: ReadonlySimNode): Nod
     title: node.label,
     subtitle: subtitleOf(state, node),
     typeName: getDefinition(node.type).displayName,
-    tone: toneOf(node, running, unhealthy),
+    tone: toneOf(node, running, unhealthy, host),
     badges: badgesOf(state, node, running, hostDown ? host : null, unhealthy),
     stats: statsOf(node),
     running,
@@ -85,7 +86,7 @@ export function presentNode(state: ReadonlySimState, node: ReadonlySimNode): Nod
     starting: hostDown ? null : startPhaseOf(node),
     startLabel: hostDown || !node.starting ? null : (startProgressOf(node)?.label ?? null),
     moving: movePhaseOf(node),
-    movingTo: node.relocating ? (state.vms.get(node.relocating.to) ?? null) : null,
+    movingTo: movingToOf(state, node),
     clusterHealth: node.type === 'elasticsearch' ? (searchClusterView(state, node.id)?.health ?? null) : null,
   };
 }
@@ -222,8 +223,21 @@ function isLaunching(node: ReadonlySimNode): boolean {
   return startPhaseOf(node) !== null;
 }
 
-function toneOf(node: ReadonlySimNode, running: boolean, unhealthy: boolean): NodeTone {
+/** The VM a move goes to while it still serves (D155's upgrades); not an update's own VM (D189). */
+function movingToOf(state: ReadonlySimState, node: ReadonlySimNode): Readonly<Vm> | null {
+  const then = node.draining?.then;
+  const to = then?.kind === 'move' ? then.to : isUpdatingBeside(node) ? undefined : node.relocating?.to;
+  return to === undefined ? null : (state.vms.get(to) ?? null);
+}
+
+function toneOf(
+  node: ReadonlySimNode,
+  running: boolean,
+  unhealthy: boolean,
+  host: Readonly<Vm> | null,
+): NodeTone {
   if (isLaunching(node)) return 'starting';
+  if (node.up ? host?.stopped : node.stopped) return 'stopped';
   if (!running) return 'down';
   if (unhealthy || node.metrics.failedPerSecond > 0) return 'warning';
   return 'ok';
@@ -238,12 +252,17 @@ function badgesOf(
 ): string[] {
   const badges: string[] = [];
   if (downHost)
-    badges.push(`${downHost.name} ${downHost.stopping ? 'stopping' : downHost.booting ? 'booting' : 'down'}`);
+    badges.push(
+      `${downHost.name} ${downHost.stopping ? 'stopping' : downHost.booting ? 'booting' : downHost.stopped ? 'stopped' : 'down'}`,
+    );
   else if (isLaunching(node)) {
     badges.push((startProgressOf(node)?.label ?? 'Starting').toLowerCase());
-  } else if (!running) badges.push(node.oomKilled ? 'OOM killed' : 'down');
+  } else if (!running) badges.push(node.oomKilled ? 'OOM killed' : node.stopped ? 'stopped' : 'down');
+  else if (isUpdatingBeside(node)) badges.push('updating');
   else if (node.relocating) {
-    badges.push(`moving to ${state.vms.get(node.relocating.to)?.name ?? 'a VM'}`);
+    badges.push(`moving to ${movingToOf(state, node)?.name ?? 'a VM'}`);
+  } else if (node.draining) {
+    badges.push('draining');
   }
   if (node.type === 'website' && node.dnsOutageRemaining > 0) badges.push('DNS down');
   if (isSql(node)) badges.push(sqlRoleName(node.type, node.role));
@@ -257,8 +276,10 @@ function badgesOf(
   }
   if (node.type === 'loadBalancer') {
     badges.push(`L${node.layer}`);
-    const backends = Object.values(node.backends);
-    badges.push(`${backends.filter((b) => b.healthy).length}/${backends.length} healthy`);
+    const backends = Object.entries(node.backends);
+    // One taken out for an update or a stop (D189) gets no requests, whatever its last check said.
+    const inUse = backends.filter(([id, health]) => health.healthy && !state.nodes.get(id)?.drained);
+    badges.push(`${inUse.length}/${backends.length} healthy`);
   }
   if (unhealthy) badges.push('unhealthy in LB');
   return badges;

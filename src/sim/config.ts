@@ -239,6 +239,11 @@ export const SIM_CONFIG = {
     installSeconds: 5,
     /** Game seconds a moving component takes to stop on its old VM, before its install (D155). */
     moveStopSeconds: 1,
+    /**
+     * Longest a graceful stop waits for pending requests (D189): Kubernetes' default
+     * `terminationGracePeriodSeconds`.
+     */
+    drainLimitSeconds: 30,
     /** CPU the OS uses while a VM boots (D122), capped at the VM's vCPUs. _(unverified)_ */
     bootCpuCores: 1,
     /**
@@ -310,12 +315,29 @@ export const SIM_CONFIG = {
     windowSeconds: 20,
     /** Share of requests served from which a website gains users. */
     healthyShare: 0.99,
-    /** Share of its users a healthy website gains a minute. */
-    growthPerMinute: 0.05,
+    /**
+     * Share of its users a healthy website gains a minute (D185), by how many releases it is
+     * behind: up to date, 1 behind, 2 behind, then 3 or more, where it loses some.
+     */
+    growthPerMinute: [0.06, 0.03, 0, -0.03],
     /** Share of its users a website loses a minute when every request fails; in proportion below. */
     lossPerMinute: 0.25,
     /** Users who never leave: a new website's (D127), so the player can always go on (D169). */
     loyalCore: 500,
+  },
+  /** New versions of the apps, which the player deploys (D185). First values to tune. */
+  releases: {
+    /** Seconds between two releases of a website's app, on average... */
+    everySeconds: 240,
+    /** ...each time up to this share shorter or longer. */
+    spreadShare: 0.25,
+    /** How long a website's app servers may run different versions before requests fail. */
+    mixGraceSeconds: 60,
+    /**
+     * Share of requests that fail past it when two always land on different versions: 5% with half of
+     * the servers on each of two versions.
+     */
+    mixFailShare: 0.1,
   },
   money: {
     /** What a new world starts with. */
@@ -384,6 +406,6 @@ export const SIM_CONFIG = {
       compute: [20, 60, 150, 400],
     },
     /** Prices of the other upgrades. */
-    prices: { vmAutoReboot: 15, moveInstallFirst: 25, moveStartFirst: 80 },
+    prices: { vmAutoReboot: 15, rolloutGraceful: 10, rolloutStartFirst: 80 },
   },
 } as const;

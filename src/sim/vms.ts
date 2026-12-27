@@ -1,6 +1,7 @@
 import { markChanged, markTopologyChanged, markVmChanged } from './changes';
 import { clusterMembers, isSql } from './clusters';
 import { SIM_CONFIG } from './config';
+import { drainVm } from './rollouts';
 import { beginMove, beginStart } from './starts';
 import { canAffordResize, canAffordVm } from './systems/money';
 import { isSizeUnlocked, isUnlocked } from './techTree';
@@ -114,19 +115,38 @@ export function setVmSize(state: SimState, vmId: VmId, size: VmSizeId): Result {
   if (vm.size === size) return OK;
   const affordable = canAffordResize(state, vm.size, size);
   if (!affordable.ok) return affordable;
+  if (vm.draining) return error('It is already stopping');
+  if (drainVm(state, vm, { kind: 'resize', size })) return OK;
+  resize(state, vm, size);
+  return OK;
+}
+
+function resize(state: SimState, vm: Vm, size: VmSizeId): void {
   vm.size = size;
   // A running VM stops, then boots with its new size (D118, D123); a booting one starts its boot
   // over; a stopping one boots with the new size once stopped.
   if (vm.up) {
-    setVmUp(state, vmId, false);
+    setVmUp(state, vm.id, false);
     const seconds = SIM_CONFIG.resources.vmStopSeconds;
     vm.stopping = { remaining: seconds, total: seconds };
   } else if (vm.booting) {
-    setVmUp(state, vmId, false);
-    setVmUp(state, vmId, true);
+    setVmUp(state, vm.id, false);
+    setVmUp(state, vm.id, true);
   }
   markVmChanged(state, vm);
-  return OK;
+}
+
+/** A VM's components are done with their requests (D189): it stops for good, or to be resized. */
+export function finishVmDrain(state: SimState, vm: Vm): void {
+  const then = vm.draining?.then;
+  const drained = nodesOnVm(state, vm.id).filter((node) => node.draining);
+  if (then?.kind === 'resize') resize(state, vm, then.size);
+  else {
+    setVmUp(state, vm.id, false);
+    vm.stopped = true;
+  }
+  // Out of the load balancers until they answer again.
+  for (const node of drained) node.drained = true;
 }
 
 export function moveVm(state: SimState, vmId: VmId, position: Position): Result {
@@ -135,6 +155,17 @@ export function moveVm(state: SimState, vmId: VmId, position: Position): Result 
   vm.position = position;
   markVmChanged(state, vm);
   return OK;
+}
+
+/** The player stops a VM on purpose (D187): everything on it stops, and Auto reboot leaves it down. Gracefully once unlocked (D189). */
+export function stopVm(state: SimState, vmId: VmId): Result {
+  const vm = state.vms.get(vmId);
+  if (vm && !vm.up && !vm.booting && !vm.stopping) return error('It is already down');
+  if (vm?.draining?.then.kind === 'stop') return error('It is already stopping');
+  if (vm && drainVm(state, vm, { kind: 'stop' })) return OK;
+  const result = setVmUp(state, vmId, false);
+  if (vm && result.ok) vm.stopped = true;
+  return result;
 }
 
 /**
@@ -154,6 +185,7 @@ export function setVmUp(state: SimState, vmId: VmId, up: boolean): Result {
       delete vm.suspended;
     }
     delete vm.autoReboot;
+    delete vm.stopped;
     const seconds = SIM_CONFIG.resources.vmBootSeconds;
     vm.booting = { remaining: seconds, total: seconds };
     markVmChanged(state, vm);
@@ -163,10 +195,14 @@ export function setVmUp(state: SimState, vmId: VmId, up: boolean): Result {
   vm.up = false;
   delete vm.booting;
   delete vm.stopping;
+  delete vm.draining;
   // Its components stop, and so does a move that kept serving from here (D155's upgrades).
   for (const node of nodesOnVm(state, vmId)) {
     delete node.starting;
     delete node.relocating;
+    delete node.draining;
+    // A crash: the load balancers find out by their checks. What the player stopped stays out.
+    if (node.up) delete node.drained;
   }
   markVmChanged(state, vm);
   return OK;
@@ -190,7 +226,7 @@ export function advanceBoots(state: SimState, dt: number): void {
     }
     const booting = vm.booting;
     if (!booting) {
-      if (!vm.up && !vm.suspended) advanceAutoReboot(state, vm, dt);
+      if (!vm.up && !vm.suspended && !vm.stopped) advanceAutoReboot(state, vm, dt);
       continue;
     }
     booting.remaining -= dt;
@@ -254,6 +290,7 @@ export function canSetHost(state: VmView, nodeId: NodeId, vmId: VmId): Result {
   if (!node) return error('Unknown node');
   if (node.vmId === null) return error('A website runs on no VM');
   if (!state.vms.has(vmId)) return error('Unknown VM');
+  if (node.draining) return error('It is finishing its requests');
   if (node.starting?.stopping !== undefined || node.relocating) return error('It is already moving');
   return OK;
 }

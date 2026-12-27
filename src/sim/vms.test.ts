@@ -269,6 +269,23 @@ describe('Auto reboot (D167)', () => {
     expect(vmOf(sim).autoReboot?.remaining).toBeCloseTo(vmAutoRebootSeconds - 1, 5);
   });
 
+  it('leaves a VM the player stopped down, until they start it (D187)', () => {
+    const sim = starterSim();
+    unlock(sim);
+    expect(sim.dispatch({ type: 'stopVm', vmId })).toEqual({ ok: true });
+    expect(sim.dispatch({ type: 'stopVm', vmId }).ok).toBe(false);
+    run(sim, vmAutoRebootSeconds + vmBootSeconds + 5);
+    expect(vmOf(sim)).toMatchObject({ up: false, stopped: true });
+    sim.dispatch({ type: 'setVmUp', vmId, up: true });
+    expect(vmOf(sim).stopped).toBeUndefined();
+    runUntilStarted(sim);
+    expect(vmOf(sim).up).toBe(true);
+    // Killed after that, it's a failure again: it reboots on its own.
+    kill(sim);
+    run(sim, 1);
+    expect(vmOf(sim).autoReboot).toBeDefined();
+  });
+
   it('boots a dead VM after the wait, then starts what ran on it', () => {
     const sim = starterSim();
     unlock(sim);

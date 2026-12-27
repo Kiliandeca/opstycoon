@@ -9,6 +9,7 @@ import styles from './Inspector.module.css';
 import { PinButton } from './PinButton';
 import { DRAG_HANDLE } from './useDraggableCard';
 import { CardTabs, type CardTab } from './CardTabs';
+import { KillButton } from './KillButton';
 import { RestartActionButton } from './RestartActionButton';
 import { RangeSelector } from './RangeSelector';
 import { UsageGraph } from './UsageGraph';
@@ -51,20 +52,24 @@ export function VmCard({ selectedVmId, onClose, pinned, onTogglePin }: Props) {
       <p
         className={cx(
           styles.status,
-          vm.up ? styles.ok : vm.booting || vm.stopping ? styles.starting : styles.down,
+          vm.up ? styles.ok : vm.booting || vm.stopping || vm.stopped ? styles.starting : styles.down,
         )}
       >
-        {vm.up
-          ? 'Running'
-          : vm.stopping
-            ? 'Stopping: it boots with its new size once stopped'
-            : vm.booting
-              ? 'Booting: everything on it starts once it is up'
-              : vm.suspended
-                ? 'Stopped by the cloud provider for debt. It costs nothing, and you can start it once you are above $0'
-                : rebootsIn !== null
-                  ? `Down: it reboots on its own in ${rebootsIn}s`
-                  : 'Down: everything on it is down'}
+        {vm.draining
+          ? 'Draining: its components finish their pending requests, then it stops'
+          : vm.up
+            ? 'Running'
+            : vm.stopping
+              ? 'Stopping: it boots with its new size once stopped'
+              : vm.booting
+                ? 'Booting: everything on it starts once it is up'
+                : vm.suspended
+                  ? 'Stopped by the cloud provider for debt. It costs nothing, and you can start it once you are above $0'
+                  : vm.stopped
+                    ? 'Stopped: everything on it is down until you start it. It costs nothing meanwhile'
+                    : rebootsIn !== null
+                      ? `Down: it reboots on its own in ${rebootsIn}s`
+                      : 'Down: everything on it is down'}
       </p>
 
       <CardTabs tabs={VM_TABS} active={tab} onChange={setTab}>
@@ -104,7 +109,7 @@ export function VmCard({ selectedVmId, onClose, pinned, onTogglePin }: Props) {
                         className={
                           view.running
                             ? styles.ok
-                            : view.starting || waitsForBoot
+                            : view.starting || waitsForBoot || view.tone === 'stopped'
                               ? styles.starting
                               : styles.down
                         }
@@ -121,7 +126,9 @@ export function VmCard({ selectedVmId, onClose, pinned, onTogglePin }: Props) {
                                   ? 'starts after boot'
                                   : node.up
                                     ? 'down with the VM'
-                                    : 'crashed'}
+                                    : node.stopped
+                                      ? 'stopped'
+                                      : 'crashed'}
                         </span>
                       </li>
                     );
@@ -138,15 +145,17 @@ export function VmCard({ selectedVmId, onClose, pinned, onTogglePin }: Props) {
           <button
             type="button"
             className={styles.button}
-            onClick={() => simulation.dispatch({ type: 'setVmUp', vmId: vm.id, up: false })}
+            disabled={vm.draining?.then.kind === 'stop'}
+            title="Everything on it stops, and it stays down until you start it. It costs nothing meanwhile"
+            onClick={() => simulation.dispatch({ type: 'stopVm', vmId: vm.id })}
           >
-            Kill
+            Stop
           </button>
         ) : (
           <RestartActionButton
             className={styles.button}
             target={{ kind: 'vm', id: vm.id }}
-            label={vm.suspended ? 'Start' : 'Reboot'}
+            label={vm.suspended || vm.stopped ? 'Start' : 'Reboot'}
           />
         )}
         <button
@@ -160,6 +169,9 @@ export function VmCard({ selectedVmId, onClose, pinned, onTogglePin }: Props) {
         >
           Delete
         </button>
+        {(vm.up || vm.booting || vm.stopping) && (
+          <KillButton command={{ type: 'setVmUp', vmId: vm.id, up: false }} />
+        )}
       </div>
     </aside>
   );
@@ -260,7 +272,7 @@ function UsageSection({ vmId }: { vmId: VmId }) {
         {usage.rows.map((row, index) => (
           // A starved VM's components want more than 100%: show their shares of what they want.
           <i
-            key={row.nodeId}
+            key={`${row.nodeId}-${index}`}
             style={{ width: `${(row.cpuPercent / cpuScale) * 100}%`, background: color(index) }}
           />
         ))}
@@ -279,7 +291,7 @@ function UsageSection({ vmId }: { vmId: VmId }) {
       <div className={styles.stackBar}>
         {usage.rows.map((row, index) => (
           <i
-            key={row.nodeId}
+            key={`${row.nodeId}-${index}`}
             style={{ width: `${(row.memoryMb / memoryScale) * 100}%`, background: color(index) }}
           />
         ))}
@@ -288,7 +300,7 @@ function UsageSection({ vmId }: { vmId: VmId }) {
       <UsageGraph samples={history} metric="memory" now={state.time} label="Memory" />
       <ul className={styles.backends}>
         {usage.rows.map((row, index) => (
-          <li key={row.nodeId}>
+          <li key={`${row.nodeId}-${index}`}>
             <span>
               <span className={styles.swatch} style={{ background: color(index) }} />
               {row.label}

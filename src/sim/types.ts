@@ -115,9 +115,9 @@ export interface JvmHeap {
 
 /**
  * Why a component is starting (D111): a first start (new, repaired, its VM back), a restart after a
- * crash, or a move to another VM (D155).
+ * crash, a move to another VM (D155), or the deploy of a new release (D185).
  */
-export type StartKind = 'start' | 'restart' | 'move';
+export type StartKind = 'start' | 'restart' | 'move' | 'deploy';
 
 export interface Starting {
   readonly kind: StartKind;
@@ -128,7 +128,8 @@ export interface Starting {
   waiting?: number;
   /**
    * A move (D155): game seconds left of stopping on its old VM, after which it goes to `moveTo`
-   * and installs there. Meanwhile it doesn't answer and uses nothing.
+   * and installs there. A deploy (D185) stops too, and stays. Meanwhile it doesn't answer and uses
+   * nothing.
    */
   stopping?: number;
   /** The VM a move goes to, once stopped (D155). */
@@ -154,7 +155,7 @@ export interface Starting {
  * "start first" also starts there, while the component still answers on its old VM.
  */
 export interface Relocating {
-  /** The VM it moves to. */
+  /** The VM it moves to; its own for an update (D189), whose new version starts beside the old one. */
   readonly to: VmId;
   /** Install first: then stop the old copy and start the new one. Start first: no downtime. */
   readonly mode: 'installFirst' | 'startFirst';
@@ -167,6 +168,16 @@ export interface Relocating {
   starting?: { remaining: number; readonly total: number };
 }
 
+/** What a component stops for, once drained (D189). `vm`: its VM stops, with everything on it. */
+export type DrainThen =
+  | { readonly kind: 'deploy' }
+  | { readonly kind: 'move'; readonly to: VmId }
+  | { readonly kind: 'stop' }
+  | { readonly kind: 'vm' };
+
+/** What a VM stops for, once drained (D189). */
+export type VmDrainThen = { readonly kind: 'stop' } | { readonly kind: 'resize'; readonly size: VmSizeId };
+
 interface NodeBase<T extends ComponentType> {
   readonly id: NodeId;
   readonly type: T;
@@ -177,11 +188,17 @@ interface NodeBase<T extends ComponentType> {
    * stops when its VM is down: use `isRunning` for "does it answer right now".
    */
   up: boolean;
+  /** Set when the player stopped it (D187): down on purpose, until they start it. */
+  stopped?: boolean;
   /** Set when the OOM killer killed it (D107); cleared once its restart is done (D111). */
   oomKilled?: boolean;
   /** Set while it starts (D109): it doesn't answer until `remaining` (game seconds) reaches 0. */
   starting?: Starting;
-  /** A move in progress while it keeps serving on its old VM (D155's upgrades). */
+  /** Set while it finishes its pending requests before it stops (D189); it still answers those. */
+  draining?: { elapsed: number; readonly then: DrainThen };
+  /** Out of the load balancers (D189), from the moment it drains until it answers again. */
+  drained?: boolean;
+  /** A move, or an update beside the old version (D189), in progress while it keeps serving. */
   relocating?: Relocating;
   /** A JVM's heap while it runs (D119). Absent: just started, at its baseline. */
   heap?: JvmHeap;
@@ -277,6 +294,12 @@ export type WebsiteNode = NodeBase<'website'> & {
   milestone: number;
   /** Seconds it has served the next milestone's users reliably, without a break. */
   milestoneHeld: number;
+  /** The latest release its developers published (D185), 0 for the first. */
+  release: number;
+  /** Game seconds until their next one. */
+  nextReleaseIn: number;
+  /** Game seconds its app servers have been running different releases, without a break. */
+  mixedSeconds: number;
 };
 
 /**
@@ -305,6 +328,8 @@ export type LoadBalancerNode = NodeBase<'loadBalancer'> & {
 export type AppServerNode = NodeBase<'appServer'> & {
   /** Website whose application runs here (D021); null once that website is deleted. */
   websiteId: NodeId | null;
+  /** The release of its website's app it runs (D185). */
+  release: number;
   /** Round-robin position over its Elasticsearch nodes (D088). */
   searchCursor: number;
 };
@@ -493,6 +518,8 @@ export interface Vm {
    * seconds pass.
    */
   stopping?: { remaining: number; readonly total: number };
+  /** Set while its components finish their pending requests (D189), before it stops; still up. */
+  draining?: { elapsed: number; readonly then: VmDrainThen };
   /**
    * Set while it's down with Auto reboot unlocked (D167): it boots on its own once `remaining` game
    * seconds pass.
@@ -503,6 +530,11 @@ export interface Vm {
    * can start it again, once out of debt.
    */
   suspended?: boolean;
+  /**
+   * Set when the player stopped it (D187): Auto reboot leaves it down, and it costs nothing
+   * meanwhile (D188).
+   */
+  stopped?: boolean;
   /** Bumped whenever something visible about this VM changes. */
   rev: number;
 }
@@ -649,7 +681,9 @@ export type FailureReason =
   /** Elasticsearch's thread pool queue was full: 429 Too Many Requests (D131). */
   | 'rejected'
   /** The component's waiting line was full (D133): 502/503 at a load balancer, `too many clients` at SQL. */
-  | 'refused';
+  | 'refused'
+  /** The website's app servers have run different versions for too long (D185). */
+  | 'versionMismatch';
 
 /** The end of a packet's life, kept briefly so the UI can show it. */
 export interface Outcome {

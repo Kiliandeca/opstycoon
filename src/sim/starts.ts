@@ -1,6 +1,8 @@
 import { markChanged, markTopologyChanged } from './changes';
 import { SIM_CONFIG } from './config';
-import { moveMode } from './techTree';
+import { stopFor } from './rollouts';
+import { rolloutMode } from './techTree';
+import { pendingRelease } from './systems/releases';
 import type { DeepReadonly, SimNode, SimState, StartKind, VmId } from './types';
 import { demoteIfOtherPrimary } from './vms';
 
@@ -79,10 +81,11 @@ export function beginStart(
 }
 
 /**
- * Move a component to another VM (D155), the best way unlocked in the tech tree (D163):
+ * Move a component to another VM (D155), the best way unlocked in the tech tree (D163, D189):
  * - stop first (the default): it stops on its old VM, then installs on the new one and starts
  *   there, down the whole time;
- * - install first: it installs on the new VM while it keeps serving, then stops and starts there;
+ * - install first: it installs on the new VM while it keeps serving, then stops gracefully
+ *   (D189) and starts there;
  * - start first: it installs and starts on the new VM while it keeps serving, then the wires
  *   follow the new copy and the old one stops: no downtime.
  * A crashed component, or one whose VM is down, has nothing to stop or keep serving: it goes at
@@ -97,7 +100,7 @@ export function beginMove(state: SimState, node: SimNode, vmId: VmId): void {
     markChanged(state, node);
     return;
   }
-  const mode = moveMode(state);
+  const mode = rolloutMode(state);
   // Still starting where it is: nothing serves yet, so there's nothing to keep serving.
   if (mode !== 'stopFirst' && !node.starting) {
     node.relocating = { to: vmId, mode, installing: SIM_CONFIG.resources.installSeconds };
@@ -108,7 +111,7 @@ export function beginMove(state: SimState, node: SimNode, vmId: VmId): void {
 }
 
 /** Stop where it is, go to `vmId`, install there for `install` seconds (if any), then start. */
-function stopThenStartOn(
+export function stopThenStartOn(
   state: SimState,
   node: SimNode,
   vmId: VmId,
@@ -131,6 +134,27 @@ function stopThenStartOn(
   markChanged(state, node);
 }
 
+/** Deploy a new version where it is (D185): it stops, then starts. The new version is fetched before. */
+export function deployInPlace(state: SimState, node: SimNode): void {
+  const seconds = startSeconds(node);
+  const stop = SIM_CONFIG.resources.moveStopSeconds;
+  node.starting = { kind: 'deploy', stopping: stop, beforeStart: stop, remaining: seconds, total: seconds };
+  delete node.heap;
+  markChanged(state, node);
+}
+
+/** Update beside the old version (D189, Rollout III): the new one starts on the same VM, then takes over. */
+export function deployBeside(state: SimState, node: SimNode, vmId: VmId): void {
+  const seconds = startSeconds(node);
+  node.relocating = { to: vmId, mode: 'startFirst', starting: { remaining: seconds, total: seconds } };
+  markChanged(state, node);
+}
+
+/** Whether what's in progress beside it is an update on its own VM, not a move (D189). */
+export function isUpdatingBeside(node: DeepReadonly<SimNode>): boolean {
+  return node.relocating !== undefined && node.relocating.to === node.vmId;
+}
+
 /**
  * Advance the moves that keep the old copy serving (D155's upgrades). An install, and a start
  * first's start, wait while the new VM is down; a new VM deleted meanwhile cancels the move.
@@ -150,11 +174,10 @@ function advanceRelocations(state: SimState, dt: number, speeds: ReadonlyMap<VmI
       move.installing -= dt;
       if (move.installing > 1e-9) continue;
       delete move.installing;
-      const install = SIM_CONFIG.resources.installSeconds;
       if (move.mode === 'installFirst') {
-        // Installed: now the old copy stops, and the new one starts (down meanwhile).
+        // Installed: now the old copy stops, gracefully (D189), and the new one starts.
         delete node.relocating;
-        stopThenStartOn(state, node, move.to, 0, install);
+        stopFor(state, node, { kind: 'move', to: move.to });
       } else {
         const seconds = startSeconds(node);
         move.starting = { remaining: seconds, total: seconds };
@@ -170,6 +193,8 @@ function advanceRelocations(state: SimState, dt: number, speeds: ReadonlyMap<VmI
       markChanged(state, node);
     if (start.remaining > 1e-9) continue;
     // Started: the wires follow the new copy, and the old one stops. A new process: a fresh heap.
+    if (isUpdatingBeside(node) && node.type === 'appServer')
+      node.release = pendingRelease(state, node) ?? node.release;
     node.vmId = move.to;
     delete node.relocating;
     delete node.heap;

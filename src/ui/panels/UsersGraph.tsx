@@ -7,7 +7,7 @@ import { SeriesGraph } from './SeriesGraph';
 
 interface Props {
   readonly state: ReadonlySimState;
-  readonly website: { readonly id: string; readonly users: number };
+  readonly website: { readonly id: string; readonly users: number; readonly release: number };
 }
 
 /** A website's users over the picked range (D183), and whether they come or go now. */

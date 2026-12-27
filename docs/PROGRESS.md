@@ -51,7 +51,7 @@ These weren't explicitly decided by the owner. Keep or change them:
 3. The owner tries the VM version (D033 to D039) and reviews the "settled during implementation" list in D039. Still open in I-118: VM events, sizes and capacity, Kubernetes.
 4. Data per website is implemented (D052 to D060); the owner reviews the "settled during implementation" notes in D052, D055, D058 and D060. Redis as a data store is still open in I-125; data loss, lost writes and migration are proposals (I-126 to I-128)., then implement. Data loss, lost writes and migration follow (I-126 to I-128).
 5. Groups in the logical view (I-129): a group is a view only (D063) and holds identical members only (D064); wiring a group wires every member (D065); a collapsed group is a stack of offset cards (D066) that expands in place (D067), created by dragging onto an identical node or selecting and grouping (D068); an unwired node joins by adopting the group's wires (D069); Ungroup and dragging out (D070); an editable name (D071); not shown in the infrastructure view (D072); any kind but websites and SQL nodes (D073); no nesting (D074); expanded state saved (D075). **Implemented**; the owner reviews the "settled during implementation" list in D063. Postgres, MySQL and Elasticsearch nodes group within their cluster (D096), **implemented**; the owner reviews D096's list.
-6. Design the economy, one question at a time: users earn money that pays for the servers (D171, D172), tech points are engineering time (D169), no game over but lasting losses (D170). Tech points are built (D176), except those for incidents, and so is money (D179). So is how users grow and leave (D182). Open: whether slow answers drive users away, how developer time is paid for (I-160), failures that happen on their own (I-040, I-137).
+6. Design the economy, one question at a time: users earn money that pays for the servers (D171, D172), tech points are engineering time (D169), no game over but lasting losses (D170). Tech points are built (D176), except those for incidents, and so is money (D179). So is how users grow and leave (D182), and the releases they follow (D185). Open: whether slow answers drive users away, how developer time is paid for (I-160), failures that happen on their own (I-040, I-137).
 7. Keep reviewing `IDEAS.md` as needed.
 
 ---
@@ -96,3 +96,11 @@ These weren't explicitly decided by the owner. Keep or change them:
 - Users now come and go on their own (D182): healthy websites grow, failing ones lose users down to a loyal core.
 - A website's Metrics tab draws its users over time, and the users slider is now a debug tool (D183).
 - The Billing tab ends with a graph of the cash (D184).
+- Built releases and deploys (D185): developers publish versions, the player deploys them on each app server, users follow, and mixed versions fail requests after a minute. A trial showed that deploying one server at a time doesn't pay more than all at once yet, and that deploying earns less money than never deploying over 20 minutes: to settle with the owner.
+- The action is called Update and has a button on the app server in the logical view (D186).
+- Added Stop for components and VMs; Kill is now a debug tool, double-click no longer kills, and a debug button publishes a release (D187).
+- A VM the player stopped costs nothing until it starts again (D188).
+- The infrastructure view has action buttons: Update, Start and Restart on components, Stop on VMs (D190), and shows components' progress bars (D191).
+- Settings can hide the debug actions (D192).
+- Move I to III became Rollout I to III (D189): graceful stops, then start first, for updates, moves and stops. Updating one server at a time now pays from Rollout II.
+- Services (I-167) and requests between the player and the developers are proposals, after deploys.

@@ -41,6 +41,17 @@ describe('what servers cost (D179)', () => {
     expect(vmCostPerMinute('4c-8g')).toBeCloseTo(36, 10);
   });
 
+  it('is not paid while the player keeps a VM stopped (D188)', () => {
+    const sim = vmsOnly(['1c-2g', '2c-8g']);
+    giveMoney(sim, 500);
+    sim.dispatch({ type: 'stopVm', vmId: 'vm-2' });
+    expect(serverCostPerMinute(sim.getState())).toBe(10);
+    run(sim, 60);
+    expect(money(sim)).toBeCloseTo(490, 0);
+    sim.dispatch({ type: 'setVmUp', vmId: 'vm-2', up: true });
+    expect(serverCostPerMinute(sim.getState())).toBe(30);
+  });
+
   it('is paid as time passes, for a dead VM too, and nothing once deleted', () => {
     const sim = vmsOnly(['1c-2g', '2c-8g']);
     giveMoney(sim, 500);
@@ -143,6 +154,25 @@ describe('debt (D179)', () => {
     giveMoney(sim, -50);
     expect(sim.dispatch({ type: 'createVm' }).ok).toBe(true);
     expect(sim.dispatch({ type: 'createVm' }).ok).toBe(false);
+  });
+
+  it('lets the player start a stopped VM again, but not make room for a new one (D188)', () => {
+    const sim = vmsOnly(['1c-2g']);
+    giveMoney(sim, -50);
+    sim.dispatch({ type: 'stopVm', vmId: 'vm-1' });
+    expect(sim.dispatch({ type: 'createVm' }).ok).toBe(false);
+    expect(sim.dispatch({ type: 'setVmUp', vmId: 'vm-1', up: true }).ok).toBe(true);
+  });
+
+  it('at the limit, the provider leaves alone what the player stopped (D188)', () => {
+    const sim = vmsOnly(['1c-2g', '4c-16g', '2c-8g']);
+    sim.dispatch({ type: 'stopVm', vmId: 'vm-2' });
+    giveMoney(sim, -config.debtLimit);
+    run(sim, 2);
+    expect(nextProviderStop(sim.getState())?.id).toBe('vm-3');
+    run(sim, 60);
+    expect(sim.getState().vms.get('vm-2')).toMatchObject({ stopped: true });
+    expect(sim.getState().vms.get('vm-2')?.suspended).toBeUndefined();
   });
 
   it('at the limit, the provider stops the most expensive VMs one by one, down to one smallest', () => {

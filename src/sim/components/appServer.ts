@@ -1,5 +1,6 @@
 import { isSql } from '../clusters';
 import { SIM_CONFIG } from '../config';
+import { mismatchFailShare } from '../systems/releases';
 import type { AppServerNode, SimNode, SimState } from '../types';
 import { isRunning } from '../vms';
 import { fail, forward, type ComponentDefinition } from './definition';
@@ -28,11 +29,23 @@ export const appServer: ComponentDefinition<'appServer'> = {
   // Order = order of the outputs on the node, most important to the app first (D023).
   connectsTo: ['postgres', 'mysql', 'redis', 'elasticsearch'],
   input: 'http',
-  init: (base, _state, params) => ({ ...base, websiteId: params.websiteId ?? null, searchCursor: 0 }),
+  init: (base, state, params) => {
+    const website = params.websiteId === undefined ? undefined : state.nodes.get(params.websiteId);
+    return {
+      ...base,
+      websiteId: params.websiteId ?? null,
+      // Installed with the latest release (D185).
+      release: website?.type === 'website' ? website.release : 0,
+      searchCursor: 0,
+    };
+  },
   route: (node, packet, ctx) => {
     if (packet.websiteId !== node.websiteId) return fail('unknownHost');
     const website = ctx.state.nodes.get(packet.websiteId);
     if (website?.type !== 'website') return fail('unknownHost');
+    // Its app servers have run different versions for too long (D185). Not drawn again after a cache miss.
+    const mismatch = packet.cacheMissed ? 0 : mismatchFailShare(ctx.state, website);
+    if (mismatch > 0 && ctx.rng.chance(mismatch)) return fail('versionMismatch');
     const targets = ctx.outgoing(node.id);
     const cache = targets.find((target) => target.type === 'redis');
 
@@ -50,7 +63,8 @@ export const appServer: ComponentDefinition<'appServer'> = {
       return cache ? forward(cache.id) : fail('noRoute');
     }
     if (website.app.redis === 'cache' && packet.kind === 'read' && !packet.cacheMissed) {
-      if (cache && isRunning(ctx.state, cache)) return forward(cache.id, { cacheOrigin: node.id });
+      if (cache && !cache.drained && isRunning(ctx.state, cache))
+        return forward(cache.id, { cacheOrigin: node.id });
     }
 
     // Wiring allows a single cluster per app server (D022), of the app's engine (D051); the wires are its host list (D031).
@@ -71,7 +85,7 @@ export function searchTarget(state: SimState, app: AppServerNode): string | null
     .map((id) => state.nodes.get(id))
     .filter((node): node is SimNode => node?.type === 'elasticsearch');
   if (wired.length === 0) return null;
-  const running = wired.filter((node) => isRunning(state, node));
+  const running = wired.filter((node) => !node.drained && isRunning(state, node));
   const pool = running.length > 0 ? running : wired;
   const target = pool[app.searchCursor % pool.length];
   app.searchCursor = (app.searchCursor + 1) % 1_000_000;

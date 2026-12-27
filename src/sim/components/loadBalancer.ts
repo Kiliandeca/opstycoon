@@ -6,6 +6,8 @@ import { fail, forward, type ComponentDefinition, type RoutingContext } from './
  * health checks consider healthy, so a crashed backend keeps receiving traffic until it is detected
  * (see systems/healthChecks.ts).
  *
+ * One the player takes down gracefully is taken out before it stops (D189).
+ *
  * - **Layer 7** reads the request and routes by Host (D021): a request only goes to app servers
  *   running its website, like nginx `server_name` or ALB host rules. A load balancer behind it is a
  *   backend for every website (D048).
@@ -31,7 +33,9 @@ export const loadBalancer: ComponentDefinition<'loadBalancer'> = {
   route: (node, packet, ctx) => {
     const backends = backendsFor(node, packet, ctx);
     if (backends.length === 0) return fail(node.layer === 7 ? 'unknownHost' : 'noRoute');
-    const candidates = backends.filter((backend) => node.backends[backend.id]?.healthy ?? true);
+    const candidates = backends.filter(
+      (backend) => !backend.drained && (node.backends[backend.id]?.healthy ?? true),
+    );
     if (candidates.length === 0) return fail('noHealthyBackend');
     const target = candidates[node.roundRobinCursor % candidates.length];
     node.roundRobinCursor = (node.roundRobinCursor + 1) % candidates.length;

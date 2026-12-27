@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { emptyScenario, starterScenario } from '../../sim';
+import { HAS_DEBUG_ACTIONS, setDebugActions, useDebugActions } from '../displaySettings';
 import { useSimulation } from '../simulation/hooks';
 import { DisplaySettings } from './DisplaySettings';
 import { Dropdown } from './Dropdown';
@@ -29,6 +30,7 @@ export function SettingsMenu() {
 function SettingsPages({ close }: { close: () => void }) {
   const simulation = useSimulation();
   const [page, setPage] = useState<Page>('menu');
+  const debug = useDebugActions();
 
   if (page !== 'menu') {
     return (
@@ -57,6 +59,22 @@ function SettingsPages({ close }: { close: () => void }) {
           </button>
         </li>
       ))}
+      {/* Only where debug actions exist: not in production builds. */}
+      {HAS_DEBUG_ACTIONS && (
+        <li>
+          <button
+            type="button"
+            role="menuitemcheckbox"
+            aria-checked={debug}
+            className={styles.item}
+            title="Show the debug actions: kill, release, set users, unlearn a tech"
+            onClick={() => setDebugActions(!debug)}
+          >
+            Debug actions
+            <span className={styles.arrow}>{debug ? 'On' : 'Off'}</span>
+          </button>
+        </li>
+      )}
       <li className={styles.separator} role="separator" />
       <li>
         <button

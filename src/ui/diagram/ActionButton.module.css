@@ -1,0 +1,43 @@
+/* A small action on the diagram (D186, D190), at the right of its row. */
+.action {
+  flex: none;
+  margin-left: auto;
+  padding: 1px 8px;
+  border: 1px solid var(--color-focus);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--color-focus) 30%, var(--color-surface));
+  color: var(--color-text);
+  font: inherit;
+  font-size: 10px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.action:hover {
+  background: color-mix(in srgb, var(--color-focus) 55%, var(--color-surface));
+}
+
+.action:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.quiet {
+  border-color: var(--color-handle);
+  background: var(--color-surface);
+}
+
+.quiet:hover {
+  background: var(--color-surface-hover);
+}
+
+/* Debug aid (D187): dashed, so it doesn't read as part of the game. */
+.debug {
+  border: 1px dashed var(--color-handle);
+  background: transparent;
+  color: var(--color-muted);
+}
+
+.debug:hover {
+  background: var(--color-surface-hover);
+}

@@ -456,7 +456,7 @@ Proposal:
 
 ### I-144: Graceful shutdown, in levels that can be upgrades (owner idea, 2026-12-19)
 
-Status: Proposed.
+Status: **Accepted (D189)**: levels 2 and 3 together are Rollout II. A clean database shutdown stays proposed.
 When a VM is stopped on purpose (a resize, D118; later a planned reboot or a rolling deploy), its components can stop more or less gracefully. Today every stop is hard. The owner's idea, with several levels, some unlocked later (I-140):
 
 1. **Hard stop** (today): the process is killed (SIGKILL). Requests in flight on it fail, and the load balancer keeps sending it requests until its health check notices.
@@ -495,6 +495,93 @@ LLM view: a soft lock (stuck, with nothing to do about it) is different from los
 - **C. Both, as modes:** A in the main game, B in a hard mode or in scenarios with a goal and a time limit.
 
 Risk with A: everything that helps a player recover (load falling, developers helping) can also make failing too comfortable. The losses must be felt at once and take a while to win back.
+
+### I-167: Apps made of several services (owner idea, 2026-12-27)
+
+Status: Proposed, under discussion. Builds on D021 (an app server runs one website's app), I-012 (request types), I-134 (technologies), I-160 (developers).
+**Owner's idea:** the app is too basic: the player deploys app servers, adds more, and nothing changes. Instead, several different servers to deploy and connect to each other, like microservices.
+
+LLM proposal: **an app starts as one block and gets split.** The full app (a monolith) does everything. Parts of it can become services of their own, each with its own tile, VMs, wires and load.
+
+- **Each service has a different profile**, so it wants a different home: Catalog (many reads, a cache helps), Checkout (few requests, many writes, must not fail), Images (few requests, heavy CPU).
+- **Services call each other** through the same HTTP wires, directly or through a load balancer. A request crosses several of them before it is answered.
+- **Required or optional calls:** without Checkout, orders fail; without Recommendations, the page is still served.
+- **What splitting gives:** a failure stays in one part, each part gets a VM that fits, and a service can have its own database, which relieves the primary.
+- **What it costs:** more VMs, a network hop per call, and more things that can break: three required services in a row at 99.9% each give about 99.7%. Total CPU doesn't go down.
+- **Not splitting stays valid** for a small website, as in reality.
+
+**First question, what makes a service appear:**
+
+- **A. The player decides to split (LLM recommendation).** The app gets heavier parts as the website grows; the player sees which part uses the CPU and chooses when to extract it. An architecture choice, not a product feature, so it respects I-160.
+- **B. The developers decide.** At a user milestone they ship a new service, and the player must host it. More surprise, less choice.
+- **C. Fixed from the start.** Each website comes with its list of services. Simple, but heavy for a new player.
+
+**Owner direction (2026-12-27): a bit of both.** The player asks developers for optional changes, and developers ask ops to support new things, as in reality; each side brings different changes.
+
+LLM proposal for the line between them: **developers change what the app does, the player changes how it runs.**
+
+- **Developers ask for support:** search (needs Elasticsearch), sessions or carts in Redis, image uploads (an Images service), payments (a Checkout service), emails (a queue and workers). Today a website's needs are drawn at its creation (D051, D083); they would arrive over time instead, so a new website starts simple.
+- **The player asks for changes, all optional:** split a part into a service, cache reads in Redis, send reads to replicas (D046 left it for later), give a service its own database, less CPU per request, faster start (I-160).
+- **Both take the same developers' time:** one change at a time per website, so asking for a split delays their next feature.
+- **A feature goes live only when its infrastructure is wired and running**, and the player presses Ship.
+
+**Next question, a developers' request the player leaves waiting:**
+
+- **A. It waits, and growth slows (LLM recommendation).** No deadline; a shipped feature brings users, a waiting one makes growth slow down until it stops. Never a failure the player didn't cause.
+- **B. A deadline.** After it, the feature ships anyway and its requests fail until the infrastructure exists. More pressure, but it can hit a player who can't afford it yet.
+- **C. No effect.** Shipping only brings a bonus.
+
+Open, for later: the price of a split, which services each website has, services with their own database, and background work through a queue and workers (an email or an image doesn't make the user wait).
+
+### I-168: Upgrades the player deploys, app servers first (owner idea, 2026-12-27)
+
+Status: **Accepted (D185)** for the first version, with the word Deploy instead of Upgrade and a penalty for mixed versions. The rest ("Later" and the ideas at the end) stays proposed. Comes before I-167. Builds on I-020 (deploys), I-140 and I-160 (developers), I-144 (graceful stop), D109 (starts), D182 (users come and go).
+**Owner's idea:** components get upgrades, and deploying them is the player's job. App servers first, load balancers and databases later. App upgrades will come from the developers' work. An upgrade releases new features: a website that releases gets more users, one that doesn't gets fewer.
+
+LLM proposal for the first version:
+
+- **Releases:** each website's app has a version. Its developers publish a new one every 4 minutes or so, on their own for now.
+- **Deploy:** each app server shows the version it runs, with an Upgrade button when it's behind, straight to the latest. The server stops (1 s) and starts (5 s), and doesn't answer meanwhile. New app servers are placed with the latest version.
+- **One server or several:** with a single server, or all at once, the website is down for about 6 s. Behind a load balancer, one at a time, the others keep serving, but the stopped one still gets its share of requests until the health checks notice, about 3 s.
+- **Growth follows the version**, in place of D182's fixed +5% a minute for a healthy website: up to date +6%, one version behind +3%, two behind 0, three or more behind -3%, down to the loyal core. Failures still lose users as in D182.
+- **A website's version is the oldest one its app servers run**, so a release counts once it's deployed everywhere.
+
+Later: taking a server out of the load balancer before it stops (I-144 level 3) and rolling deploys as tech tree unlocks; bad releases and rollback (I-020); changes asked by either side (I-167) shipped inside a release; load balancer and database versions, which come from the software's vendor rather than the developers and bring fixes or speed rather than users (a database is upgraded replicas first, then a switchover).
+
+**Backward compatibility (owner idea, 2026-12-27):** an upgrade that reduces the effect of mixed versions. LLM proposal: a change asked of a website's developers (I-160), since it's code: its releases then keep working with the one before, so mixed versions fail nothing when they are one release apart, and as today when further apart.
+
+**Measured on 2026-12-27** (one seed, 20 minutes, 3 app servers behind a load balancer, 2,000 users at the start):
+
+| Deploys              | Users at the end | Money at the end (from $1,000) |
+| -------------------- | ---------------- | ------------------------------ |
+| Never                | 2,091            | $2,491                         |
+| Only one server      | 2,037            | $748                           |
+| One server at a time | 4,598            | $1,914                         |
+| All at once          | 4,743            | $2,082                         |
+
+- **One at a time isn't better than all at once:** each stop drops the requests in progress and those sent until the health checks notice, so three small failures cost about as much as one big one.
+- **Deploying costs money:** any deploy takes availability under 99% for the next 2 minutes, which halves the income (D179).
+- **LLM recommendation:** take the server out of the load balancer before it stops (I-144 level 3) in every deploy behind one, so one at a time loses nothing. A single server still has its short outage. Kept as a tech tree unlock instead, the early game would keep this problem.
+
+### I-169: One tech line for updates, moves and stops (owner idea, 2026-12-27)
+
+Status: **Accepted (D189)**, named Rollout I to III after "Maintenance" was refused (an update isn't maintenance).
+**Owner's idea:** updates with less downtime as an upgrade: first take the server out of the load balancer, wait for its pending requests, then stop it. It's close to the move upgrades, so maybe one common graceful stop instead of "Move x".
+
+LLM proposal: yes, one line of three, **Maintenance I to III**, for everything the player does on purpose: an update, a move, a Stop, a VM stop or resize.
+
+| Level                 | Update                                                        | Move                                                    | Stop, VM stop, resize        |
+| --------------------- | ------------------------------------------------------------- | ------------------------------------------------------- | ---------------------------- |
+| I, from the start     | stops at once, then starts: about 6 s down                    | stops, installs, starts: about 11 s down                | stops at once                |
+| II, **graceful stop** | leaves the load balancer, finishes its requests, then as in I | installs first, then the same graceful stop, and starts | leaves, finishes, then stops |
+| III, **start first**  | the new version starts beside the old one, then takes over    | the new copy starts on the new VM, then takes over      | as in II                     |
+
+- **An update already installs first** (D185), so Move II's install before the stop joins level II.
+- **Finishing requests** has a limit, 30 s as Kubernetes' default grace period; what's left then fails.
+- **II needs a second server:** with one, nobody serves while it restarts. **III doesn't**, but both copies share the VM for a few seconds: it needs the memory and CPU for two.
+- **Any component** finishes its requests; only those behind a load balancer can leave it first.
+- **Price:** II cheaper than Move II's 25 points, about 10, since updates come every 4 minutes and don't pay without it (I-168); III stays at 80.
+- Crashes and kills never go through it.
 
 ### I-012: Request types with dependencies
 

@@ -1,15 +1,16 @@
 import { markChanged } from '../changes';
 import { SIM_CONFIG } from '../config';
 import type { DeepReadonly, SimState, WebsiteNode } from '../types';
+import { releasesBehind } from './releases';
 import { websiteTraffic } from './websiteTraffic';
 
 /**
  * Users who come and go on their own (D169, D182): a website that serves nearly all of its requests
- * gains users, a failing one loses them in proportion to its failures, down to a loyal core. So the
- * load always falls back to what the infrastructure holds.
+ * gains users while its releases are deployed (D185), a failing one loses them in proportion to its
+ * failures, down to a loyal core. So the load always falls back to what the infrastructure holds.
  */
 
-type UsersView = DeepReadonly<Pick<SimState, 'time' | 'latencyHistory'>>;
+type UsersView = DeepReadonly<Pick<SimState, 'time' | 'latencyHistory' | 'nodes' | 'vms' | 'outgoing'>>;
 
 /** Once per metrics window, after the window's requests are in the latency history. */
 export function advanceUsers(state: SimState, seconds: number): void {
@@ -35,11 +36,16 @@ export function recentFailedShare(state: UsersView, websiteId: string): number |
 }
 
 /** Users a website gains (or loses, below 0) a minute right now; 0 at its limits or without traffic. */
-export function userChangePerMinute(state: UsersView, website: Pick<WebsiteNode, 'id' | 'users'>): number {
+export function userChangePerMinute(
+  state: UsersView,
+  website: DeepReadonly<Pick<WebsiteNode, 'id' | 'users' | 'release'>>,
+): number {
   const { healthyShare, growthPerMinute, lossPerMinute, loyalCore } = SIM_CONFIG.users;
   const failed = recentFailedShare(state, website.id);
   if (failed === null) return 0;
-  if (1 - failed >= healthyShare)
-    return website.users >= SIM_CONFIG.website.maxUsers ? 0 : website.users * growthPerMinute;
-  return website.users <= loyalCore ? 0 : -website.users * lossPerMinute * failed;
+  const behind = Math.min(releasesBehind(state, website), growthPerMinute.length - 1);
+  const share = 1 - failed >= healthyShare ? (growthPerMinute[behind] ?? 0) : -lossPerMinute * failed;
+  if (share > 0 && website.users >= SIM_CONFIG.website.maxUsers) return 0;
+  if (share < 0 && website.users <= loyalCore) return 0;
+  return website.users * share;
 }

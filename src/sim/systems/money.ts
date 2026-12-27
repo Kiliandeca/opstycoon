@@ -7,7 +7,7 @@ import { websiteTraffic } from './websiteTraffic';
 
 /**
  * Money (D171, D172, D179): each served request pays, multiplied by the website's availability, and
- * each VM costs money for as long as it exists. Below zero the player can't grow the infrastructure;
+ * each VM costs money for as long as it exists, unless it's stopped (D188). Below zero the player can't grow the infrastructure;
  * at the debt limit the cloud provider stops VMs until the income covers the rest.
  */
 
@@ -25,7 +25,7 @@ export function advanceMoney(state: SimState, seconds: number): void {
     income.push({ websiteId: node.id, amount });
   }
   const vms = [...state.vms.values()]
-    .filter((vm) => !vm.suspended)
+    .filter(isBilled)
     .map((vm) => ({ vm, cost: (vmCostPerMinute(vm.size) / 60) * seconds }));
   for (const { amount } of income) state.money += amount;
   for (const { cost } of vms) state.money -= cost;
@@ -41,10 +41,13 @@ export function vmCostPerMinute(sizeId: VmSizeId): number {
   return size.vcpus * SIM_CONFIG.money.perVcpuMinute * SIM_CONFIG.money.familyFactor[size.family];
 }
 
-/** What every VM costs a minute. One that is down still costs; one the provider stopped doesn't. */
+/** One that crashed still costs; one stopped by the player (D188) or by the provider doesn't. */
+export const isBilled = (vm: Pick<Vm, 'stopped' | 'suspended'>): boolean => !vm.stopped && !vm.suspended;
+
+/** What every VM costs a minute. */
 export function serverCostPerMinute(state: Pick<MoneyView, 'vms'>): number {
   let cost = 0;
-  for (const vm of state.vms.values()) if (!vm.suspended) cost += vmCostPerMinute(vm.size);
+  for (const vm of state.vms.values()) if (isBilled(vm)) cost += vmCostPerMinute(vm.size);
   return cost;
 }
 
@@ -86,7 +89,8 @@ export function incomePerMinute(state: MoneyView): number {
 
 /**
  * Whether the player may have a VM of this size running, on top of the others (D179). Always with
- * money; in debt only as the one smallest VM, so the player can never be stuck (D169).
+ * money; in debt only as the one smallest VM, so the player can never be stuck (D169). A VM the player
+ * stopped counts as one of the others: stopping one doesn't make room for a new one (D188).
  */
 export function canAffordVm(state: Pick<MoneyView, 'vms' | 'money'>, size: VmSizeId, vmId?: string): Result {
   if (state.money >= 0) return { ok: true };
@@ -111,7 +115,7 @@ const IN_DEBT = 'You are in debt: get back above $0 first';
  */
 export function nextProviderStop(state: MoneyView): DeepReadonly<Vm> | null {
   if (state.money > -SIM_CONFIG.money.debtLimit + 1e-9) return null;
-  const running = [...state.vms.values()].filter((vm) => !vm.suspended);
+  const running = [...state.vms.values()].filter(isBilled);
   const smallest = vmCostPerMinute(SIM_CONFIG.resources.defaultVmSize);
   if (running.length === 0) return null;
   if (running.length === 1 && running.every((vm) => vmCostPerMinute(vm.size) <= smallest)) return null;

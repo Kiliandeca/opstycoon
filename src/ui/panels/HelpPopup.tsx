@@ -55,13 +55,18 @@ export function HelpPopup() {
         <li>Drag components from the bar at the bottom onto the diagram.</li>
         <li>Wire them by dragging from a right handle to a left handle. Invalid wires are refused.</li>
         <li>
-          Click a node to inspect it. Double-click to kill or restart it, or use Restart on a crashed node: it
-          comes back once it has started, which takes longer for heavy software.
+          Click a node to inspect it, and to stop it. Use Start or Restart on a node that is down: it comes
+          back once it has started, which takes longer for heavy software.
         </li>
         <li>Press Delete or Backspace to remove the selection.</li>
         <li>
           A website that works well gains users, and so traffic. One that fails loses them, faster. Click it
           to see how many come or go.
+        </li>
+        <li>
+          A website&apos;s developers release a new version every few minutes. Update each app server with the
+          button on it: a website that falls behind stops gaining users, and one that runs mixed versions for
+          more than a minute fails some requests.
         </li>
         <li>
           Each website has its own app server tile. Its app needs Postgres or MySQL, and maybe Redis as a
@@ -77,7 +82,7 @@ export function HelpPopup() {
           inside. Postgres, MySQL and Elasticsearch nodes group the same way, within one cluster.
         </li>
         <li>
-          Kill an app server and watch the load balancer route around it. Kill a database primary: queries
+          Stop an app server and watch the load balancer route around it. Stop a database primary: queries
           fail until you click a replica and Promote it.
         </li>
         <li>

@@ -23,6 +23,7 @@ import {
   setNodeUp,
   setWebsiteTtl,
   setWebsiteUsers,
+  stopNode,
   type Result,
 } from './topology';
 import type {
@@ -43,8 +44,10 @@ import { startDnsOutage } from './systems/dns';
 import { runOomKiller } from './resources';
 import { beginStart } from './starts';
 import { unlearnTech, unlockTech } from './techTree';
+import { deployRelease } from './systems/deploys';
+import { publishNow } from './systems/releases';
 import { canAffordVm } from './systems/money';
-import { createVm, moveVm, removeVm, renameVm, setHost, setVmSize, setVmUp } from './vms';
+import { createVm, moveVm, removeVm, renameVm, setHost, setVmSize, setVmUp, stopVm } from './vms';
 
 /**
  * Everything the player can do to the world. The UI never mutates state directly; it dispatches
@@ -90,7 +93,13 @@ export type Command =
   /** Move a whole group: its members' top-left corner goes to `position`. */
   | { readonly type: 'moveGroup'; readonly groupId: GroupId; readonly position: Position }
   | { readonly type: 'setNodeUp'; readonly nodeId: NodeId; readonly up: boolean }
+  /** Stop a component on purpose (D187); `setNodeUp` starts it. */
+  | { readonly type: 'stopNode'; readonly nodeId: NodeId }
   | { readonly type: 'setWebsiteUsers'; readonly nodeId: NodeId; readonly users: number }
+  /** Deploy its website's latest release on an app server (D185). */
+  | { readonly type: 'deployRelease'; readonly nodeId: NodeId }
+  /** Debug: a website's developers publish their next release now (D187). */
+  | { readonly type: 'publishRelease'; readonly nodeId: NodeId }
   /** A website's DNS TTL, one of the presets (D044). */
   | { readonly type: 'setWebsiteTtl'; readonly nodeId: NodeId; readonly ttlSeconds: number }
   /** Its DNS provider goes down for a fixed time (D042, D043). */
@@ -111,6 +120,8 @@ export type Command =
   | { readonly type: 'moveVm'; readonly vmId: VmId; readonly position: Position }
   /** Kill or repair a VM: everything on it stops or comes back (D038). */
   | { readonly type: 'setVmUp'; readonly vmId: VmId; readonly up: boolean }
+  /** Stop a VM on purpose (D187); `setVmUp` starts it. */
+  | { readonly type: 'stopVm'; readonly vmId: VmId }
   | { readonly type: 'setVmSize'; readonly vmId: VmId; readonly size: VmSizeId }
   /** Delete an empty VM (D038). */
   | { readonly type: 'removeVm'; readonly vmId: VmId }
@@ -194,6 +205,14 @@ function runCommand(state: SimState, command: Command): CommandResult {
       return moveGroup(state, command.groupId, command.position);
     case 'setNodeUp':
       return setNodeUp(state, command.nodeId, command.up);
+    case 'publishRelease':
+      return publishNow(state, command.nodeId);
+    case 'stopNode':
+      return stopNode(state, command.nodeId);
+    case 'stopVm':
+      return stopVm(state, command.vmId);
+    case 'deployRelease':
+      return deployRelease(state, command.nodeId);
     case 'setWebsiteUsers':
       return setWebsiteUsers(state, command.nodeId, command.users);
     case 'setWebsiteTtl':

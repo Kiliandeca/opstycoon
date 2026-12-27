@@ -6,6 +6,7 @@ import { allocateHeap, chargeDemand, requestCpuSeconds, requestHeapMb } from '..
 import { isSql } from '../clusters';
 import { SIM_CONFIG } from '../config';
 import { applyWrite, writeRatioOf } from '../databases';
+import { acceptsWhileDraining } from '../rollouts';
 import type { Rng } from '../rng';
 import { edgeIdOf, outgoingNodes } from '../topology';
 import { hopNetworkSeconds } from '../network';
@@ -158,7 +159,7 @@ export function advancePackets(state: SimState, rng: Rng, dt: number): void {
 function arrive(state: SimState, ctx: RoutingContext, packet: Packet): boolean {
   const node = state.nodes.get(packet.to);
   if (!node) return false;
-  if (!isRunning(state, node)) {
+  if (!isRunning(state, node) || !acceptsWhileDraining(state, node, packet, SIM_CONFIG.hopSeconds)) {
     recordFailure(state, node, packet, 'nodeDown');
     return false;
   }

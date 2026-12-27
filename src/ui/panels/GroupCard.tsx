@@ -3,8 +3,10 @@ import { isSql, searchNodeRole, type Group, type ReadonlySimNode, type ReadonlyS
 import { cx } from '../classNames';
 import { formatRate } from '../presenters/format';
 import { presentGroup } from '../presenters/groupPresenter';
+import { formatVersion, pendingVersion } from '../presenters/releasePresenter';
 import { sqlRoleName } from '../presenters/nodePresenter';
 import { useSimulation } from '../simulation/hooks';
+import { UpdateButton } from './UpdateButton';
 import styles from './Inspector.module.css';
 import { PinButton } from './PinButton';
 import { DRAG_HANDLE } from './useDraggableCard';
@@ -87,6 +89,8 @@ export function GroupCard({ state, group, onClose, pinned, onTogglePin }: Props)
                   >
                     Promote
                   </button>
+                ) : pendingVersion(state, node) !== null ? (
+                  <UpdateButton className={styles.button} node={node} />
                 ) : (
                   <span className={styles.ok}>running</span>
                 )
@@ -102,8 +106,16 @@ export function GroupCard({ state, group, onClose, pinned, onTogglePin }: Props)
                       ? { kind: 'vm', id: member.host.id }
                       : { kind: 'node', id: node.id }
                   }
-                  label={member.hostDown ? 'Reboot VM' : 'Restart'}
-                  title={member.hostDown && member.host ? `Reboot VM ${member.host.name}` : undefined}
+                  label={
+                    member.hostDown
+                      ? member.host?.stopped
+                        ? 'Start VM'
+                        : 'Reboot VM'
+                      : node.stopped
+                        ? 'Start'
+                        : 'Restart'
+                  }
+                  title={member.hostDown && member.host ? `It boots ${member.host.name}` : undefined}
                 />
               )}
             </li>
@@ -139,9 +151,10 @@ export function GroupCard({ state, group, onClose, pinned, onTogglePin }: Props)
   );
 }
 
-/** A cluster member's role, followed by " · " (D096); empty for other kinds. */
+/** A cluster member's role (D096), or an app server's version (D185), followed by " · "; empty for other kinds. */
 function memberRole(state: ReadonlySimState, node: ReadonlySimNode): string {
   if (isSql(node)) return `${sqlRoleName(node.type, node.role)} · `;
+  if (node.type === 'appServer') return `${formatVersion(node.release)} · `;
   if (node.type === 'elasticsearch') return searchNodeRole(state, node.id)?.master ? 'master · ' : '';
   return '';
 }

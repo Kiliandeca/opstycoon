@@ -14,7 +14,14 @@ import type { Result } from './vms';
  * - `planned`: an idea shown for its place in the tree, not designed yet, so it can't be unlocked.
  */
 
-export type TechTheme = 'vms' | 'moves' | 'loadBalancer' | 'databases' | 'cache' | 'search' | 'observability';
+export type TechTheme =
+  | 'vms'
+  | 'rollouts'
+  | 'loadBalancer'
+  | 'databases'
+  | 'cache'
+  | 'search'
+  | 'observability';
 
 export type TechStatus = 'built' | 'upgrade' | 'planned';
 
@@ -39,10 +46,10 @@ export interface TechEntry {
 /** An entry as written: its tier comes from its parent's. */
 type Draft = Omit<TechEntry, 'tier' | 'price'> & { readonly sameRing?: boolean };
 
-/** The upgrades that change the engine today: the faster moves (D155), the VM sizes (D164) and auto reboot (D167). */
+/** The upgrades that change the engine today: the better rollouts (D189), the VM sizes (D164) and auto reboot (D167). */
 export type UpgradeId =
-  | 'moveInstallFirst'
-  | 'moveStartFirst'
+  | 'rolloutGraceful'
+  | 'rolloutStartFirst'
   | 'vmAutoReboot'
   | `vm${2 | 3 | 4 | 5 | 6}`
   | `vmMemory${1 | 2 | 3 | 4}`
@@ -70,27 +77,27 @@ export const TECH_TREE: readonly TechEntry[] = withTiers([
   entry('vmAutoReboot', 'vms', 'vms', 'Auto reboot', 'A VM that dies reboots on its own.', 'upgrade'),
 
   entry(
-    'moveStopFirst',
+    'rolloutStopFirst',
     TECH_ROOT,
-    'moves',
-    'Move I',
-    'A move stops the component, installs it on the new VM, then starts it there. Down the whole time.',
+    'rollouts',
+    'Rollout I',
+    'An update or a move stops the component at once, then starts it. Down the whole time.',
     'built',
   ),
   entry(
-    'moveInstallFirst',
-    'moveStopFirst',
-    'moves',
-    'Move II',
-    'A move installs on the new VM while the old copy keeps serving, then stops it and starts the new one. Down only for the stop and the start.',
+    'rolloutGraceful',
+    'rolloutStopFirst',
+    'rollouts',
+    'Rollout II',
+    'Graceful stop: an update, a move or a stop first leaves the load balancer and finishes its pending requests. A move also installs before it stops.',
     'upgrade',
   ),
   entry(
-    'moveStartFirst',
-    'moveInstallFirst',
-    'moves',
-    'Move III',
-    'A move installs and starts on the new VM while the old copy serves, then the wires follow the new copy and the old one stops. No downtime.',
+    'rolloutStartFirst',
+    'rolloutGraceful',
+    'rollouts',
+    'Rollout III',
+    'An update or a move starts the new copy while the old one serves, then switches. No downtime, but it needs room for both.',
     'upgrade',
   ),
 
@@ -101,14 +108,6 @@ export const TECH_TREE: readonly TechEntry[] = withTiers([
     'Load balancer',
     'Spread traffic over app servers, with health checks.',
     'built',
-  ),
-  entry(
-    'lbDrain',
-    'loadBalancer',
-    'loadBalancer',
-    'Drain',
-    'Take a backend out of the load balancer before stopping it.',
-    'planned',
   ),
   entry(
     'lbRetries',
@@ -265,12 +264,12 @@ export function isSizeUnlocked(state: TechView, sizeId: VmSizeId): boolean {
   return size !== undefined && isUnlocked(state, sizeTechId(size));
 }
 
-/** How a move goes (D155): the best way unlocked. */
-export type MoveMode = 'stopFirst' | 'installFirst' | 'startFirst';
+/** How an update or a move goes (D155, D189): the best way unlocked. */
+export type RolloutMode = 'stopFirst' | 'installFirst' | 'startFirst';
 
-export function moveMode(state: TechView): MoveMode {
-  if (isUnlocked(state, 'moveStartFirst')) return 'startFirst';
-  if (isUnlocked(state, 'moveInstallFirst')) return 'installFirst';
+export function rolloutMode(state: TechView): RolloutMode {
+  if (isUnlocked(state, 'rolloutStartFirst')) return 'startFirst';
+  if (isUnlocked(state, 'rolloutGraceful')) return 'installFirst';
   return 'stopFirst';
 }
 

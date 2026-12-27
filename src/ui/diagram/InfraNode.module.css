@@ -38,6 +38,12 @@
   border-left-color: var(--accent);
 }
 
+/* Stopped by the player (D187): it doesn't answer, but nothing is wrong. */
+.stopped {
+  border-color: var(--color-handle);
+  background: var(--color-bg);
+}
+
 .down .title {
   text-decoration: line-through;
 }

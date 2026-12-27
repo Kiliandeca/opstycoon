@@ -10,6 +10,8 @@ interface Props {
   readonly target: RestartTarget;
   readonly label: string;
   readonly title?: string;
+  /** Stopped by the player (D187): not in the color of a failure. */
+  readonly calm?: boolean;
 }
 
 /**
@@ -17,7 +19,7 @@ interface Props {
  * Clicking it restarts at once: the node then shows its start, the VM its boot. With Auto reboot
  * (D167), a down VM's counts down to its own reboot, and a click doesn't wait for it.
  */
-export function RestartButton({ target, label, title }: Props) {
+export function RestartButton({ target, label, title, calm = false }: Props) {
   const simulation = useSimulation();
   const isVm = target.kind === 'vm';
   useTicking(isVm);
@@ -31,7 +33,7 @@ export function RestartButton({ target, label, title }: Props) {
     <div className={styles.overlay}>
       <button
         type="button"
-        className={cx(styles.button, 'nodrag', 'nopan')}
+        className={cx(styles.button, calm && styles.calm, 'nodrag', 'nopan')}
         onClick={onClick}
         onDoubleClick={(event) => event.stopPropagation()}
         title={seconds === null ? title : 'It reboots on its own; click to reboot it now'}
@@ -46,16 +48,23 @@ export function RestartButton({ target, label, title }: Props) {
  * The same button while a component starts (D111): one bar over the whole sequence, a move's
  * stop, an install and the start (D155 to D157), its text naming the phase ("Stopping",
  * "Installing", "Starting"), or "Restarting" after the OOM killer. It only shows progress: nothing
- * to click.
+ * to click. `compact`: small, inside a component's row in the infrastructure view (D191).
  */
-export function StartingButton({ nodeId }: { nodeId: NodeId }) {
+export function StartingButton({ nodeId, compact = false }: { nodeId: NodeId; compact?: boolean }) {
   const simulation = useSimulation();
   const node = simulation.getState().nodes.get(nodeId);
-  useTicking(node?.starting !== undefined || node?.relocating !== undefined);
+  useTicking(node?.starting !== undefined || node?.relocating !== undefined || node?.draining !== undefined);
   // Waiting to be launched again after the OOM killer (D114): the node shows OOM killed meanwhile.
   const progress = node && startProgressOf(node);
   if (!progress) return null;
-  return <Progress label={progress.label} remaining={progress.remaining} total={progress.total} />;
+  return (
+    <Progress
+      label={progress.label}
+      remaining={progress.remaining}
+      total={progress.total}
+      compact={compact}
+    />
+  );
 }
 
 /**
@@ -85,17 +94,31 @@ function useTicking(active: boolean): void {
  * A start or boot in progress: the button fills from left to right with a countdown (D095). Its
  * width follows the game time (D110), so it pauses with the game and speeds up at 2× and 4×.
  */
-function Progress({ label, remaining, total }: { label: string; remaining: number; total: number }) {
-  const fraction = Math.min(1, Math.max(0, 1 - remaining / total));
+function Progress({
+  label,
+  remaining,
+  total,
+  compact = false,
+}: {
+  label: string;
+  remaining: number | null;
+  total: number;
+  compact?: boolean;
+}) {
+  const fraction = Math.min(1, remaining === null ? 0 : Math.max(0, 1 - remaining / total));
   const style = { transform: `scaleX(${fraction})` } as CSSProperties;
-  return (
-    <div className={styles.overlay}>
-      <div className={cx(styles.button, styles.progress)} role="status" aria-live="polite">
-        <span className={styles.fill} style={style} />
-        <span className={styles.label}>
-          {label} {Math.max(1, Math.ceil(remaining))}s
-        </span>
-      </div>
+  const bar = (
+    <div
+      className={cx(styles.button, styles.progress, compact && styles.compact)}
+      role="status"
+      aria-live="polite"
+    >
+      <span className={styles.fill} style={style} />
+      <span className={styles.label}>
+        {label}
+        {remaining !== null && ` ${Math.max(1, Math.ceil(remaining))}s`}
+      </span>
     </div>
   );
+  return compact ? bar : <div className={styles.overlay}>{bar}</div>;
 }

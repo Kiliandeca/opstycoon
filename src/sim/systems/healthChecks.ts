@@ -33,6 +33,8 @@ export function runHealthChecks(state: SimState, dt: number): void {
 function probeBackends(state: SimState, lb: LoadBalancerNode): void {
   for (const backendId of Object.keys(lb.backends)) {
     const backend = state.nodes.get(backendId);
+    // Taken out for maintenance (D189): not checked, like a server in HAProxy's `maint` state.
+    if (backend?.drained) continue;
     if (!backend || !isRunning(state, backend)) {
       answerProbe(state, { lbId: lb.id, backendId }, false);
       continue;

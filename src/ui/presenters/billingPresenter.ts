@@ -5,6 +5,7 @@ import {
   incomeTier,
   serverCostPerMinute,
   SIM_CONFIG,
+  isBilled,
   vmCostPerMinute,
   vmSizeLabel,
   websiteAvailability,
@@ -208,7 +209,7 @@ function sumOf(samples: readonly Sample[], amountsOf: (sample: Sample) => Amount
 function costNowOf(state: ReadonlySimState, grouping: CostGrouping): Record<string, number> {
   const now: Record<string, number> = {};
   for (const vm of state.vms.values()) {
-    const cost = vm.suspended ? 0 : vmCostPerMinute(vm.size);
+    const cost = isBilled(vm) ? vmCostPerMinute(vm.size) : 0;
     const shares = grouping === 'type' ? costTypes(state, vm) : new Map([[vm.id, 1]]);
     for (const [id, share] of shares) now[id] = (now[id] ?? 0) + cost * share;
   }
@@ -311,14 +312,15 @@ const typeLabel = (type: CostType): string => TYPE_PLURAL[type];
 
 function typeDetail(state: ReadonlySimState, type: CostType): string {
   let count = 0;
-  for (const vm of state.vms.values()) if (!vm.suspended && costTypes(state, vm).has(type)) count++;
+  for (const vm of state.vms.values()) if (isBilled(vm) && costTypes(state, vm).has(type)) count++;
   return `${count} ${count === 1 ? 'VM' : 'VMs'}`;
 }
 
 function vmDetail(state: ReadonlySimState, id: string): string {
   const vm = state.vms.get(id);
   if (!vm) return 'deleted';
-  return vm.suspended ? `${vmSizeLabel(vm.size)} · stopped for debt` : vmSizeLabel(vm.size);
+  const size = vmSizeLabel(vm.size);
+  return vm.suspended ? `${size} · stopped for debt` : vm.stopped ? `${size} · stopped` : size;
 }
 
 function availabilityOf(state: ReadonlySimState, id: string): string {

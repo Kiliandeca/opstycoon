@@ -9,7 +9,9 @@ import { nodesOnVm, presentVmUsage, type VmLoadLevel } from '../presenters/vmPre
 import { useFlashWhenDone, useSimulation } from '../simulation/hooks';
 import { VM_BOX_WIDTH } from './geometry';
 import { CHIP_ATTRIBUTE, useInfraNodeSelection } from './infraSelection';
-import { BootingButton, RestartButton } from './RestartButton';
+import { ActionButton } from './ActionButton';
+import { NodeUpdateButton } from './NodeUpdateButton';
+import { BootingButton, RestartButton, StartingButton } from './RestartButton';
 import styles from './VmNode.module.css';
 import type { VmFlowNode } from './vmFlowMapping';
 
@@ -29,7 +31,9 @@ function VmNodeView({ data, selected }: NodeProps<VmFlowNode>) {
   if (!vm) return null;
   const nodes = nodesOnVm(state, vm.id);
   // Components moving here while they still serve from their old VM (D155's upgrades, D163).
-  const incoming = [...state.nodes.values()].filter((node) => node.up && node.relocating?.to === vm.id);
+  const incoming = [...state.nodes.values()].filter(
+    (node) => node.up && node.relocating?.to === vm.id && node.vmId !== vm.id,
+  );
   // A booting VM shows its OS starting (D122).
   const usage = vm.up || vm.booting || vm.stopping ? presentVmUsage(state, vm.id) : null;
 
@@ -51,7 +55,7 @@ function VmNodeView({ data, selected }: NodeProps<VmFlowNode>) {
     <div
       className={cx(
         styles.vm,
-        !vm.up && styles.down,
+        !vm.up && (vm.stopped ? styles.stopped : styles.down),
         selected && styles.selected,
         dropping && styles.dropping,
         justBooted && styles.repaired,
@@ -69,19 +73,31 @@ function VmNodeView({ data, selected }: NodeProps<VmFlowNode>) {
         <span
           className={cx(
             styles.state,
-            !vm.up && (vm.booting || vm.stopping ? styles.stateTransition : styles.stateDown),
+            !vm.up && (vm.booting || vm.stopping || vm.stopped ? styles.stateTransition : styles.stateDown),
           )}
         >
-          {vm.up
-            ? 'running'
-            : vm.stopping
-              ? 'stopping'
-              : vm.booting
-                ? 'booting'
-                : vm.suspended
-                  ? 'stopped'
-                  : 'down'}
+          {vm.draining
+            ? 'draining'
+            : vm.up
+              ? 'running'
+              : vm.stopping
+                ? 'stopping'
+                : vm.booting
+                  ? 'booting'
+                  : vm.suspended || vm.stopped
+                    ? 'stopped'
+                    : 'down'}
         </span>
+        {vm.up && vm.draining?.then.kind !== 'stop' && (
+          <ActionButton
+            className={styles.onHover}
+            look="quiet"
+            command={{ type: 'stopVm', vmId: vm.id }}
+            title="Stop this VM and everything on it, until you start it. It costs nothing meanwhile"
+          >
+            Stop
+          </ActionButton>
+        )}
       </div>
       {usage && (
         <div className={styles.usage}>
@@ -107,7 +123,7 @@ function VmNodeView({ data, selected }: NodeProps<VmFlowNode>) {
                 {...{ [CHIP_ATTRIBUTE]: node.id }}
                 className={cx(
                   styles.chip,
-                  !view.running && !view.starting && styles.chipDown,
+                  !view.running && !view.starting && view.tone !== 'stopped' && styles.chipDown,
                   // A component installing on this VM is not there yet: a dashed ghost (D155, D156).
                   view.starting === 'installing' && styles.chipGhost,
                   chipSelection.selectedNodeId === node.id && styles.chipSelected,
@@ -122,7 +138,7 @@ function VmNodeView({ data, selected }: NodeProps<VmFlowNode>) {
                 style={{ '--accent': accent } as CSSProperties}
                 draggable
                 onDragStart={(event) => startHostDrag(event, node.id)}
-                title={`${view.typeName} ${node.label}${node.up ? '' : ' (crashed)'}: click for its details, drag onto another VM to move it`}
+                title={`${view.typeName} ${node.label}${node.up ? '' : node.stopped ? ' (stopped)' : ' (crashed)'}: click for its details, drag onto another VM to move it`}
               >
                 <span className={styles.chipTag}>{tag}</span>
                 <span className={styles.chipLabel}>{node.label}</span>
@@ -132,15 +148,28 @@ function VmNodeView({ data, selected }: NodeProps<VmFlowNode>) {
                     {view.subtitle}
                   </span>
                 )}
-                {view.starting ? (
-                  <span className={styles.chipStarting}>{view.starting}</span>
-                ) : view.movingTo ? (
-                  // Still serving here while it moves (D155's upgrades): where it goes.
+                {view.movingTo && node.relocating ? (
+                  // Still serving here while it moves (D155's upgrades): where it goes, with its progress there.
                   <span className={styles.chipStarting}>→ {view.movingTo.name}</span>
+                ) : view.starting || view.moving ? (
+                  <StartingButton nodeId={node.id} compact />
                 ) : (
-                  (!node.up || node.oomKilled) && (
-                    <span className={styles.chipState}>{node.oomKilled ? 'OOM killed' : 'crashed'}</span>
+                  // Its button says it's down when it can be brought back from here (D190).
+                  ((!node.up && !vm.up) || node.oomKilled) && (
+                    <span className={node.stopped ? styles.chipStarting : styles.chipState}>
+                      {node.oomKilled ? 'OOM killed' : node.stopped ? 'stopped' : 'crashed'}
+                    </span>
                   )
+                )}
+                <NodeUpdateButton nodes={[node]} />
+                {vm.up && !node.up && (
+                  <ActionButton
+                    command={{ type: 'setNodeUp', nodeId: node.id, up: true }}
+                    title={`${node.stopped ? 'Start' : 'Restart'} ${node.label}`}
+                    look={node.stopped ? 'quiet' : 'main'}
+                  >
+                    {node.stopped ? 'Start' : 'Restart'}
+                  </ActionButton>
                 )}
               </li>
             );
@@ -173,23 +202,24 @@ function VmNodeView({ data, selected }: NodeProps<VmFlowNode>) {
                     {view.subtitle}
                   </span>
                 )}
-                <span className={styles.chipStarting}>{view.moving}</span>
+                <StartingButton nodeId={node.id} compact />
               </li>
             );
           })}
         </ul>
       )}
-      {vm.booting || vm.stopping ? (
+      {vm.booting || vm.stopping || vm.draining ? (
         <BootingButton vmId={vm.id} />
       ) : (
         !vm.up && (
           <RestartButton
             target={{ kind: 'vm', id: vm.id }}
-            label={vm.suspended ? 'Start' : 'Reboot'}
+            label={vm.suspended || vm.stopped ? 'Start' : 'Reboot'}
+            calm={vm.stopped}
             title={
               vm.suspended
                 ? 'Stopped by the cloud provider for debt: start it once you are above $0'
-                : 'Reboot the VM: it boots, then everything on it starts'
+                : 'It boots, then everything on it starts'
             }
           />
         )

@@ -28,6 +28,21 @@ describe('presentNode', () => {
     expect(v.badges).toContain('down');
   });
 
+  it('tells a stopped node or VM from a failed one (D187)', () => {
+    const s = sim();
+    expect(s.dispatch({ type: 'stopNode', nodeId: 'app-1' })).toEqual({ ok: true });
+    s.dispatch({ type: 'stopVm', vmId: 'vm-db' });
+    expect(view(s, 'app-1')).toMatchObject({ tone: 'stopped', running: false });
+    expect(view(s, 'app-1').badges).toContain('stopped');
+    expect(view(s, 'pg-2')).toMatchObject({ tone: 'stopped', running: false });
+    expect(view(s, 'pg-2').badges).toContain('db-1 stopped');
+    s.dispatch({ type: 'setNodeUp', nodeId: 'app-1', up: true });
+    expect(view(s, 'app-1').tone).toBe('starting');
+    // Killed after that, it's a failure again.
+    s.dispatch({ type: 'setNodeUp', nodeId: 'app-1', up: false });
+    expect(view(s, 'app-1').tone).toBe('down');
+  });
+
   it('shows a component whose VM is down, naming the VM (D038)', () => {
     const s = sim();
     s.dispatch({ type: 'setVmUp', vmId: 'vm-db', up: false });

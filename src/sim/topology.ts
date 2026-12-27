@@ -1,4 +1,5 @@
 import { beginStart } from './starts';
+import { stopFor, takeDown } from './rollouts';
 import { markChanged, markTopologyChanged } from './changes';
 import { clusterMembers, clustersOfApp, isSql, joinCluster, newClusterName } from './clusters';
 import type { NodeParams } from './components/definition';
@@ -378,17 +379,30 @@ export function setNodeUp(state: SimState, nodeId: NodeId, up: boolean): Result 
   // A website is where the traffic comes from, not a server: it can't crash (same as Users before D019).
   if (node.type === 'website') return error('A website cannot be killed');
   if (node.up === up) return OK;
-  node.up = up;
-  delete node.oomKilled;
-  // A repaired component starts before it answers (D109); a killed one stops starting.
-  if (up) beginStart(state, node, 'start');
-  else {
-    delete node.starting;
-    delete node.relocating;
+  if (!up) {
+    takeDown(state, node);
+    return OK;
   }
+  node.up = true;
+  delete node.oomKilled;
+  delete node.stopped;
+  // A repaired component starts before it answers (D109).
+  beginStart(state, node, 'start');
   // Promote already demotes a former primary; this is a guard (D031).
-  if (up) demoteIfOtherPrimary(state, node);
+  demoteIfOtherPrimary(state, node);
   markChanged(state, node);
+  return OK;
+}
+
+/** The player stops a component on purpose (D187), gracefully once unlocked (D189). */
+export function stopNode(state: SimState, nodeId: NodeId): Result {
+  const node = state.nodes.get(nodeId);
+  if (node?.type === 'website') return error('A website cannot be stopped');
+  if (node && !node.up) return error('It is already down');
+  if (node?.draining && node.draining.then.kind !== 'deploy' && node.draining.then.kind !== 'move')
+    return error('It is already stopping');
+  if (!node) return error('Unknown node');
+  stopFor(state, node, { kind: 'stop' });
   return OK;
 }
 

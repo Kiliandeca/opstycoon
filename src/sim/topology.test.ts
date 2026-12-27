@@ -12,6 +12,7 @@ import {
   removeNode,
   setNodeUp,
   setWebsiteUsers,
+  stopNode,
 } from './topology';
 
 const origin = { x: 0, y: 0 };
@@ -116,9 +117,10 @@ describe('websites', () => {
     expect(setWebsiteUsers(state, lb.id, 10).ok).toBe(false);
   });
 
-  it('cannot be killed', () => {
+  it('cannot be killed or stopped', () => {
     const { state, site } = world();
     expect(setNodeUp(state, site.id, false).ok).toBe(false);
+    expect(stopNode(state, site.id).ok).toBe(false);
     expect(site.up).toBe(true);
   });
 });

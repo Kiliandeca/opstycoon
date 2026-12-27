@@ -98,11 +98,13 @@
 
 .actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
   margin-top: 4px;
 }
 
 .button {
+  white-space: nowrap;
   composes: button from '../controls.module.css';
 }
 
@@ -120,9 +122,31 @@
   font-size: 12px;
 }
 
+.debugButton {
+  align-self: flex-start;
+  padding: 4px 10px;
+  border: 1px dashed var(--color-handle);
+  border-radius: 6px;
+  background: none;
+  color: var(--color-muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.debugButton:hover {
+  color: var(--color-text);
+}
+
 .slider {
   width: 100%;
   accent-color: var(--color-focus);
+}
+
+.version {
+  font-family: ui-monospace, monospace;
+  font-size: 0.85em;
+  color: var(--color-muted);
 }
 
 .warningText {

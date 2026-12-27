@@ -34,7 +34,7 @@ describe('start button and phases (D155 to D157)', () => {
 
   it('fills one bar over an install first move, while it still serves (D163)', () => {
     const sim = starterSim();
-    sim.dispatch({ type: 'unlockTech', techId: 'moveInstallFirst' });
+    sim.dispatch({ type: 'unlockTech', techId: 'rolloutGraceful' });
     sim.dispatch({ type: 'setHost', nodeId: 'app-1', vmId: 'vm-app-2' });
     const node = () => {
       const found = sim.getState().nodes.get('app-1');
@@ -46,16 +46,19 @@ describe('start button and phases (D155 to D157)', () => {
     expect(movePhaseOf(node())).toBe('installing');
     expect(startProgressOf(node())).toEqual({ label: 'Installing', remaining: total, total });
     // Then the stop and the start continue the same bar.
+    // A drain in between has no countdown: it lasts as long as its pending requests (D189).
     run(sim, installSeconds + 0.1);
+    expect(startProgressOf(node())).toMatchObject({ label: 'Draining', remaining: null });
+    for (let i = 0; i < 1000 && node().draining; i++) sim.step();
     expect(startProgressOf(node())?.label).toBe('Stopping');
     expect(startProgressOf(node())?.total).toBe(total);
-    expect(startProgressOf(node())?.remaining).toBeCloseTo(total - installSeconds - 0.1, 1);
+    expect(startProgressOf(node())?.remaining).toBeCloseTo(total - installSeconds, 0);
   });
 
   it('fills one bar over a start first move: installing, then starting (D163)', () => {
     const sim = starterSim();
-    sim.dispatch({ type: 'unlockTech', techId: 'moveInstallFirst' });
-    sim.dispatch({ type: 'unlockTech', techId: 'moveStartFirst' });
+    sim.dispatch({ type: 'unlockTech', techId: 'rolloutGraceful' });
+    sim.dispatch({ type: 'unlockTech', techId: 'rolloutStartFirst' });
     sim.dispatch({ type: 'setHost', nodeId: 'app-1', vmId: 'vm-app-2' });
     const node = () => {
       const found = sim.getState().nodes.get('app-1');

@@ -1,0 +1,107 @@
+import { markChanged } from '../changes';
+import { SIM_CONFIG } from '../config';
+import { smoothNoise } from '../noise';
+import type { Result } from '../topology';
+import type { AppServerNode, DeepReadonly, NodeId, SimState, WebsiteNode } from '../types';
+import { isRunning } from '../vms';
+
+/**
+ * Releases and deploys (D185): a website's developers publish a new version of its app every few
+ * minutes, and the player deploys it on each app server. A release is a whole number, 0 for the
+ * first one. A website stands at the oldest release its app servers run.
+ */
+
+type WorldView = DeepReadonly<Pick<SimState, 'nodes' | 'vms' | 'outgoing'>>;
+type WebsiteView = DeepReadonly<WebsiteNode>;
+
+/**
+ * Seconds between a release and the next: around `everySeconds`, a little different each time. It
+ * hashes the website and the release, so it draws nothing from the simulation's RNG.
+ */
+export function secondsToNextRelease(websiteId: NodeId, release: number): number {
+  const { everySeconds, spreadShare } = SIM_CONFIG.releases;
+  return everySeconds * (1 + spreadShare * smoothNoise(`${websiteId}/release`, release, 1));
+}
+
+/** Once per metrics window: publish what's due, and time how long versions have been mixed. */
+export function advanceReleases(state: SimState, seconds: number): void {
+  for (const node of state.nodes.values()) {
+    if (node.type !== 'website') continue;
+    node.nextReleaseIn -= seconds;
+    if (node.nextReleaseIn <= 0) publish(state, node);
+    node.mixedSeconds = isMixed(servingReleases(state, node.id)) ? node.mixedSeconds + seconds : 0;
+  }
+}
+
+function publish(state: SimState, website: WebsiteNode): void {
+  website.release++;
+  website.nextReleaseIn = secondsToNextRelease(website.id, website.release);
+  markChanged(state, website);
+  for (const app of state.nodes.values())
+    if (app.type === 'appServer' && app.websiteId === website.id) markChanged(state, app);
+}
+
+/** Debug: publish a website's next release now, and wait a whole interval for the one after (D187). */
+export function publishNow(state: SimState, websiteId: NodeId): Result {
+  const website = state.nodes.get(websiteId);
+  if (website?.type !== 'website') return { ok: false, error: 'Only a website has releases' };
+  publish(state, website);
+  return { ok: true };
+}
+
+/** The release of each app server that answers this website's users: running, and wired to it. */
+export function servingReleases(state: WorldView, websiteId: NodeId): number[] {
+  const releases: number[] = [];
+  const seen = new Set<NodeId>([websiteId]);
+  const queue: NodeId[] = [websiteId];
+  for (let id = queue.pop(); id !== undefined; id = queue.pop()) {
+    for (const next of state.outgoing.get(id) ?? []) {
+      if (seen.has(next)) continue;
+      seen.add(next);
+      const node = state.nodes.get(next);
+      if (node?.type === 'loadBalancer') queue.push(next);
+      else if (node?.type === 'appServer' && node.websiteId === websiteId && isRunning(state, node))
+        releases.push(node.release);
+    }
+  }
+  return releases;
+}
+
+const isMixed = (releases: readonly number[]): boolean => releases.some((release) => release !== releases[0]);
+
+/** The release a website stands at: the oldest its app servers run; null when none answers. */
+export function websiteRelease(state: WorldView, websiteId: NodeId): number | null {
+  const releases = servingReleases(state, websiteId);
+  return releases.length === 0 ? null : Math.min(...releases);
+}
+
+/** How many releases a website is behind its developers; 0 when no app server answers. */
+export function releasesBehind(state: WorldView, website: Pick<WebsiteView, 'id' | 'release'>): number {
+  return Math.max(0, website.release - (websiteRelease(state, website.id) ?? website.release));
+}
+
+/**
+ * Share of a website's requests that fail because its app servers have run different versions for
+ * too long: a user's page comes from one version and its next request lands on another that doesn't
+ * understand it. In proportion to the odds that two requests land on different versions, so it's
+ * highest when versions are spread evenly. 0 during the grace that a rolling deploy needs.
+ */
+export function mismatchFailShare(
+  state: WorldView,
+  website: Pick<WebsiteView, 'id' | 'mixedSeconds'>,
+): number {
+  const { mixGraceSeconds, mixFailShare } = SIM_CONFIG.releases;
+  if (website.mixedSeconds <= mixGraceSeconds) return 0;
+  const releases = servingReleases(state, website.id);
+  const counts = new Map<number, number>();
+  for (const release of releases) counts.set(release, (counts.get(release) ?? 0) + 1);
+  let same = 0;
+  for (const count of counts.values()) same += (count / releases.length) ** 2;
+  return releases.length === 0 ? 0 : mixFailShare * (1 - same);
+}
+
+/** The release an app server can be deployed to, or null when it runs the latest or has no website. */
+export function pendingRelease(state: WorldView, app: DeepReadonly<AppServerNode>): number | null {
+  const website = app.websiteId === null ? undefined : state.nodes.get(app.websiteId);
+  return website?.type === 'website' && website.release > app.release ? website.release : null;
+}

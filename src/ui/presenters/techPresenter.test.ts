@@ -76,19 +76,19 @@ describe('the tech tab (D162, D163)', () => {
     const sim = starterSim();
     let nodes = byId(presentTechTree(sim.getState(), { onlyNext: false }));
     expect(nodes.get('loadBalancer')?.state).toBe('unlocked');
-    expect(nodes.get('moveInstallFirst')?.state).toBe('available');
-    expect(nodes.get('moveStartFirst')?.state).toBe('locked');
+    expect(nodes.get('rolloutGraceful')?.state).toBe('available');
+    expect(nodes.get('rolloutStartFirst')?.state).toBe('locked');
     expect(nodes.get('tracing')?.state).toBe('planned');
-    sim.dispatch({ type: 'unlockTech', techId: 'moveInstallFirst' });
+    sim.dispatch({ type: 'unlockTech', techId: 'rolloutGraceful' });
     nodes = byId(presentTechTree(sim.getState(), { onlyNext: false }));
-    expect(nodes.get('moveInstallFirst')?.state).toBe('unlocked');
-    expect(nodes.get('moveStartFirst')?.state).toBe('available');
+    expect(nodes.get('rolloutGraceful')?.state).toBe('unlocked');
+    expect(nodes.get('rolloutStartFirst')?.state).toBe('available');
   });
 
   it('with "only what\'s next", hides what is further than one step', () => {
     const nodes = byId(presentTechTree(starterSim().getState(), { onlyNext: true }));
-    expect(nodes.has('moveInstallFirst')).toBe(true);
-    expect(nodes.has('moveStartFirst')).toBe(false);
+    expect(nodes.has('rolloutGraceful')).toBe(true);
+    expect(nodes.has('rolloutStartFirst')).toBe(false);
     // Planned entries one step away still show, so the player sees where a branch goes.
     expect(nodes.has('vmAutoReboot')).toBe(true);
     expect(nodes.has('alerts')).toBe(true);

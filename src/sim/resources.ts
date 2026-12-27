@@ -389,6 +389,14 @@ export function vmUsage(state: DeepReadonly<SimState>, vmId: VmId): VmUsage | nu
   };
 }
 
+/** Whether a second copy of a component fits in its VM's memory, to start beside it (D189). */
+export function fitsBeside(state: DeepReadonly<SimState>, node: DeepReadonly<SimNode>): boolean {
+  const usage = node.vmId === null ? null : vmUsage(state, node.vmId);
+  const profile = memoryProfile(node);
+  if (!usage || !profile) return false;
+  return usage.memoryMb + freshResidentMb(profile, usage.size.memoryMb) <= usage.size.memoryMb;
+}
+
 // ---- Out of memory (D107) --------------------------------------------------------------------
 
 /**

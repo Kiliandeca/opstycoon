@@ -1199,6 +1199,8 @@ Append-only. Each entry: date, decision, why, and alternatives considered. To re
 
 ## D163: The tech tab: free instant unlocks in the sandbox, the planned tree, and the two faster moves built (2026-12-20)
 
+_(The Move entries became Rollout I to III: D189.)_
+
 - **Decision:** a third tab, **Tech**, next to Logical and Infrastructure, draws the global tech tree (D161) radially (D162).
   - **Unlocking:** while the game is a sandbox (D007), an upgrade is unlocked by a click, **free and instant**. _(It now costs tech points: D176.)_
   - **Content:** the whole tree from the mockup. What the game already has (VMs, the default move, load balancer, several load balancers, Redis, search and its index replicas, databases and read replicas, status, metrics, latency) is **unlocked from the start**. The designed upgrades, **Install first** and **Start first** (D155), can be unlocked, each after its parent. Everything else is shown as **planned**: in its place in the tree, not clickable.
@@ -1466,3 +1468,114 @@ Append-only. Each entry: date, decision, why, and alternatives considered. To re
   - Zero is always on the scale, so the line's height is the real amount; in debt, the scale goes below it.
   - Unlike the income graph, it includes the milestone bonuses: they show as steps.
   - It survives a reload with the rest of the billing history.
+
+## D185: Developers release, the player deploys (2026-12-27)
+
+- **Decision:** a first version of releases, for app servers only (I-168):
+  - Each website's developers **release** a new version of its app about every **4 minutes**, on their own for now.
+  - **Deploying** it on each app server is the player's job, with a button on the server. The server stops (1 s) and starts (5 s), and answers nothing meanwhile. A new app server comes with the latest version.
+  - **Users follow the releases**, in place of D182's 5% a minute for a healthy website: **+6%** up to date, **+3%** one release behind, **0** two behind, **-3%** three or more behind, never below the loyal core. The oldest version its app servers run is the one that counts.
+  - **Mixed versions kept too long are penalized:** some requests fail.
+  - The app server's details show its version as a small semver.
+- **Why:** The owner wants upgrades before services (I-167): deploying is the player's job, a website that releases gets more users and one that doesn't gets fewer, and leaving some servers behind must cost something. They asked for another word than "upgrade", which is for changes.
+- **Settled during implementation (to review):**
+  - **Words:** developers _release_, the player _deploys_: the button read "Deploy v1.3.0", then "Update" (D186).
+  - **Penalty:** after **60 s** of mixed versions, a request fails 10% of the time that two requests would land on different versions: about 5% with two versions half and half, 4.4% with one server in three. That also stops the growth and halves the income. The idea is real (a page from one version calls a server on another); the numbers are picked for gameplay.
+  - Only running app servers wired to the website count, for its version and for the mix.
+  - Every release is a new minor version, from `v1.0.0`. The time between two varies by up to 25%, different per website.
+  - A server that is down, starting or moving can't be deployed to. The new version is fetched before the stop, so there's no install time.
+  - A group's card shows each member's version and its own button: no "update all" yet.
+  - The website's card has a Latest release section: how many servers run it, and a warning while versions are mixed.
+- **To settle:** a trial (I-168) showed that deploying one server at a time doesn't pay more than all at once, and that deploying earns less money than never deploying over 20 minutes. _(Settled by D189.)_
+- **Not decided yet:** backward compatibility as an upgrade against mixed versions (owner idea), bad releases and rollback, load balancer and database versions.
+
+## D186: "Update", from the diagram (2026-12-27)
+
+- **Decision:** the action that puts the latest release on an app server is called **Update** in the game, not Deploy, and it can be done **from the logical view**, without opening the server's details.
+- **Why:** The owner's request after trying D185.
+- **Settled during implementation (to review):**
+  - A small **Update** button at the bottom right of an app server that is behind; its tooltip names the version. It replaces the `↑ v1.3.0` badge. The card's button reads "Update to v1.3.0".
+  - A collapsed stack has one button too, with how many servers are left ("Update (2)"): **each click updates one server**, so the others keep serving.
+  - The engine's code still says release and deploy (`deployRelease`).
+
+## D187: Stop is an action, Kill is a debug tool (2026-12-27)
+
+- **Decision:**
+  - A **Stop** button, part of the game, stops a component on purpose. **Start** brings it back.
+  - **Kill** becomes a **debug** button, like the users slider (D183): only on the development server.
+  - **Double-clicking a node no longer kills** or restarts it. Double-clicking a stack still expands it (D067).
+  - A debug button on a website makes its next **release** available at once (D185).
+- **Why:** The owner's requests (2026-12-27).
+- **Settled during implementation (to review):**
+  - The same goes for **VMs**: Stop is in the game, Kill is debug.
+  - Something stopped is **grey, not red**, says "stopped" and has a Start button. Requests sent to it fail as they do when it's down.
+  - Stop is immediate and drops the requests in progress, as a kill does (graceful since D189, once unlocked).
+  - **Auto reboot** (D167) leaves a stopped VM down.
+  - A stopped VM still cost money, as long as it exists (D179): changed by D188.
+  - Publishing a release by hand restarts the wait for the next one.
+
+## D188: A stopped VM costs nothing (2026-12-27)
+
+- **Decision:** a VM the player stopped (D187) is **free** until they start it again. A crashed one still costs (D179).
+- **Why:** The owner's choice (2026-12-27), against keeping it paid. It's how a cloud works when a VM is stopped and released (Azure's "deallocated"): the compute charge ends, though its disks are still billed _(unverified)_.
+- **Settled during implementation (to review):**
+  - Starting a stopped VM is **allowed in debt**, so stopping the wrong one is never a trap. It doesn't make room for a new VM in debt.
+  - At the debt limit, the provider doesn't stop a VM that is already stopped: it costs nothing.
+  - The Billing tab lists it at $0, marked "stopped".
+- **To watch:** spare servers kept stopped and started when needed cost nothing. A VM takes 10 s to boot, plus its components' starts, so they don't replace a running spare in a failure.
+
+## D189: Rollout I to III: one tech line for updates, moves and stops (2026-12-27)
+
+- **Decision:** the three Move entries (D155, D163) become **Rollout I to III**, which apply to everything the player takes down on purpose: an update (D185), a move, a Stop, a VM's stop or resize (D187, D118).
+
+  | Level                            | Update                                                         | Move                                                    | Stop, VM stop or resize      |
+  | -------------------------------- | -------------------------------------------------------------- | ------------------------------------------------------- | ---------------------------- |
+  | **I**, from the start            | stops at once, then starts                                     | stops, installs, starts                                 | stops at once                |
+  | **II, graceful stop**, 10 points | leaves the load balancer, finishes its requests, then restarts | installs first, then the same graceful stop, and starts | leaves, finishes, then stops |
+  | **III, start first**, 80 points  | the new version starts beside the old one, then takes over     | the new copy starts on the new VM, then takes over      | as in II                     |
+
+- **Why:** The owner asked (2026-12-27) for updates with less downtime as an upgrade ("remove it from the LB first then wait for pending requests then stop"), saw it was close to the move upgrades, and suggested one common line. "Maintenance" was refused since an update isn't maintenance, "Operations" was judged too broad; Rollout is Kubernetes' word for both shipping a version and restarting one. This settles draining (I-144): an early unlock, not always on.
+- **Pending requests** get at most 30 s, Kubernetes' default grace period; what's left then fails. Crashes and kills are never graceful.
+- **Settled during implementation (to review):**
+  - While it drains, a node reads "Draining", with no countdown: it lasts as long as its requests. The load balancer's card shows it as "out".
+  - It's back in the load balancer as soon as it answers, without waiting for two good health checks.
+  - **What nothing can route around still fails:** a lone server's users while it restarts, users wired to a server without a load balancer, apps querying a database that stops. Apps do skip a draining Redis cache or Elasticsearch node.
+  - A VM's components drain together and still serve each other, so an app can finish with a database on the same VM.
+  - Rollout III falls back to II for an update when the VM doesn't have the memory for both versions, so buying it never blocks updates.
+  - A Stop asked during an update or a move replaces it.
+  - Saves that had Move II or III get Rollout II or III.
+  - The planned **Drain** entry under Load balancer is removed from the tree: Rollout II does it.
+- **Measured** (2 seeds, 20 minutes, 3 app servers behind a load balancer, from 2,000 users and $1,000):
+
+  | Updates                          | Users at the end | Money at the end |
+  | -------------------------------- | ---------------- | ---------------- |
+  | Never                            | 2,093            | about $2,500     |
+  | Rollout I, one server at a time  | about 4,630      | about $1,930     |
+  | Rollout I, all at once           | about 4,730      | about $2,100     |
+  | Rollout II, one server at a time | about 5,370      | about $4,210     |
+  | Rollout II, all at once          | about 4,780      | about $2,110     |
+  | Rollout III, one at a time       | about 5,810      | about $4,700     |
+  | Rollout III, all at once         | about 5,900      | about $4,790     |
+
+  Updating now pays from Rollout II, if done one server at a time, which settles D185's open point. Before it, never updating still earns more money.
+
+## D190: Action buttons in the infrastructure view (2026-12-27)
+
+- **Decision:** the infrastructure view has action buttons too, like the logical view (D186), without opening a card. The debug button that publishes a release (D187) is also on the website's node, not only in its card.
+- **Why:** The owner's request (2026-12-27), who couldn't find the debug button.
+- **Settled during implementation (to review):**
+  - On a component's chip: **Update** when it's behind, **Restart** when it crashed, **Start** when it was stopped.
+  - On a VM's box: **Stop**, shown only when pointing at the box. Start and Reboot were already there, over a VM that is down.
+  - The debug button reads "Release", dashed, on the development server only.
+
+## D191: Progress bars on components in the infrastructure view (2026-12-27)
+
+- **Decision:** in the infrastructure view, a component that is draining, stopping, installing or starting shows the same filling bar and countdown as in the logical view (D095, D157), small, on its row, in place of a word.
+- **Why:** The owner's request (2026-12-27), after pressing D190's buttons.
+- **Settled during implementation (to review):** during a move that keeps the old copy serving, the bar is on the new VM's ghost row; the old row says where it goes ("→ app-2").
+
+## D192: A setting for the debug actions (2026-12-27)
+
+- **Decision:** the Settings menu has **Debug actions**, On or Off. Off hides all of them: Kill, Release, Set users and Unlearn.
+- **Why:** The owner's request (2026-12-27).
+- **Settled during implementation (to review):** on by default, kept per browser like the other display settings (D078), and not part of a save. Production builds still have no debug actions, nor the setting.

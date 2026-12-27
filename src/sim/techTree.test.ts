@@ -9,7 +9,7 @@ import {
   canUnlock,
   isSizeUnlocked,
   isUnlocked,
-  moveMode,
+  rolloutMode,
   sizeTechId,
   TECH_ROOT,
   TECH_TREE,
@@ -44,28 +44,28 @@ describe('the tech tree (D161 to D163)', () => {
     const sim = starterSim();
     const state = () => sim.getState();
     expect(isUnlocked(state(), 'loadBalancer')).toBe(true);
-    expect(canUnlock(state(), 'moveStartFirst').ok).toBe(false);
-    expect(sim.dispatch({ type: 'unlockTech', techId: 'moveStartFirst' }).ok).toBe(false);
-    expect(sim.dispatch({ type: 'unlockTech', techId: 'moveInstallFirst' }).ok).toBe(true);
-    expect(isUnlocked(state(), 'moveInstallFirst')).toBe(true);
-    expect(sim.dispatch({ type: 'unlockTech', techId: 'moveInstallFirst' }).ok).toBe(false);
-    expect(sim.dispatch({ type: 'unlockTech', techId: 'moveStartFirst' }).ok).toBe(true);
+    expect(canUnlock(state(), 'rolloutStartFirst').ok).toBe(false);
+    expect(sim.dispatch({ type: 'unlockTech', techId: 'rolloutStartFirst' }).ok).toBe(false);
+    expect(sim.dispatch({ type: 'unlockTech', techId: 'rolloutGraceful' }).ok).toBe(true);
+    expect(isUnlocked(state(), 'rolloutGraceful')).toBe(true);
+    expect(sim.dispatch({ type: 'unlockTech', techId: 'rolloutGraceful' }).ok).toBe(false);
+    expect(sim.dispatch({ type: 'unlockTech', techId: 'rolloutStartFirst' }).ok).toBe(true);
     expect(sim.dispatch({ type: 'unlockTech', techId: 'tracing' }).ok).toBe(false);
     expect(sim.dispatch({ type: 'unlockTech', techId: 'nope' }).ok).toBe(false);
-    expect(moveMode(state())).toBe('startFirst');
+    expect(rolloutMode(state())).toBe('startFirst');
   });
 
   it('unlearns an upgrade with those after it, and nothing else (debug, D168)', () => {
     const sim = new Simulation({ seed: 1, scenario: basicScenario });
     giveTechPoints(sim);
     const unlearn = (techId: string) => sim.dispatch({ type: 'unlearnTech', techId }).ok;
-    for (const techId of ['vm2', 'vm3', 'vm4', 'vmMemory1', 'moveInstallFirst']) {
+    for (const techId of ['vm2', 'vm3', 'vm4', 'vmMemory1', 'rolloutGraceful']) {
       expect(sim.dispatch({ type: 'unlockTech', techId }).ok).toBe(true);
     }
     expect(unlearn('vm3')).toBe(true);
-    expect([...sim.getState().unlocked].sort()).toEqual(['moveInstallFirst', 'vm2', 'vmMemory1']);
+    expect([...sim.getState().unlocked].sort()).toEqual(['rolloutGraceful', 'vm2', 'vmMemory1']);
     expect(unlearn('vm2')).toBe(true);
-    expect([...sim.getState().unlocked]).toEqual(['moveInstallFirst']);
+    expect([...sim.getState().unlocked]).toEqual(['rolloutGraceful']);
     // Not unlocked, unlocked from the start, planned, unknown: refused.
     for (const techId of ['vm2', 'vms', 'tracing', 'nope']) expect(unlearn(techId)).toBe(false);
     expect(sim.dispatch({ type: 'unlockTech', techId: 'vm2' }).ok).toBe(true);
@@ -73,14 +73,14 @@ describe('the tech tree (D161 to D163)', () => {
 
   it('keeps what is unlocked in a save, and loses it on Clear', () => {
     const sim = starterSim();
-    sim.dispatch({ type: 'unlockTech', techId: 'moveInstallFirst' });
+    sim.dispatch({ type: 'unlockTech', techId: 'rolloutGraceful' });
     const parsed = parseSave(JSON.stringify(sim.save()));
-    expect(parsed.ok && parsed.save.world.unlocked).toContain('moveInstallFirst');
+    expect(parsed.ok && parsed.save.world.unlocked).toContain('rolloutGraceful');
     const other = starterSim();
     if (parsed.ok) other.dispatch({ type: 'loadSave', save: parsed.save });
-    expect(isUnlocked(other.getState(), 'moveInstallFirst')).toBe(true);
+    expect(isUnlocked(other.getState(), 'rolloutGraceful')).toBe(true);
     other.dispatch({ type: 'loadScenario', scenario: emptyScenario });
-    expect(isUnlocked(other.getState(), 'moveInstallFirst')).toBe(false);
+    expect(isUnlocked(other.getState(), 'rolloutGraceful')).toBe(false);
   });
 
   it('reads saves from before the tree with nothing unlocked', () => {
@@ -128,7 +128,7 @@ describe('the VM branch (D164)', () => {
 describe('moving with install first (D155, D163)', () => {
   it('keeps serving while it installs on the new VM, then stops there and starts', () => {
     const sim = starterSim();
-    sim.dispatch({ type: 'unlockTech', techId: 'moveInstallFirst' });
+    sim.dispatch({ type: 'unlockTech', techId: 'rolloutGraceful' });
     sim.dispatch({ type: 'setHost', nodeId: 'app-1', vmId: 'vm-app-2' });
     const app = () => nodeOf(sim, 'app-1');
 
@@ -143,6 +143,10 @@ describe('moving with install first (D155, D163)', () => {
     // Installed: down for the stop and the start only, with no install after the stop.
     run(sim, 0.6);
     expect(app().relocating).toBeUndefined();
+    // It finishes its requests first (D189), still answering them.
+    expect(app().draining?.then).toEqual({ kind: 'move', to: 'vm-app-2' });
+    expect(isRunning(sim.getState(), app())).toBe(true);
+    for (let i = 0; i < 1000 && app().draining; i++) sim.step();
     expect(app().starting).toMatchObject({
       kind: 'move',
       moveTo: 'vm-app-2',
@@ -158,7 +162,7 @@ describe('moving with install first (D155, D163)', () => {
 
   it('is cancelled by a kill: it stays where it was', () => {
     const sim = starterSim();
-    sim.dispatch({ type: 'unlockTech', techId: 'moveInstallFirst' });
+    sim.dispatch({ type: 'unlockTech', techId: 'rolloutGraceful' });
     sim.dispatch({ type: 'setHost', nodeId: 'app-1', vmId: 'vm-app-2' });
     sim.dispatch({ type: 'setNodeUp', nodeId: 'app-1', up: false });
     expect(nodeOf(sim, 'app-1').relocating).toBeUndefined();
@@ -170,8 +174,8 @@ describe('moving with install first (D155, D163)', () => {
 describe('moving with start first (D155, D163)', () => {
   const unlocked = () => {
     const sim = starterSim();
-    sim.dispatch({ type: 'unlockTech', techId: 'moveInstallFirst' });
-    sim.dispatch({ type: 'unlockTech', techId: 'moveStartFirst' });
+    sim.dispatch({ type: 'unlockTech', techId: 'rolloutGraceful' });
+    sim.dispatch({ type: 'unlockTech', techId: 'rolloutStartFirst' });
     return sim;
   };
 

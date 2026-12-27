@@ -4,6 +4,7 @@ import { generateDomainName } from '../names';
 import { randomSearchIndices } from '../search';
 import { Rng } from '../rng';
 import { initialResolvers } from '../systems/dns';
+import { secondsToNextRelease } from '../systems/releases';
 import type { AppNeeds, RedisUse } from '../types';
 import { fail, type ComponentDefinition } from './definition';
 
@@ -55,6 +56,9 @@ export const website: ComponentDefinition<'website'> = {
       searchIndices: app.search ? randomSearchIndices(new Rng(state.rng), base.label) : [],
       milestone: 0,
       milestoneHeld: 0,
+      release: 0,
+      nextReleaseIn: secondsToNextRelease(base.id, 0),
+      mixedSeconds: 0,
     };
   },
   route: () => fail('noRoute'),

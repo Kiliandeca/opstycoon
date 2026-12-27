@@ -26,7 +26,7 @@ describe('users who come and go (D182)', () => {
     run(sim, SIM_CONFIG.users.windowSeconds + 5);
     const before = website(sim).users;
     run(sim, 60);
-    expect(website(sim).users / before).toBeCloseTo(1 + growthPerMinute, 2);
+    expect(website(sim).users / before).toBeCloseTo(1 + growthPerMinute[0], 2);
   });
 
   it('loses users fast in an outage, down to the loyal core and no further', () => {

@@ -9,6 +9,7 @@ import type { FrameFlowNode, GroupFlowNode } from './flowMapping';
 import { INPUT_OFFSET, NODE_HEIGHT, NODE_WIDTH, outputOffset } from './geometry';
 import { STACK_BACK_CARDS, STACK_OFFSET } from './groupLayout';
 import { LinkAnchors, LinkStarter, Port } from './InfraNode';
+import { NodeUpdateButton } from './NodeUpdateButton';
 import nodeStyles from './InfraNode.module.css';
 import styles from './GroupNode.module.css';
 
@@ -86,6 +87,7 @@ function GroupNodeView({ data, selected }: NodeProps<GroupFlowNode>) {
         <div className={nodeStyles.footer}>
           <Health running={view.running} members={view.members.map((member) => member.view.running)} />
           <span className={nodeStyles.stats}>{view.stats}</span>
+          <NodeUpdateButton nodes={view.members.map((member) => member.node)} />
         </div>
         {outputs.map((protocol) => (
           <Port
