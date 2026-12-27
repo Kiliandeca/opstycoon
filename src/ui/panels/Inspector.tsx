@@ -23,12 +23,14 @@ import { nodesOnVm, sortedVms } from '../presenters/vmPresenter';
 import { formatBytes, formatRate, formatUsers } from '../presenters/format';
 import { latencySummary, latestLatencySample } from '../presenters/latencyPresenter';
 import { formatLine, LINE_LABEL } from '../presenters/linePresenter';
+import { milestoneText, websitePointsText } from '../presenters/techPointsPresenter';
 import { appProfile, appRequirements, presentNode, showsForwarded } from '../presenters/nodePresenter';
 import { useSimState, useSimulation } from '../simulation/hooks';
 import { CardTabs, type CardTab } from './CardTabs';
 import { ComponentUsage } from './ComponentUsage';
 import { CpuPressureNotice } from './CpuPressureNotice';
 import { GroupCard } from './GroupCard';
+import { autoRebootSeconds } from '../presenters/startPresenter';
 import styles from './Inspector.module.css';
 import { PinButton } from './PinButton';
 import { DRAG_HANDLE } from './useDraggableCard';
@@ -300,6 +302,7 @@ function HostControl({
   const others = nodesOnVm(state, host.id)
     .filter((other) => other.id !== node.id)
     .map((other) => other.label);
+  const rebootsIn = autoRebootSeconds(host);
   return (
     <section className={styles.section}>
       <h3 className={styles.heading}>Host</h3>
@@ -325,7 +328,8 @@ function HostControl({
         </p>
       ) : !host.up ? (
         <p className={styles.danger}>
-          {host.name} is down, so {node.label} is too.{' '}
+          {host.name} is down, so {node.label} is too.
+          {rebootsIn !== null && ` It reboots on its own in ${rebootsIn}s.`}{' '}
           <RestartActionButton
             className={styles.button}
             target={{ kind: 'vm', id: host.id }}
@@ -358,6 +362,8 @@ function ProfileSection({ node }: { node: WebsiteView }) {
 /** The website's number of users, which sets its traffic (D019). */
 function UsersControl({ node }: { node: WebsiteView }) {
   const simulation = useSimulation();
+  const milestone = milestoneText(node);
+  const earned = websitePointsText(simulation.getState(), node);
   return (
     <section className={styles.section}>
       <h3 className={styles.heading}>Users</h3>
@@ -380,6 +386,8 @@ function UsersControl({ node }: { node: WebsiteView }) {
       <p className={styles.muted}>
         {formatUsers(node.users)} · about {Math.round(websiteRequestRate(node))} req/s
       </p>
+      {earned && <p className={styles.muted}>{earned}</p>}
+      {milestone && <p className={styles.muted}>{milestone}</p>}
     </section>
   );
 }

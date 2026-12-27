@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { SIM_CONFIG } from './config';
 import { parseSave } from './save';
-import { emptyScenario } from './scenarios/starter';
+import { basicScenario, emptyScenario } from './scenarios/starter';
 import { vmUsage } from './resources';
 import { VM_SIZES } from './resources';
 import { Simulation } from './simulation';
@@ -14,7 +14,7 @@ import {
   TECH_ROOT,
   TECH_TREE,
 } from './techTree';
-import { run, runUntilStarted, starterSim } from './testing';
+import { giveTechPoints, run, runUntilStarted, starterSim } from './testing';
 import { isRunning } from './vms';
 
 const { installSeconds, moveStopSeconds, startSeconds } = SIM_CONFIG.resources;
@@ -40,7 +40,7 @@ describe('the tech tree (D161 to D163)', () => {
     }
   });
 
-  it('unlocks an upgrade for free once its parent is unlocked; planned ones never', () => {
+  it('unlocks an upgrade once its parent is unlocked; planned ones never', () => {
     const sim = starterSim();
     const state = () => sim.getState();
     expect(isUnlocked(state(), 'loadBalancer')).toBe(true);
@@ -53,6 +53,22 @@ describe('the tech tree (D161 to D163)', () => {
     expect(sim.dispatch({ type: 'unlockTech', techId: 'tracing' }).ok).toBe(false);
     expect(sim.dispatch({ type: 'unlockTech', techId: 'nope' }).ok).toBe(false);
     expect(moveMode(state())).toBe('startFirst');
+  });
+
+  it('unlearns an upgrade with those after it, and nothing else (debug, D168)', () => {
+    const sim = new Simulation({ seed: 1, scenario: basicScenario });
+    giveTechPoints(sim);
+    const unlearn = (techId: string) => sim.dispatch({ type: 'unlearnTech', techId }).ok;
+    for (const techId of ['vm2', 'vm3', 'vm4', 'vmMemory1', 'moveInstallFirst']) {
+      expect(sim.dispatch({ type: 'unlockTech', techId }).ok).toBe(true);
+    }
+    expect(unlearn('vm3')).toBe(true);
+    expect([...sim.getState().unlocked].sort()).toEqual(['moveInstallFirst', 'vm2', 'vmMemory1']);
+    expect(unlearn('vm2')).toBe(true);
+    expect([...sim.getState().unlocked]).toEqual(['moveInstallFirst']);
+    // Not unlocked, unlocked from the start, planned, unknown: refused.
+    for (const techId of ['vm2', 'vms', 'tracing', 'nope']) expect(unlearn(techId)).toBe(false);
+    expect(sim.dispatch({ type: 'unlockTech', techId: 'vm2' }).ok).toBe(true);
   });
 
   it('keeps what is unlocked in a save, and loses it on Clear', () => {

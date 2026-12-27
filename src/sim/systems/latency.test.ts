@@ -22,7 +22,7 @@ const network = 4 * SIM_CONFIG.latency.networkHopSeconds;
 describe('latency (D101)', () => {
   it('is the CPU time and network of each hop, without the animation, when nothing waits', () => {
     const sim = stage1(SIM_CONFIG.website.defaultUsers);
-    run(sim, 30);
+    run(sim, 35);
     const sample = lastSample(sim);
     // Reads (70%) cost the app and a SQL read, writes a SQL write; 4 hops there and back.
     const read = cpuSeconds.app + cpuSeconds.sqlRead + network;

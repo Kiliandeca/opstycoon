@@ -2,7 +2,7 @@ import { markChanged, markTopologyChanged, markVmChanged } from './changes';
 import { clusterMembers, isSql } from './clusters';
 import { SIM_CONFIG } from './config';
 import { beginMove, beginStart } from './starts';
-import { isSizeUnlocked } from './techTree';
+import { isSizeUnlocked, isUnlocked } from './techTree';
 import type { DeepReadonly, NodeId, Position, SimNode, SimState, Vm, VmId, VmSizeId } from './types';
 
 /**
@@ -145,6 +145,7 @@ export function setVmUp(state: SimState, vmId: VmId, up: boolean): Result {
   if (up) {
     // A stopping VM boots on its own once stopped (D123).
     if (vm.up || vm.booting || vm.stopping) return OK;
+    delete vm.autoReboot;
     const seconds = SIM_CONFIG.resources.vmBootSeconds;
     vm.booting = { remaining: seconds, total: seconds };
     markVmChanged(state, vm);
@@ -165,7 +166,7 @@ export function setVmUp(state: SimState, vmId: VmId, up: boolean): Result {
 
 /**
  * Advance VM stops and boots by `dt` of game time (D116, D123): a stopped VM starts booting, a
- * booted VM is up, and its components start.
+ * booted VM is up, and its components start. A dead VM waits, then boots, with Auto reboot (D167).
  */
 export function advanceBoots(state: SimState, dt: number): void {
   for (const vm of state.vms.values()) {
@@ -180,7 +181,10 @@ export function advanceBoots(state: SimState, dt: number): void {
       continue;
     }
     const booting = vm.booting;
-    if (!booting) continue;
+    if (!booting) {
+      if (!vm.up) advanceAutoReboot(state, vm, dt);
+      continue;
+    }
     booting.remaining -= dt;
     if (booting.remaining > 1e-9) continue;
     delete vm.booting;
@@ -192,6 +196,28 @@ export function advanceBoots(state: SimState, dt: number): void {
     }
     markVmChanged(state, vm);
   }
+}
+
+/**
+ * Auto reboot (D167): once unlocked, a dead VM boots on its own after `vmAutoRebootSeconds`, the time
+ * to notice it's dead. It doesn't matter how or when it died: one already down when the upgrade is
+ * unlocked waits from then.
+ */
+function advanceAutoReboot(state: SimState, vm: Vm, dt: number): void {
+  if (!isUnlocked(state, 'vmAutoReboot')) {
+    // Unlearned while it waited (D168): it stays down.
+    if (vm.autoReboot) {
+      delete vm.autoReboot;
+      markVmChanged(state, vm);
+    }
+    return;
+  }
+  if (!vm.autoReboot) {
+    vm.autoReboot = { remaining: SIM_CONFIG.resources.vmAutoRebootSeconds };
+    markVmChanged(state, vm);
+  }
+  vm.autoReboot.remaining -= dt;
+  if (vm.autoReboot.remaining <= 1e-9) setVmUp(state, vm.id, true);
 }
 
 /** Delete a VM, only when nothing runs on it, so a database can't be deleted by accident (D038). */

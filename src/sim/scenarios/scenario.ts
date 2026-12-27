@@ -1,5 +1,6 @@
 import { markChanged } from '../changes';
 import { clearWorld } from '../state';
+import { milestonePassed } from '../systems/techPoints';
 import { connect, createNode, link } from '../topology';
 import type {
   VmSizeId,
@@ -77,7 +78,11 @@ export function loadScenario(state: SimState, scenario: Scenario): void {
     });
     if (spec.cluster && isSql(node)) node.cluster = spec.cluster;
     if (spec.role && isSql(node)) node.role = spec.role;
-    if (spec.users !== undefined && node.type === 'website') node.users = spec.users;
+    if (spec.users !== undefined && node.type === 'website') {
+      node.users = spec.users;
+      // The users a world starts with are not an achievement.
+      node.milestone = milestonePassed(spec.users);
+    }
   }
   for (const [source, target] of scenario.links ?? []) {
     const result = link(state, source, target);

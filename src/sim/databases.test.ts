@@ -14,7 +14,15 @@ import { Rng, createRngState } from './rng';
 import { parseSave } from './save';
 import type { Scenario } from './scenarios/scenario';
 import { Simulation } from './simulation';
-import { handledBy, run, runAndCollect, starterSim, TEST_SEED, testSimulation } from './testing';
+import {
+  handledBy,
+  run,
+  runAndCollect,
+  starterSim,
+  TEST_SEED,
+  testSimulation,
+  ROUND_TRIP_SECONDS,
+} from './testing';
 import type { AppTraits, NodeId, SqlNode, WebsiteNode } from './types';
 
 const NEUTRAL: AppTraits = { dataSize: 1, writeShare: 1 };
@@ -80,7 +88,7 @@ describe('logical databases (D052, D053)', () => {
     const sim = world();
     expect(website(sim, 'a').database).toMatchObject({ name: 'shop_a_io', created: false });
     expect(sql(sim, 'db-1').databases).toEqual([]);
-    run(sim, 2);
+    run(sim, ROUND_TRIP_SECONDS);
     expect(website(sim, 'a').database.created).toBe(true);
     expect(names(sql(sim, 'db-1'))).toEqual(['shop_a_io']);
     expect(names(sql(sim, 'db-2'))).toEqual(['shop_a_io']);
@@ -109,7 +117,7 @@ describe('logical databases (D052, D053)', () => {
 
   it('lets several websites share a cluster, each with its own database (D053)', () => {
     const sim = world({ shared: true });
-    run(sim, 2);
+    run(sim, ROUND_TRIP_SECONDS);
     expect(names(sql(sim, 'db-1')).sort()).toEqual(['blog_b_dev', 'shop_a_io']);
     expect(names(sql(sim, 'db-2')).sort()).toEqual(['blog_b_dev', 'shop_a_io']);
     expect(sql(sim, 'db-3').databases).toEqual([]);
@@ -117,7 +125,7 @@ describe('logical databases (D052, D053)', () => {
 
   it('fails every query on a cluster without the database once it exists elsewhere', () => {
     const sim = world();
-    run(sim, 2);
+    run(sim, ROUND_TRIP_SECONDS);
     for (const edge of [...sim.getState().edges.values()]) {
       if (edge.source === 'app-a') sim.dispatch({ type: 'disconnect', edgeId: edge.id });
     }
@@ -139,7 +147,7 @@ describe('logical databases (D052, D053)', () => {
 
   it('lists the system databases first, then the websites', () => {
     const sim = world();
-    run(sim, 2);
+    run(sim, ROUND_TRIP_SECONDS);
     const list = databaseList(sim.getState(), 'db-1');
     expect(list.map((entry) => [entry.name, entry.system])).toEqual([
       ['postgres', true],
@@ -167,7 +175,7 @@ describe('logical databases (D052, D053)', () => {
 describe('databases on cluster splits and joins (D060)', () => {
   it('keeps a copy on each side of a split; the copies grow apart', () => {
     const sim = world();
-    run(sim, 2);
+    run(sim, ROUND_TRIP_SECONDS);
     expect(sim.dispatch({ type: 'unlink', nodeId: 'db-2' }).ok).toBe(false); // app-a is wired to both
     const wire = [...sim.getState().edges.values()].find((e) => e.source === 'app-a' && e.target === 'db-2');
     sim.dispatch({ type: 'disconnect', edgeId: wire?.id ?? '' });
@@ -181,7 +189,7 @@ describe('databases on cluster splits and joins (D060)', () => {
 
   it("gives a joining node the cluster's data and drops its own", () => {
     const sim = world();
-    run(sim, 2);
+    run(sim, ROUND_TRIP_SECONDS);
     expect(names(sql(sim, 'db-3'))).toEqual(['blog_b_dev']);
     const wire = [...sim.getState().edges.values()].find((e) => e.source === 'app-b');
     sim.dispatch({ type: 'disconnect', edgeId: wire?.id ?? '' });
@@ -242,7 +250,7 @@ describe('database names', () => {
 describe('saves with databases', () => {
   it('round-trips databases and traits', () => {
     const sim = world();
-    run(sim, 2);
+    run(sim, ROUND_TRIP_SECONDS);
     const parsed = parseSave(JSON.stringify(sim.save()));
     expect(parsed.ok).toBe(true);
     const restored = testSimulation({ seed: 1, scenario: { name: 'x', nodes: [], edges: [] } });

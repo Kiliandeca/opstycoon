@@ -103,3 +103,8 @@ export function bootProgressOf(vm: Readonly<Vm>): BootProgress | null {
   }
   return null;
 }
+
+/** Seconds until a dead VM reboots on its own (D167), or null: up, booting, or not unlocked. */
+export function autoRebootSeconds(vm: Readonly<Vm> | undefined): number | null {
+  return vm?.autoReboot ? Math.max(1, Math.ceil(vm.autoReboot.remaining)) : null;
+}

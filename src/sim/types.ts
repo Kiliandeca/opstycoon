@@ -271,6 +271,10 @@ export type WebsiteNode = NodeBase<'website'> & {
    * Empty when its app doesn't use search. Each index is created on a cluster on first use.
    */
   searchIndices: string[];
+  /** The highest user milestone passed (D174), in users; 0 before the first. */
+  milestone: number;
+  /** Seconds it has served the next milestone's users reliably, without a break. */
+  milestoneHeld: number;
 };
 
 /**
@@ -459,6 +463,11 @@ export interface Vm {
    * seconds pass.
    */
   stopping?: { remaining: number; readonly total: number };
+  /**
+   * Set while it's down with Auto reboot unlocked (D167): it boots on its own once `remaining` game
+   * seconds pass.
+   */
+  autoReboot?: { remaining: number };
   /** Bumped whenever something visible about this VM changes. */
   rev: number;
 }
@@ -700,6 +709,8 @@ export interface SimState {
   searchClusters: Map<string, SearchCluster>;
   /** Upgrades of the tech tree unlocked so far (D161 to D163). Built entries aren't listed. */
   unlocked: Set<UpgradeId>;
+  /** Tech points to spend in the tech tree (D174, D175). Rises by fractions. */
+  techPoints: number;
   /** Messages inside Elasticsearch clusters (D088). */
   searchPackets: SearchStreamPacket[];
   ids: {

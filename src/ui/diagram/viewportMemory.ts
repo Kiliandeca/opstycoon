@@ -1,7 +1,7 @@
 import type { Viewport } from '@xyflow/react';
 
-/** Which diagram a viewport belongs to: each view keeps its own (D141). */
-export type ViewportKey = 'logical' | 'infrastructure';
+/** Which view a viewport belongs to: each keeps its own (D141). The tech tab isn't a React Flow one. */
+export type ViewportKey = 'logical' | 'infrastructure' | 'tech';
 
 const storageKey = (view: ViewportKey) => `ops-tycoon:viewport:${view}`;
 

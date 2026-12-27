@@ -4,6 +4,7 @@ import { SIM_CONFIG } from './config';
 import { MIDDLE_START_BYTES, NEUTRAL_TRAITS, newWebsiteDatabase } from './databases';
 import { isVmSizeId } from './resources';
 import { initialResolvers } from './systems/dns';
+import { milestonePassed } from './systems/techPoints';
 import { isUpgradeId, type UpgradeId } from './techTree';
 import { VM_GRID } from './vms';
 import type {
@@ -61,6 +62,8 @@ export interface SavedWorld {
   readonly searchPackets: readonly SearchStreamPacket[];
   /** Upgrades of the tech tree unlocked (D163). Saves from before have none. */
   readonly unlocked: readonly UpgradeId[];
+  /** Tech points to spend (D174). Saves from before have none. */
+  readonly techPoints: number;
   readonly outcomes: readonly Outcome[];
   readonly metrics: GlobalMetrics;
   readonly metricsWindow: SimState['metricsWindow'];
@@ -88,6 +91,7 @@ export function createSave(state: SimState): SaveFile {
     searchClusters: [...state.searchClusters.values()],
     searchPackets: state.searchPackets,
     unlocked: [...state.unlocked],
+    techPoints: state.techPoints,
     outcomes: state.outcomes,
     metrics: state.metrics,
     metricsWindow: state.metricsWindow,
@@ -130,6 +134,7 @@ export function parseSave(text: string): ParseResult {
   world = fillSearch(world);
   world = fillVmSizes(world);
   world = fillUnlocked(world);
+  world = fillTechPoints(world);
   return {
     ok: true,
     save: { format: SAVE_FORMAT, version: SAVE_VERSION, world: world as unknown as SavedWorld },
@@ -239,6 +244,19 @@ function fillDatabases(world: Record<string, unknown>): Record<string, unknown> 
 function fillUnlocked(world: Record<string, unknown>): Record<string, unknown> {
   const unlocked = Array.isArray(world.unlocked) ? world.unlocked.map(String).filter(isUpgradeId) : [];
   return { ...world, unlocked };
+}
+
+/**
+ * Saves from before tech points (D174, same format version) start with none; their websites have
+ * passed the milestones at or below their users, so loading one pays nothing at once.
+ */
+function fillTechPoints(world: Record<string, unknown>): Record<string, unknown> {
+  const nodes = (world.nodes as Record<string, unknown>[]).map((node) =>
+    node.type === 'website' && !isNumber(node.milestone)
+      ? { ...node, milestone: milestonePassed(Number(node.users) || 0), milestoneHeld: 0 }
+      : node,
+  );
+  return { ...world, nodes, techPoints: isNumber(world.techPoints) ? Math.max(0, world.techPoints) : 0 };
 }
 
 /**
@@ -361,6 +379,7 @@ export function restoreSave(state: SimState, save: SaveFile): void {
   state.searchClusters = new Map(world.searchClusters.map((cluster) => [cluster.name, cluster]));
   state.searchPackets = [...world.searchPackets];
   state.unlocked = new Set(world.unlocked);
+  state.techPoints = world.techPoints;
   state.outcomes = [...world.outcomes];
   state.metrics = world.metrics;
   state.metricsWindow = world.metricsWindow;

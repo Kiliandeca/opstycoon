@@ -195,7 +195,7 @@ describe('collapsed groups (D166)', () => {
     const groupId = [...sim.getState().groups.keys()][0] ?? '';
     sim.dispatch({ type: 'setWebsiteUsers', nodeId: 'website', users: 20000 });
     sim.dispatch({ type: 'setHost', nodeId: 'pg-1', vmId: 'vm-app-1' });
-    run(sim, 40);
+    run(sim, 44);
     const state = sim.getState();
     const bar = pressureBars(state).find((candidate) => candidate.nodeId === groupId);
     expect(bar?.group?.members).toBe(3);

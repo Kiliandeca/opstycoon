@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { emptyScenario, Simulation } from '../../sim';
 import { presentVmSizes } from './vmSizePresenter';
+import { giveTechPoints } from '../../sim/testing';
 
 describe('VM size cards (D121, D164)', () => {
   it('groups the sizes by Azure family and greys out the ones not unlocked', () => {
@@ -20,6 +21,7 @@ describe('VM size cards (D121, D164)', () => {
       techName: 'Memory optimized II',
     });
 
+    giveTechPoints(sim);
     sim.dispatch({ type: 'unlockTech', techId: 'vm2' });
     const unlocked = presentVmSizes(sim.getState(), '1c-2g').flatMap((group) => group.options);
     expect(unlocked.find((option) => option.id === '2c-8g')?.locked).toBe(false);

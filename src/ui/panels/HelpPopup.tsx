@@ -77,6 +77,10 @@ export function HelpPopup() {
           Kill an app server and watch the load balancer route around it. Kill a database primary: queries
           fail until you click a replica and Promote it.
         </li>
+        <li>
+          Tech points rise slowly on their own, and faster with more and bigger websites that work reliably.
+          Spend them in the Tech tab.
+        </li>
       </ul>
     </section>
   );

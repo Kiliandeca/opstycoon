@@ -4,7 +4,7 @@ import { parseSave } from '../save';
 import type { Simulation } from '../simulation';
 import type { SimState } from '../types';
 import { streamWrite } from './replication';
-import { run, runUntilStarted, starterSim } from '../testing';
+import { run, runUntilStarted, starterSim, ROUND_TRIP_SECONDS } from '../testing';
 
 /** Step `seconds` and count the replication packets that started during it (D079). */
 function countStreamed(sim: Simulation, seconds: number): number {
@@ -56,7 +56,7 @@ describe('replication packets (D079)', () => {
 
   it('flows from the primary to the replica, and shows the rate on the replica line', () => {
     const sim = starterSim();
-    run(sim, 3);
+    run(sim, ROUND_TRIP_SECONDS);
     const state = sim.getState();
     expect(state.replicationPackets.length).toBeGreaterThan(0);
     for (const packet of state.replicationPackets) {

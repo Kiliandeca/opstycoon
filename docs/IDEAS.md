@@ -160,7 +160,7 @@ Upgrades already mentioned, sorted by that split:
 
 - **Global, operations:** move with install first, then start first (D155); faster repairs, auto-repair (I-119).
 - **Global, reliability:** automatic failover, Patroni-like (D031); drain out of the load balancer before a stop (I-144 level 3); load balancer retries (I-152).
-- **Global, network:** faster links (I-154); zones and regions (I-153).
+- **Global, network:** faster links (I-154); zones and regions (I-153). Removed from the tech tree by the owner (2026-12-22, D163), with autoscaling, auto replace, placement groups, several LBs, Sentinel and index replicas.
 - **Global, components:** new kinds unlocked when the player has felt the problem (I-031, I-030 eras); managed components (I-149).
 - **Global, observability:** levels from blind to tracing (I-032).
 - **Global, automation:** autoscaling, runbooks (I-019), paid with tech points (ROADMAP, after the MVP).
@@ -178,6 +178,194 @@ Tree layout: the LLM's first options (a grid of branches by era, a radial graph 
 2. **A settled force layout:** start from today's radial positions, run a fixed number of steps of a small force simulation (links as springs, boxes pushing apart as rectangles, each entry pulled to its ring and its theme's wedge), with no randomness, computed once when the tab opens and never animated. The same tree always draws the same picture. Adding an entry can nudge its neighbors.
 
 Alternative: hand-placed positions per entry (fully fixed, more manual work when entries are added).
+
+### I-157: How tech points are earned (owner question, 2026-12-22)
+
+Status: **Accepted (D169)** for engineering time as the source, reduced when over budget or unreliable; the amounts are open. The owner wants global upgrades (D161) to cost **tech points**. Builds on I-010, I-015, I-156.
+**Owner direction (2026-12-22):** likes tech points as the team's **engineering time**. They must be designed together with money, and a player whose infrastructure is falling apart must still be able to earn them: no soft lock. That rules out option B's "nothing below 99%"; the reworked version is in I-158.
+Constraints: the player sets the users and can kill a VM by hand, so nothing repeatable may pay for a failure or its repair. Money doesn't exist yet (D007), so points must work without it.
+
+LLM options for the source:
+
+- **A. Served requests:** every N requests served give a point. Simple, but it rewards waiting and ignores reliability.
+- **B. Healthy websites:** each game minute, a website that served at least 99% of its requests earns points for its users; below that, it earns nothing for that minute, and no points are ever taken away. The fiction: tech points are the team's **engineering time**, and a team that is firefighting has none left to improve things.
+- **C. Goals, each paid once:** for example "serve 1,000 users", "lose a VM with no failed request", "survive a DNS provider outage". They teach and can't be farmed, but they run out and each one must be designed.
+- **D. Resolved incidents** (first idea, I-010): needs the incident system, and pays the player for having outages.
+
+LLM recommendation: **B as the steady income, C as bonuses later**. Example numbers, to tune: 1 point per minute per 500 users; VM II 3 points, auto reboot 5, Move II 8, Move III 20, VM VI 60.
+
+Known weak spot of B: while VMs are free, a player can add users and VMs without limit and earn quickly. The cloud bill (money) is what fixes it.
+
+Then to decide, one at a time: the health target (served share only, or latency too), the prices, where the balance shows, and whether a free sandbox mode stays.
+
+### I-158: Users, money and engineering time as one loop, with no soft lock (owner direction, 2026-12-22)
+
+Status: **Accepted (D169)** for no soft lock and unhappy users leaving, **D171** for users earning money that pays for the servers. The rest (debt, engineers, what else money buys) is proposed. Builds on I-010, I-014, I-157; touches I-011 (failure), I-149 (managed components), I-156 (paying for developer upgrades).
+**Owner direction:** the player can never be stuck. The load is dynamic: unhappy users leave, so the system always comes back to a manageable state. Money pays for the infrastructure and is earned from the apps' users. Money needs other uses, or the player only has to stay positive and can forget about it. Open for the owner: game over or debt when the money runs out.
+
+LLM proposal, the loop: happy users grow → they bring money → money pays the cloud bill and **engineers** → engineers produce tech points → upgrades make the infrastructure hold more → happy users grow.
+
+- **Users:** they grow slowly while a website works well and leave faster when requests fail or are slow, down to a loyal core that never leaves. The users setting becomes a sandbox or debug tool.
+- **Engineers (tech points):** each engineer produces points over time and costs a salary. Trouble slows them down but never to zero (for example half speed), and the first engineer is the player: free, and never leaves.
+- **What money buys:** the cloud bill; engineers' salaries; developer upgrades of one app (the second layer of D161); later new websites, managed components (I-149) and discounts for committing to a VM size.
+- **No money left:** options: game over; a free overdraft; or **debt with consequences** (LLM recommendation). Below zero, the player can't hire, buy or grow the infrastructure, only shrink it, and hired engineers leave one by one. At the debt limit, the cloud provider stops the most expensive VMs until income covers the bill. No game over.
+
+What prevents a soft lock:
+
+1. Load always falls back to what the infrastructure can hold, down to the loyal core.
+2. Points never stop.
+3. The loyal core's income covers a smallest setup that can serve it, with some left to repay the debt. The headless balance report (D125) can check it.
+4. Shrinking, deleting, rebooting and repairing are always free, and that smallest setup can always be rebuilt, even in debt.
+
+Risk to tune: losing users cuts income at once while the bill stays, so a crash can spiral. Savings, the debt margin and quick downsizing are what absorb it.
+
+### I-159: A budget from the business instead of earned money (owner idea, 2026-12-22)
+
+Status: **Rejected** by the owner (2026-12-27, D171), after being accepted in D169: a budget doesn't reward the player like earning money does.
+**Owner's idea:** the business makes the money, and gives the ops team a budget. It fits the ops theme better than running a company. The owner's worry: a less interesting loop.
+**Owner direction (2026-12-22):** the product earns the money, not the ops team's work, and an ops person doesn't handle company-wide money. So the budget doesn't pay the developers either (I-160).
+
+LLM proposal: the budget is an **amount per month to divide up**, not a pile to grow.
+
+- **What it covers:** the ops team's own costs, the VMs and the hired engineers, at the same time. Example: of 1,000 a month, 600 on VMs, 300 on two engineers, 100 spare.
+- **Unspent budget is lost** at the end of the month, so there is nothing to hoard. A leaner infrastructure frees room for engineers, who make tech points: efficiency is the reward.
+- **The monthly review** sets the next budget from the users and the reliability. Growth raises it, but only at the next review, so traffic can outgrow the budget for a while.
+- **Overspending** is allowed for a short time, up to a limit, as a cloud bill comes after the fact. Ending a month over budget means a hiring freeze and no raise; staying over makes hired engineers leave.
+- **No soft lock:** the budget never falls below what the smallest setup for the loyal core costs, and rebuilding that setup is always allowed. There is no debt to repay.
+
+What is lost against I-158: the pleasure of a growing pile, and saving up for a big purchase. Tech points keep that role.
+
+**LLM proposal after the owner's "layoff" rule (2026-12-22): the team is what the bill leaves.** No hiring button: the budget minus the VM bill pays for the team, so a leaner infrastructure means a bigger team and more tech points, and going over budget shrinks it by itself, down to the player alone. Tech points per minute = team size × the share of its time not spent firefighting, never quite zero.
+
+Open: how long a month lasts, what the review measures, and the overspending limit.
+
+### I-160: Working with the developers without paying or managing them (owner direction, 2026-12-22)
+
+Status: Proposed, for later. Builds on the per-app layer of D161 and on I-140, I-156; replaces "money buys developer upgrades" in I-158.
+**Owner direction:** the player will interact with the developer teams, but the game isn't about developing the product: no decisions on features.
+
+LLM proposal: each app has its own developers, with their own roadmap. The player can only **ask**.
+
+- **Requests:** the player asks an app's developers for one operational improvement at a time (faster start, less CPU per request, a clean stop on SIGTERM). It costs no money: it takes them time, and the choice is what to ask for first. The player then deploys the new version.
+- **Their own releases:** developers also ship on their own. The player doesn't choose what is in a release, only runs it, and it can change how the app behaves (heavier queries, more memory).
+- **Later, the error budget** (I-015): when an app has failed too much, its developers pause their releases and put reliability requests first, as in real error budget policies.
+
+**Paid in growth (owner idea, 2026-12-22):** when there are many issues, the developers have more time for ops requests, but they ship fewer features, so users grow less, or even leave. LLM proposal to make it work:
+
+- Each app's developers split their time between **features** and **ops requests**. With no request open, everything goes to features.
+- **Reliability sets the split:** for example 20% for the player's request while the app is healthy, up to 80% when it has failed too much.
+- **Features drive growth:** an app always loses a few users on its own, and features more than make up for it. Example per month: +3% with all the time on features, about +2% with a request open on a healthy app, about -1% at 80%.
+- It can't be farmed by breaking an app on purpose: that also costs users and tech points (D169). Less growth also lightens the load, which helps against a soft lock.
+
+Alternatives for the split: the player sets it with a slider, or asks for a request to be urgent and accepts the lost growth.
+
+### I-161: Balancing the budget from the reference setups (owner question, 2026-12-22)
+
+Status: **Rejected** with the budget (D171). Its method still applies to money: compare income with the cost of the reference setups (I-162). The ladder fix below is still to do.
+**Owner's fear:** the budget will be very hard to balance.
+
+LLM proposal: **calculate the budget, don't guess it.** The business gives what a reasonable setup costs for these users, times a margin: `budget = cost of the reference setup × generosity`.
+
+- The scaling ladder (D126) already has those reference setups. Counting 1 per vCPU, with a generosity of 1.5 (measured with the balance report, 2026-12-22):
+
+  | Users | Reference setup                                        | Cost | Budget | Left |
+  | ----- | ------------------------------------------------------ | ---- | ------ | ---- |
+  | 900   | 1 app, 1 database, on 1 vCPU VMs                       | 2    | 3      | 1    |
+  | 2,000 | the same on 2 vCPU VMs                                 | 4    | 6      | 2    |
+  | 5,500 | load balancer, 3 apps, 1 database, on 2 vCPU VMs       | 10   | 15     | 5    |
+  | 8,500 | load balancer, 5 apps, 1 database (projected, not run) | 14   | 21     | 7    |
+
+- **To fix first:** the report shows both ladder stages as OFF target. They were designed for 2 vCPU VMs, but don't name a size, so they follow the default, which D164 lowered to 1 vCPU. With 2 vCPU set, both are within ±25% again (stage 1's app fills around 1,900 users, stage 2's database around 8,400 to 8,800).
+- What is left pays for either safety (a replica, a spare app server) or engineers. That choice is the game.
+- In the game, the budget is a simple formula fitted to those costs: a base per website, depending on what its app needs (search needs its own nodes), plus an amount per user.
+- **One main knob:** the generosity. It can also become the difficulty setting.
+- **The balance report checks it** after every change: the cost of each reference setup against its budget, a safer version with no single point of failure, and the smallest setup for the loyal core (no soft lock, D169).
+- **Mistakes are forgiving:** with the team paid from what is left, a budget that is a bit off makes tech points faster or slower. It doesn't end the game (D170).
+
+What the report can't tell: whether the pace feels good. That needs playtests, and maybe later a scripted player that climbs the ladder and times each upgrade.
+
+### I-162: Money that rewards growth and reliability (owner direction, 2026-12-27)
+
+Status: **Accepted (D172)** for the four rules, with a bigger server as the first purchase and new websites later. The numbers are examples. Builds on I-015, I-158, D126, D170.
+**Owner direction:** users make money, the player pays for servers, and the player must be encouraged to grow the app, have more users and stay reliable.
+
+LLM proposal, with example numbers to tune:
+
+- **Served requests pay.** Each served request earns money, a failed one earns nothing, so an outage shows at once in the income. Example: 4 a minute per 1,000 users, against 1 a minute per vCPU.
+- **Reliability multiplies it, by the nines.** A website's availability over a recent window sets its rate, like real SLA tiers: under 99% ×0.5, 99% ×1, 99.9% ×1.25, 99.99% ×1.5. Better reliability also makes users grow faster.
+- **Growth has milestones.** Reaching 1,000, 2,000, 5,000, 10,000 users... on a website pays a one-time bonus, once each.
+- **Money buys growth, not only servers.** The big purchase is a **new website to host**, each one costing more and needing more (a cache, search). That answers "stay positive and forget about it". Also possible: hiring engineers for more tech points, and later managed components.
+
+Against the ladder's reference setups, measured for I-161:
+
+| Users | Reference setup, vCPU | Income at ×1 | Profit a minute |
+| ----- | --------------------- | ------------ | --------------- |
+| 500   | 2                     | 2            | 0               |
+| 900   | 2                     | 3.6          | +1.6            |
+| 2,000 | 4                     | 8            | +4              |
+| 5,500 | 10                    | 22           | +12             |
+
+So a new game breaks even and has to grow. No soft lock: at 500 users the app and its database can share one 1 vCPU VM, which costs 1: measured with the balance engine, it serves 500 users at about 65% CPU with no failed request.
+
+Open: what happens at zero (I-158's debt proposal), and whether the player hires engineers.
+
+### I-163: Sources of tech points (owner question, 2026-12-27)
+
+Status: **Accepted (D174)** for incidents that pay less each time and for user milestones. **D175** for a slow rise on its own, without engineers; game days and the rest stay proposed. Builds on D169 (engineering time, slower when firefighting), I-157, D172.
+The owner asked for several ways to earn them. Rules to respect: never stuck, and no reward the player can repeat by breaking things on purpose.
+
+1. **Engineering time:** a steady trickle, slower while firefighting, never zero. Example: 1 point a minute, half when a website is failing.
+2. **Postmortems:** the first time each kind of failure hits (a full VM, an OOM kill, a dead primary, a DNS outage), the team learns from it and earns points, once per kind. An outage then helps to buy its own fix.
+3. **Game days (chaos engineering):** the player announces a test, kills a VM on purpose, and earns points if almost no request fails. Once per website and per kind of test, again at each user milestone.
+4. **Reliability records:** the first time a website holds 99.9%, then 99.99%, over a set time.
+5. **Hired engineers:** money buys a faster trickle, for a salary.
+6. **User milestones** pay tech points as well as money.
+
+LLM recommendation: **1 as the base, 2 and 3 as bonuses**, then 5 as a later use of money. 4 and 6 mostly reward again what money already rewards (D172).
+
+**Busy engineers (owner idea, 2026-12-27, not sure about it):** engineering time is the time left to research, so an engineer doing something manual earns no points. Money hires more engineers, who do more in parallel while the others keep researching, and automating frees them. The owner's doubts: there won't always be much to do, and the player already wants to automate. LLM view: it makes "firefighting" (D169) concrete, but if building costs points too, the game punishes playing. Options:
+
+- **A. Repairs only (LLM recommendation):** restarting, rebooting or promoting by hand keeps one engineer busy for a while; building, wiring, resizing and moving are free. Nothing ever waits for an engineer: with everyone busy, points just pause, and they resume by themselves. Example: 1 point a minute per engineer, 30 s busy per repair, so a repair costs half a point and auto reboot, at 5 points, pays for itself after 10 reboots.
+- **B. Every action, one per engineer at a time:** the player must choose what to fix first in an incident, but waits a lot with a small team.
+- **C. No link:** points come from the team's size, slower while a website is failing.
+
+A and B need failures that happen on their own: today a VM only dies when the player kills it.
+
+**Points for solving incidents (owner idea, 2026-12-27):** fixing something broken, such as rebooting a VM, earns points, so breakage is also an opportunity. The owner's questions: how it evolves, whether automated fixes still pay, and that it must not discourage research that lowers the failure rate. LLM proposal, extending source 2 (postmortems): **pay for what the team learns, not for the repair.**
+
+- **Each kind of incident pays less every time.** Example for a dead VM: 5, 3, 2, 1, then nothing.
+- **Automating a kind pays its remaining points at once**, so there is never a reason to delay automation. After that, the automated fix pays nothing.
+- **New kinds arrive with new components** (a dead primary, a lost Elasticsearch master), so incidents keep paying as the infrastructure grows.
+- **The steady trickle takes over:** incidents pay most early, calm engineering time pays most later. Fewer failures then only help: more free engineers, more served requests.
+- A failure the player causes (Kill) pays nothing, except in a game day.
+
+Why not the simpler ways: paying the same for every repair (failures become income, and a lower failure rate a loss), and paying automated fixes (the same problem, without the work).
+
+**After research on other games (2026-12-27, [research/game-progression.md](research/game-progression.md)):** the ideas above have precedents: workers' time (RimWorld, Frostpunk), a trickle plus reacting to events (Plague Inc.), pay that shrinks with repetition (Kerbal). LLM recommendation, revised to **three sources**:
+
+1. **Engineers:** a steady trickle, bought with money through salaries. Each extra engineer adds a bit less, as in Frostpunk, so money can't simply buy the tree.
+2. **Incidents:** pay for each kind, less every time.
+3. **User milestones pay both money and tech points**, as in Cities: Skylines II. This reverses the LLM's earlier advice to skip them: they need no incident system, and make growth the way to both.
+
+Game days come later. A possible addition from Factorio's trigger technologies: living through an incident makes its fix cheaper (a first dead VM lowers the price of auto reboot).
+
+First unlock: one app on 1 vCPU is full at about 950 users, so VM II must be affordable by then. At 1 point a minute, a price of 3 points takes 3 minutes.
+
+### I-164: What hired engineers do besides earning tech points (owner request, 2026-12-27)
+
+Status: **Rejected** by the owner (2026-12-27, D175): the player is the only ops, so no hiring. Tech points rise slowly on their own instead.
+**Owner direction:** hiring is fine if engineers have another use than a trickle of tech points.
+
+LLM options:
+
+- **A. On call (LLM recommendation):** a free engineer notices an incident and fixes it alone, slower than the player clicking. Several engineers handle several incidents at once. While fixing, an engineer earns no points; the rest of the time they research. So each kind of incident goes through three stages: the player fixes it, then an engineer does, then a tech does it at once (auto reboot, auto failover) and frees the engineer. Example: 20 s to notice and start the repair, against 5 s for auto reboot (D167), for a salary of 3 a minute.
+- **B. Care capacity:** each engineer can look after a number of VMs; past it, failures become more frequent. A reason to hire as the infrastructure grows, but it feels like a tax.
+- **C. Work in parallel:** installs, moves and resizes need a free engineer. It limits what the player can do today without limit, so it mostly adds waiting.
+- **D. Specialists:** a database or network engineer makes their part's repairs faster and its techs cheaper. More depth, more to manage; could come on top of A.
+
+What no trickle would mean: incidents and milestones both run out, so without engineers a player whose growth stalls could stop earning points (against D169's no soft lock).
+
+VM II must be unlocked before about 950 users (I-163). With no trickle at the start, a first milestone around 750 users could pay for it.
 
 ### I-141: A start uses CPU, per software (owner question, 2026-12-19)
 
@@ -247,8 +435,18 @@ Proposal, all numbers _(unverified, orders of magnitude)_:
 
 ### I-011: Failure condition
 
-Status: Proposed. Open question.
+Status: **Accepted (D170)**: option A, no game over but losses that hurt. Being fired (B, C) stays a later idea for a hard mode or scenarios.
 A hard game over (bankrupt, or reputation at zero) or an endless soft fail with recovery?
+
+**Owner question (2026-12-22):** with no soft lock (D169), there is no real way to lose. Is that an issue, and is a game less fun without risk?
+
+LLM view: a soft lock (stuck, with nothing to do about it) is different from losing. The game needs something to lose, not necessarily a game over. Options:
+
+- **A. No game over, but losses that hurt (LLM recommendation):** users leave much faster than they come back; the team shrinks; a website that fails for too long is taken away from the player for good; data lost without a backup stays lost (I-126). The player keeps the tech tree.
+- **B. Fired:** after several bad monthly reviews in a row, the business replaces the player and the run ends. Clear and on theme, but it ends a long game, which players of incremental games tend to take badly, and it makes experimenting feel dangerous.
+- **C. Both, as modes:** A in the main game, B in a hard mode or in scenarios with a goal and a time limit.
+
+Risk with A: everything that helps a player recover (load falling, developers helping) can also make failing too comfortable. The losses must be felt at once and take a while to win back.
 
 ### I-012: Request types with dependencies
 

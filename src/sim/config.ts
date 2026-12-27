@@ -6,7 +6,7 @@ export const SIM_CONFIG = {
   /** Fixed simulation step. Game speed changes how many steps run per real second (D012). */
   tickSeconds: 1 / 60,
   /** Time a packet takes to travel one hop between two nodes. */
-  hopSeconds: 0.45,
+  hopSeconds: 0.9,
   /** Waiting lines (D130, D131). */
   queues: {
     /** Time a request has at each component, waiting plus processing, before it fails there. */
@@ -231,6 +231,8 @@ export const SIM_CONFIG = {
     },
     /** Game seconds a VM takes to boot after a reboot, before its components start (D116). */
     vmBootSeconds: 10,
+    /** Game seconds a dead VM stays down before Auto reboot, once unlocked, boots it (D167). */
+    vmAutoRebootSeconds: 5,
     /** How long a VM takes to stop before a resize's boot (D123). */
     vmStopSeconds: 1,
     /** Game seconds a component takes to install on a VM, before its first start (D155, D156). */
@@ -300,5 +302,35 @@ export const SIM_CONFIG = {
      * streamed since the last one (D008 sampling); the line's rate still counts each write.
      */
     minPacketSpacing: 0.25,
+  },
+  /** Tech points (D174 to D177). Every number here is a first value to tune. */
+  tech: {
+    /** What the player earns on their own, without any website: 1 point a minute. */
+    pointsPerSecond: 1 / 60,
+    /** Share of it left while a website isn't reliable: the player is firefighting (D169). */
+    firefightingShare: 0.5,
+    /** A website is reliable when it served at least this share of its last requests... */
+    reliableShare: 0.99,
+    /** ...over this many seconds. */
+    reliableWindowSeconds: 60,
+    /** How long a website must serve a milestone's users reliably before it pays. */
+    milestoneHoldSeconds: 60,
+    /**
+     * User milestones: `points` once per website, and `perMinute` for as long as it serves that many
+     * users reliably, in place of the milestone's before it (D177). The first fits one app on the
+     * smallest VM. From 5,000 users up, `perMinute` is 1 per 5,000 users: one big website earns as
+     * much as two half its size.
+     */
+    milestones: [
+      { users: 750, points: 3, perMinute: 0.25 },
+      { users: 2000, points: 5, perMinute: 0.5 },
+      { users: 5000, points: 10, perMinute: 1 },
+      { users: 10000, points: 20, perMinute: 2 },
+      { users: 20000, points: 40, perMinute: 4 },
+    ],
+    /** Prices of the VM sizes, by tier: general purpose I is there from the start. */
+    sizePrices: { general: [0, 3, 8, 15, 30, 60], memory: [8, 15, 30, 60], compute: [8, 15, 30, 60] },
+    /** Prices of the other upgrades. */
+    prices: { vmAutoReboot: 5, moveInstallFirst: 8, moveStartFirst: 20 },
   },
 } as const;

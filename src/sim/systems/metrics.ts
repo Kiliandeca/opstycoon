@@ -13,6 +13,7 @@ import type {
 } from '../types';
 import { isRunning, nodesOnVm } from '../vms';
 import { lineDetails, type LineDetails } from './queues';
+import { advanceTechPoints } from './techPoints';
 
 /** Turn the window counters into per-second rates once per metrics window. */
 export function updateMetrics(state: SimState, dt: number): void {
@@ -59,6 +60,7 @@ export function updateMetrics(state: SimState, dt: number): void {
   state.cpuDemandWork = new Map();
   sampleVms(state);
   sampleLatencies(state, seconds);
+  advanceTechPoints(state, seconds);
 
   state.metrics = { servedPerSecond: window.served / seconds, failedPerSecond: window.failed / seconds };
   state.metricsWindow = { elapsed: 0, served: 0, failed: 0 };

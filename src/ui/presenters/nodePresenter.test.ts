@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { testSimulation } from '../../sim/testing';
+import { ROUND_TRIP_SECONDS, run, testSimulation } from '../../sim/testing';
 import { Simulation, basicScenario } from '../../sim';
 import { appProfile, appRequirements, presentNode, showsForwarded, trafficStats } from './nodePresenter';
 
@@ -41,7 +41,7 @@ describe('presentNode', () => {
 
   it('reports traffic once metrics are available', () => {
     const s = sim();
-    for (let i = 0; i < 120; i++) s.step();
+    run(s, ROUND_TRIP_SECONDS);
     expect(view(s, 'website').stats).toMatch(/^2,000 users · \d+\/s sent/);
     expect(view(s, 'redis').stats).toMatch(/served/);
   });

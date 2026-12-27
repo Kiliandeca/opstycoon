@@ -1,8 +1,19 @@
-import { useRef, useState, type CSSProperties, type PointerEvent, type WheelEvent } from 'react';
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type PointerEvent,
+  type RefObject,
+  type WheelEvent,
+} from 'react';
+import { techEntry } from '../../sim';
 import { cx } from '../classNames';
 import { setTechOnlyNext, useTechOnlyNext } from '../displaySettings';
 import {
   presentTechTree,
+  techCardTransform,
   TECH_THEME_COLOR,
   TECH_THEME_NAME,
   techLinkPath,
@@ -10,6 +21,8 @@ import {
   TECH_BOX,
   type TechNodeView,
 } from '../presenters/techPresenter';
+import { pointsText, presentTechPoints } from '../presenters/techPointsPresenter';
+import { readViewport, writeViewport } from '../diagram/viewportMemory';
 import { useSimRevision, useSimulation } from '../simulation/hooks';
 import styles from './TechView.module.css';
 
@@ -27,11 +40,18 @@ interface Camera {
 }
 
 const HOME: Camera = { x: 0, y: 0, zoom: 1 };
+const clampZoom = (zoom: number) => Math.min(ZOOM.max, Math.max(ZOOM.min, zoom));
+
+/** Where the player left the tree (D141), or its center at full size. */
+function keptCamera(): Camera {
+  const kept = readViewport('tech');
+  return kept ? { ...kept, zoom: clampZoom(kept.zoom) } : HOME;
+}
 
 /**
  * The tech tab (D161 to D163): the global tech tree, radial (D162), at full size. Drag to move
  * around, scroll or use the buttons to zoom. Clicking an entry opens its card, where an upgrade is
- * unlocked: free and instant while the game is a sandbox (D163).
+ * unlocked for its price in tech points (D176).
  */
 export function TechView() {
   const simulation = useSimulation();
@@ -39,17 +59,24 @@ export function TechView() {
   const state = simulation.getState();
   const onlyNext = useTechOnlyNext();
   const tree = presentTechTree(state, { onlyNext });
+  const techPoints = presentTechPoints(state);
   const byId = new Map(tree.nodes.map((node) => [node.id, node]));
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [camera, setCamera] = useState<Camera>(HOME);
+  const [camera, setCamera] = useState<Camera>(keptCamera);
+  const viewRef = useRef<HTMLDivElement>(null);
+  const pane = useSize(viewRef);
   const drag = useRef<{ x: number; y: number; camera: Camera; moved: boolean; techId: string | null } | null>(
     null,
   );
+  // Kept at each zoom, and once a drag ends rather than on each of its steps.
+  useEffect(() => {
+    if (!drag.current) writeViewport('tech', camera);
+  }, [camera]);
   const selected = selectedId === null ? undefined : byId.get(selectedId);
 
   const zoomAt = (factor: number, px = 0, py = 0) =>
     setCamera((cam) => {
-      const zoom = Math.min(ZOOM.max, Math.max(ZOOM.min, cam.zoom * factor));
+      const zoom = clampZoom(cam.zoom * factor);
       // Keep the point under the cursor where it is.
       const k = zoom / cam.zoom;
       return { zoom, x: px - (px - cam.x) * k, y: py - (py - cam.y) * k };
@@ -78,22 +105,26 @@ export function TechView() {
     if (Math.abs(dx) + Math.abs(dy) > 3) start.moved = true;
     if (start.moved) setCamera({ ...start.camera, x: start.camera.x + dx, y: start.camera.y + dy });
   };
+  const endDrag = () => {
+    drag.current = null;
+    writeViewport('tech', camera);
+  };
   const onPointerUp = () => {
     const start = drag.current;
-    drag.current = null;
+    endDrag();
     // A click, not a drag: on an entry it opens its card, elsewhere it closes it.
     if (start && !start.moved) setSelectedId(start.techId);
   };
 
   return (
-    <div className={styles.view}>
+    <div ref={viewRef} className={styles.view}>
       <svg
         className={styles.canvas}
         onWheel={onWheel}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
-        onPointerCancel={() => (drag.current = null)}
+        onPointerCancel={endDrag}
         role="tree"
         aria-label="Tech tree"
       >
@@ -128,6 +159,15 @@ export function TechView() {
       </svg>
 
       <div className={styles.toolbar}>
+        <span
+          className={styles.points}
+          title="Tech points: they rise slowly on their own, at half speed while a website is failing, and websites pay some at user milestones"
+        >
+          <strong>{pointsText(techPoints.balance)}</strong>
+          <span className={cx(styles.rate, techPoints.firefighting && styles.firefighting)}>
+            {techPoints.rate}
+          </span>
+        </span>
         <label className={styles.option}>
           <input
             type="checkbox"
@@ -154,7 +194,7 @@ export function TechView() {
           <i className={cx(styles.swatch, styles.swatchUnlocked)} /> Unlocked
         </span>
         <span>
-          <i className={cx(styles.swatch, styles.swatchAvailable)} /> Free to unlock
+          <i className={cx(styles.swatch, styles.swatchAvailable)} /> Can unlock
         </span>
         <span>
           <i className={cx(styles.swatch, styles.swatchLocked)} /> Locked
@@ -165,16 +205,34 @@ export function TechView() {
         <span className={styles.hint}>Drag to move around · scroll to zoom</span>
       </div>
 
-      {selected && (
+      {selected && pane && (
         <TechCard
           node={selected}
+          balance={techPoints.balance}
+          transform={techCardTransform(selected, camera, pane)}
           parent={selected.parentId === null ? undefined : byId.get(selected.parentId)}
           onUnlock={() => simulation.dispatch({ type: 'unlockTech', techId: selected.id })}
+          onUnlearn={() => simulation.dispatch({ type: 'unlearnTech', techId: selected.id })}
           onClose={() => setSelectedId(null)}
         />
       )}
     </div>
   );
+}
+
+/** An element's size, kept up to date; null until it's first measured. */
+function useSize(ref: RefObject<HTMLElement | null>): { width: number; height: number } | null {
+  const [size, setSize] = useState<{ width: number; height: number } | null>(null);
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+    const observer = new ResizeObserver(() =>
+      setSize({ width: element.clientWidth, height: element.clientHeight }),
+    );
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [ref]);
+  return size;
 }
 
 function colorOf(node: TechNodeView): string {
@@ -187,11 +245,16 @@ function TechBox({ node, selected }: { node: TechNodeView; selected: boolean }) 
   return (
     <g
       data-tech-id={node.id}
-      className={cx(styles.box, styles[node.state], selected && styles.selected)}
+      className={cx(
+        styles.box,
+        styles[node.state],
+        selected && styles.selected,
+        node.affordable && styles.affordable,
+      )}
       style={{ '--accent': colorOf(node) } as CSSProperties}
       role="treeitem"
       aria-selected={selected}
-      aria-label={`${node.name}: ${techStateLabel(node.state)}`}
+      aria-label={`${node.name}: ${techStateLabel(node)}`}
     >
       <rect className={styles.boxBack} x={x} y={y} width={BOX.width} height={BOX.height} rx={9} />
       <rect className={styles.boxFace} x={x} y={y} width={BOX.width} height={BOX.height} rx={9} />
@@ -199,7 +262,7 @@ function TechBox({ node, selected }: { node: TechNodeView; selected: boolean }) 
         {node.name}
       </text>
       <text className={styles.boxState} x={x + 11} y={y + 35}>
-        {techStateLabel(node.state)}
+        {techStateLabel(node)}
       </text>
       {node.hiddenChildren > 0 && (
         <text className={styles.boxHidden} x={x + BOX.width - 10} y={y + 35} textAnchor="end">
@@ -213,16 +276,21 @@ function TechBox({ node, selected }: { node: TechNodeView; selected: boolean }) 
 interface CardProps {
   readonly node: TechNodeView;
   readonly parent: TechNodeView | undefined;
+  /** Tech points the player has. */
+  readonly balance: number;
+  /** Where it goes, next to its entry. */
+  readonly transform: string;
   readonly onUnlock: () => void;
+  readonly onUnlearn: () => void;
   readonly onClose: () => void;
 }
 
 /** An entry's card: what it does, and how to get it. */
-function TechCard({ node, parent, onUnlock, onClose }: CardProps) {
+function TechCard({ node, parent, balance, transform, onUnlock, onUnlearn, onClose }: CardProps) {
   return (
     <aside
       className={styles.card}
-      style={{ '--accent': colorOf(node) } as CSSProperties}
+      style={{ '--accent': colorOf(node), transform } as CSSProperties}
       aria-label={node.name}
     >
       <header className={styles.cardHeader}>
@@ -236,15 +304,33 @@ function TechCard({ node, parent, onUnlock, onClose }: CardProps) {
       <div className={styles.cardFooter}>
         {node.state === 'available' ? (
           <>
-            <button type="button" className={styles.unlock} onClick={onUnlock}>
+            <button type="button" className={styles.unlock} onClick={onUnlock} disabled={!node.affordable}>
               Unlock
             </button>
-            <span className={styles.cardNote}>Free while the game is a sandbox</span>
+            <span className={styles.cardNote}>
+              {pointsText(node.price)}
+              {node.affordable ? '' : `, you have ${balance}`}
+            </span>
           </>
         ) : node.state === 'unlocked' ? (
-          <span className={styles.cardDone}>Unlocked</span>
+          <>
+            <span className={styles.cardDone}>Unlocked</span>
+            {/* A debug aid (D168), not in production builds. What starts unlocked can't be taken back. */}
+            {import.meta.env.DEV && techEntry(node.id)?.status === 'upgrade' && (
+              <button
+                type="button"
+                className={styles.unlearn}
+                onClick={onUnlearn}
+                title="Debug: take this upgrade back, with those after it"
+              >
+                Unlearn (debug)
+              </button>
+            )}
+          </>
         ) : node.state === 'locked' ? (
-          <span className={styles.cardNote}>Unlock {parent?.name ?? 'the one before'} first</span>
+          <span className={styles.cardNote}>
+            Unlock {parent?.name ?? 'the one before'} first · {pointsText(node.price)}
+          </span>
         ) : (
           <span className={styles.cardNote}>Planned: not in the game yet</span>
         )}

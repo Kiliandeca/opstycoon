@@ -4,6 +4,7 @@ import { cx } from '../classNames';
 import { presentNode } from '../presenters/nodePresenter';
 import { nodesOnVm, presentVmUsage } from '../presenters/vmPresenter';
 import { useSimState, useSimulation } from '../simulation/hooks';
+import { autoRebootSeconds } from '../presenters/startPresenter';
 import styles from './Inspector.module.css';
 import { PinButton } from './PinButton';
 import { DRAG_HANDLE } from './useDraggableCard';
@@ -33,6 +34,7 @@ export function VmCard({ selectedVmId, onClose, pinned, onTogglePin }: Props) {
   if (!vm) return null;
   const nodes = nodesOnVm(state, vm.id);
   const removal = canRemoveVm(state, vm.id);
+  const rebootsIn = autoRebootSeconds(vm);
 
   return (
     <aside className={styles.inspector} aria-label="VM">
@@ -58,7 +60,9 @@ export function VmCard({ selectedVmId, onClose, pinned, onTogglePin }: Props) {
             ? 'Stopping: it boots with its new size once stopped'
             : vm.booting
               ? 'Booting: everything on it starts once it is up'
-              : 'Down: everything on it is down'}
+              : rebootsIn !== null
+                ? `Down: it reboots on its own in ${rebootsIn}s`
+                : 'Down: everything on it is down'}
       </p>
 
       <CardTabs tabs={VM_TABS} active={tab} onChange={setTab}>

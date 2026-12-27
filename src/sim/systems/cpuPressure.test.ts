@@ -17,7 +17,7 @@ const usageOf = (sim: Simulation, nodeId: string) =>
 describe('CPU pressure (D152)', () => {
   it('gives each component what it wants while its VM has room', () => {
     const sim = stage1(500, true);
-    run(sim, 30);
+    run(sim, 35);
     const app = usageOf(sim, 'app-1');
     expect(app?.cpuPressure).toBe(false);
     expect(app?.cpuUsedCores).toBeCloseTo(app?.cpuCores ?? -1, 1);

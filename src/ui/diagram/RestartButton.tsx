@@ -3,7 +3,7 @@ import type { NodeId, VmId } from '../../sim';
 import { cx } from '../classNames';
 import { useSimulation } from '../simulation/hooks';
 import { restartCommand, type RestartTarget } from '../simulation/restart';
-import { bootProgressOf, startProgressOf } from '../presenters/startPresenter';
+import { autoRebootSeconds, bootProgressOf, startProgressOf } from '../presenters/startPresenter';
 import styles from './RestartButton.module.css';
 
 interface Props {
@@ -14,10 +14,14 @@ interface Props {
 
 /**
  * Large Restart button centered over a crashed node, or Reboot over a down VM (D095, D116).
- * Clicking it restarts at once: the node then shows its start, the VM its boot.
+ * Clicking it restarts at once: the node then shows its start, the VM its boot. With Auto reboot
+ * (D167), a down VM's counts down to its own reboot, and a click doesn't wait for it.
  */
 export function RestartButton({ target, label, title }: Props) {
   const simulation = useSimulation();
+  const isVm = target.kind === 'vm';
+  useTicking(isVm);
+  const seconds = isVm ? autoRebootSeconds(simulation.getState().vms.get(target.id)) : null;
   const onClick = (event: MouseEvent) => {
     // Restarting must not also select the node or reach the double-click toggle.
     event.stopPropagation();
@@ -30,9 +34,9 @@ export function RestartButton({ target, label, title }: Props) {
         className={cx(styles.button, 'nodrag', 'nopan')}
         onClick={onClick}
         onDoubleClick={(event) => event.stopPropagation()}
-        title={title}
+        title={seconds === null ? title : 'It reboots on its own; click to reboot it now'}
       >
-        <span className={styles.label}>{label}</span>
+        <span className={styles.label}>{seconds === null ? label : `Auto reboot ${seconds}s`}</span>
       </button>
     </div>
   );

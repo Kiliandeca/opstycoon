@@ -65,6 +65,7 @@ describe('DNS caching (D041, D045)', () => {
 
   it('fails cached requests at the website when the target server was deleted', () => {
     const sim = twoLbSim();
+    run(sim, ROUND_TRIP_SECONDS); // responses are on their way back
     sim.dispatch({ type: 'removeNode', nodeId: 'lb-2' });
     // Responses on their way back through lb-2 are lost where they are (I-130).
     const inFlight = runAndCollect(sim, ROUND_TRIP_SECONDS).filter((o) => o.result === 'failed');
@@ -145,10 +146,16 @@ describe('DNS provider outage (D042, D043)', () => {
     const middle = failedShare(sim, 2);
     expect(middle).toBeGreaterThan(0.35);
     expect(middle).toBeLessThan(0.65);
-    // Served outcomes lag by a round trip (I-130) and the components' work (D130): measure at the
-    // very end of the outage, where the few still served were sent a round trip earlier.
-    run(sim, outage / 2 - 1.5);
-    expect(failedShare(sim, 0.5)).toBeGreaterThan(0.85);
+    // Served outcomes lag by a round trip (I-130), so at the very end of the outage compare the
+    // requests that fail with those that leave the website, still on their first hop.
+    const window = SIM_CONFIG.hopSeconds / 2;
+    run(sim, outage / 2 - 1.1 - window);
+    const failed = runAndCollect(sim, window).filter((o) => o.result === 'failed').length;
+    const sent = sim
+      .getState()
+      .packets.filter((p) => p.from === 'website' && p.progress <= window / SIM_CONFIG.hopSeconds).length;
+    expect(failed).toBeGreaterThan(0);
+    expect(failed / (failed + sent)).toBeGreaterThan(0.85);
   });
 
   it('ends on its own after a fixed time, and users resolve again', () => {

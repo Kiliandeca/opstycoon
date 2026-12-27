@@ -53,6 +53,8 @@ export const website: ComponentDefinition<'website'> = {
       dnsOutageRemaining: 0,
       // Its Elasticsearch indices (D086), if its app has search.
       searchIndices: app.search ? randomSearchIndices(new Rng(state.rng), base.label) : [],
+      milestone: 0,
+      milestoneHeld: 0,
     };
   },
   route: () => fail('noRoute'),

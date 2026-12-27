@@ -88,8 +88,10 @@
   stroke-width: 2;
 }
 
-.available .boxState {
+/* Its price stands out once the player can pay it (D176). */
+.available.affordable .boxState {
   fill: var(--accent);
+  font-weight: 700;
 }
 
 .locked .boxFace,
@@ -218,12 +220,13 @@
   margin-left: 6px;
 }
 
-/* An entry's card, at the top right like the other cards (D017), under the help button. */
+/* An entry's card, next to its box (D018): its transform places it from the view's top left. */
 .card {
   composes: card from '../panels/panel.module.css';
   position: absolute;
-  top: 56px;
-  right: 16px;
+  z-index: 1;
+  top: 0;
+  left: 0;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -268,6 +271,17 @@
   font-weight: 600;
 }
 
+/* Debug aid (D168): dashed, at the footer's right end, so it doesn't read as part of the game. */
+.unlearn {
+  composes: unlock;
+  margin-left: auto;
+  border-color: var(--color-handle);
+  border-style: dashed;
+  color: var(--color-muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+
 .cardNote {
   color: var(--color-muted);
   font-size: 12px;
@@ -277,4 +291,33 @@
   color: var(--color-success);
   font-size: 13px;
   font-weight: 600;
+}
+
+.unlock:disabled {
+  border-color: var(--color-border);
+  color: var(--color-muted);
+  cursor: not-allowed;
+}
+
+/* The tech points to spend, first in the toolbar (D174). */
+.points {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding-right: 12px;
+  border-right: 1px solid var(--color-border);
+  font-variant-numeric: tabular-nums;
+}
+
+.points strong {
+  font-size: 15px;
+}
+
+.rate {
+  color: var(--color-muted);
+  font-size: 12px;
+}
+
+.firefighting {
+  color: var(--color-warning);
 }

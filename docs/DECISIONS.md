@@ -15,7 +15,7 @@ Append-only. Each entry: date, decision, why, and alternatives considered. To re
 
 ## D002: Core loop is tycoon plus incidents (2026-12-06)
 
-- **Decision:** A real-time simulation. Traffic grows, you earn money from served requests and pay a cloud bill. Incidents happen (a node dies, a traffic spike, disk full), and you scale or re-architect. Unlocks follow a tech tree.
+- **Decision:** A real-time simulation. Traffic grows, you earn money from served requests and pay a cloud bill. Incidents happen (a node dies, a traffic spike, disk full), and you scale or re-architect. Unlocks follow a tech tree. _(D169 replaced earned money with a budget; D171 brought earned money back.)_
 - **Why:** Closest to the feel of a real ops job.
 - **Alternatives:** Hand-made scenario puzzles, campaign plus sandbox.
 
@@ -1040,6 +1040,7 @@ Append-only. Each entry: date, decision, why, and alternatives considered. To re
 
 - **Decision:** the Logical and Infrastructure views each remember their pan and zoom, per browser, saved each time the player stops moving. A reload, or switching tabs, comes back to that position. A view with nothing kept (first visit) fits the whole diagram, as before.
 - **Why:** The owner: "Is it possible to keep the view position? if we moved it isn't saved and we are back to the center" (2026-12-19).
+- **Extended (owner, 2026-12-22):** the Tech tab keeps its pan and zoom too ("On reload keep the zoom level, on the tech tab it was reseting"). With nothing kept, it opens centered at full size; its Center button goes back there.
 
 ## D142: A website's latency: p50 and p95 of its served requests, in its Overview and a Usage tab (2026-12-19)
 
@@ -1199,7 +1200,7 @@ Append-only. Each entry: date, decision, why, and alternatives considered. To re
 ## D163: The tech tab: free instant unlocks in the sandbox, the planned tree, and the two faster moves built (2026-12-20)
 
 - **Decision:** a third tab, **Tech**, next to Logical and Infrastructure, draws the global tech tree (D161) radially (D162).
-  - **Unlocking:** while the game is a sandbox (D007), an upgrade is unlocked by a click, **free and instant**. A price comes with money or tech points later.
+  - **Unlocking:** while the game is a sandbox (D007), an upgrade is unlocked by a click, **free and instant**. _(It now costs tech points: D176.)_
   - **Content:** the whole tree from the mockup. What the game already has (VMs, the default move, load balancer, several load balancers, Redis, search and its index replicas, databases and read replicas, status, metrics, latency) is **unlocked from the start**. The designed upgrades, **Install first** and **Start first** (D155), can be unlocked, each after its parent. Everything else is shown as **planned**: in its place in the tree, not clickable.
   - **The faster moves are built:** once unlocked, a move uses the best way unlocked. **Install first** installs on the new VM while the component keeps serving, then stops it and starts it there (down for the stop and the start). **Start first** also starts the new copy on the new VM while the old one serves, then the wires follow the new copy and the old one stops: no downtime.
   - **The center:** an unlabeled dot the themes grow from, with no card. It was first labeled "Garage", an era name; the owner asked to remove it with the eras and chose no label (2026-12-20).
@@ -1214,6 +1215,9 @@ Append-only. Each entry: date, decision, why, and alternatives considered. To re
   - Unlocks are saved with the world (saves from before have none), and Reset or Clear start with none.
   - Look: rings at 280, 440, 590 and 730 px from the root; a theme gets at least 2.2 leaves' worth of the circle so small themes don't overlap; one color per theme; unlocked boxes filled, available ones with a solid border and "Free to unlock", locked and planned ones dashed. Drag to move, scroll or +/- to zoom (35% to 200%), Center to go back. Clicking an entry opens its card at the top right, with Unlock when it can be.
   - The tab remembered across reloads (D140) is now stored by name; older memory still opens the infrastructure view.
+- **Renamed (owner, 2026-12-20):** the tech entries are named **Move I** (stop first, the default), **Move II** (install first) and **Move III** (start first); the root VM entry is **Virtual Machine I**, in line with Virtual Machine II to VI (D164). The descriptions still say how each move works.
+- **Removed from the tree (owner, 2026-12-22):** Auto replace, Autoscaling, Zones, Regions, Faster links, Placement groups, Several LBs, Sentinel and Index replicas. The Network theme had nothing left, so it's gone too. Only the tree entries go: several load balancers behind one domain (D040) and choosing an index's replicas keep working in the game, with nothing to unlock. The owner gave no reason, so the ideas behind the others stay in IDEAS.md (I-153, I-154).
+- **Card next to its entry (owner, 2026-12-22):** an entry's card opens **next to its box**, not at the top right: just right of it, following pan and zoom at a constant size, on the left when it doesn't fit, as for components (D018). Settled during implementation (to review): near the bottom of the view it grows upward, so its button stays in view.
 
 ## D164: The VM branch unlocks Azure's three size families; a new VM starts at the smallest size (2026-12-20)
 
@@ -1250,7 +1254,123 @@ Append-only. Each entry: date, decision, why, and alternatives considered. To re
 - **Why:** The owner asked (2026-12-20) for "a way to make the cpu starvation for the components visible in the logical view, some icon or some way of representing the contention". Out of five mockups (a percent dot, the got-and-wanted bar, a hatched outline, a full VM tag, slow packets), they chose the bar, option B. Seeing it built, they asked that it refresh in real time ("It feel slow, it should be in real time"), for a hover text "with the same 1s max refresh rate for the text as the waiting requests", and that the text say only the CPU, not the full VM or the waiting requests.
 - **Settled during implementation (to review):**
   - Live numbers: the last full metrics second blended with the part of the current one already run (a sliding 1 s view), worked out every frame. Whether it's under pressure still follows D152 (checked once per game second, held 5 s), but the bar only shows while it's starving right now, getting more than 10% less than it wants (D152's threshold): a component under pressure only because requests wait, or within the 5 s hold, shows none (owner: "Don't display the bar when it's not starving"). Once it shows, it stays at least 2 s, at its last fill, so it doesn't blink (owner: "keep the bar for at least 2s, to avoid it flickering"). The 200 ms and 2 s count real time, not game time. A held bar follows its box and goes at once when that box isn't drawn any more (grouped, collapsed or expanded), so it never lingers at an old place.
-- **Collapsed groups (owner, 2026-12-20):** a collapsed group's stack (D066) draws its worst member: the most starved member's bar, and the fullest member's waiting gauge (D134). Hovering either shows **only a count**, not that member's numbers: `CPU pressure: 2 of 4 starving`, and `Waiting lines: 2 of 4 at least half full` (members whose own gauge would show). The owner picked the count over an average or naming the member, for both bars, with the count alone as the text. The waiting tooltip's wording was settled during implementation (to review).
   - The tooltip hangs under the bar, clear of the box.
   - It sits 4 px under the box, 4 px tall, from the end of the box's 4 px colored left strip to its right edge (the owner chose this out of three offsets: after the strip, aligned with the text, or text-aligned on the left only); the solid part is amber (`#f59e0b`) or red, the rest hatched in the same color over the gauge track. A collapsed group's stack (D066) shows its most starved member.
   - It's drawn on the traffic canvas with the waiting gauges (D134).
+- **Collapsed groups (owner, 2026-12-20):** a collapsed group's stack (D066) draws its worst member: the most starved member's bar, and the fullest member's waiting gauge (D134). Hovering either shows **only a count**, not that member's numbers: `CPU pressure: 2 of 4 starving`, and `Waiting lines: 2 of 4 at least half full` (members whose own gauge would show). The owner picked the count over an average or naming the member, for both bars, with the count alone as the text. The waiting tooltip's wording was settled during implementation (to review).
+
+## D167: Auto reboot: once unlocked, a dead VM reboots on its own after 5 s (2026-12-22)
+
+- **Decision:** the tech tree's **Auto reboot** entry (D162), after Virtual Machine I, can be unlocked. From then on, any VM that dies stays **down for 5 s** of game time, the time to notice it's dead, then **boots on its own** (10 s, D116) and everything on it starts. The down VM shows the countdown, and the player can still reboot it at once.
+- **Why:** The owner asked (2026-12-22) to "implement the VM auto reboot mechanic linked to the tech tree auto reboot", and chose 5 s over 2 s (the pause after an OOM kill, D114) and an instant reboot. Real clouds do it too, minutes instead of seconds ([research/vm-recovery.md](research/vm-recovery.md)).
+- **Settled during implementation (to review):**
+  - It applies to every VM: there's no per-VM switch. A VM the player kills comes back too, since **Kill** is today's only way for a VM to die and stands for a host failure (D123). So with it unlocked, a VM can't be kept down.
+  - A VM already down when it's unlocked waits 5 s from then. A VM killed again while booting waits again.
+  - The centered button on the VM, and on its components in the logical view, reads "Auto reboot 4s" and reboots at once when clicked. The VM's and the component's cards say "reboots on its own in 4s".
+  - A component killed on its own stays down, as with a manual reboot.
+
+## D168: A debug button unlearns a tech (2026-12-22)
+
+- **Decision:** the card of an unlocked upgrade in the Tech tab has an **Unlearn (debug)** button that takes it back.
+- **Why:** The owner asked (2026-12-22): "for the purpose of debug add a button to unlearn a tech". It's a testing aid, not a game mechanic.
+- **Settled during implementation (to review):**
+  - It also takes back every upgrade after it, since an upgrade needs its parent (D162).
+  - What the world already has stays: a VM keeps its size, a move under way finishes. A dead VM waiting for its auto reboot (D167) stays down.
+  - What's unlocked from the start has no button.
+  - The button shows only on the development server (`npm run dev`), not in a production build.
+
+## D169: The business gives the ops team a budget, and tech points are its engineering time (2026-12-22)
+
+- **Changed by D171 (2026-12-27):** the budget is dropped, users earn the player money again. Tech points as engineering time, fewer of them when firefighting, and no soft lock stay.
+- **Decision:** the player doesn't earn money. **The business does**, and gives the ops team a **budget**, which covers only that team's own costs, not the developers'. **Tech points**, the price of the global upgrades (D161), stand for the team's **engineering time**:
+  - **Over budget**, the team earns fewer tech points, or none: layoffs.
+  - **Not reliable enough**, it earns fewer, or none: the team is firefighting.
+  - **The player can never be stuck** (no soft lock): the load is dynamic, and users who aren't happy leave until the infrastructure is manageable again.
+- **Why:** The owner's idea (2026-12-22): a budget fits the ops side better than running a company, since the product earns the money, not the ops team, and an ops person doesn't handle company-wide money. This replaces "you earn money from served requests" in D002.
+- **Alternatives:** earned money with debt or a game over (I-158).
+- **Not decided yet:** fewer points or none, the amounts, how the budget is set and reviewed, what counts as reliable, how the team grows, how users grow and leave (I-158, I-159), and how developer time is paid for (I-160). Nothing is built.
+
+## D170: No game over, but losses that hurt (2026-12-22)
+
+- **Decision:** the main game never ends on a failure. The risk is losing what the player built:
+  - Users leave much faster than they come back.
+  - ~~The team shrinks, so tech points come slower (D169).~~ _(No team: D175.)_
+  - A website that fails for too long is taken away from the player for good.
+  - Data lost without a backup stays lost.
+  - The tech tree is always kept.
+- **Why:** The owner's choice (I-011), after asking whether a game with no way to lose is less fun. Being stuck is ruled out (D169), but there must be something to lose. A game over would end a long run and make trying risky designs feel dangerous.
+- **Alternatives:** being fired after several bad reviews; both, as separate modes (kept in I-011 for later).
+- **To watch when tuning:** the load falling makes recovery easier, so losses must be felt at once and take a while to win back.
+- **Not decided yet:** the amounts, how long is "too long", and how a player gets new websites. Nothing is built.
+
+## D171: Users earn the player money, which pays for the servers (2026-12-27)
+
+- **Decision:** the budget of D169 is dropped. **Users make money, and the player pays for the servers** with it, as in D002. The economy must encourage the player to **grow the apps, have more users and stay reliable**.
+- **Why:** The owner, after seeing the budget drawn out (I-161): a budget "doesn't really reward the player like earning money would".
+- **Kept from D169 and D170:** tech points are engineering time, fewer when firefighting; no soft lock, unhappy users leave; no game over, but losses that hurt.
+- **Not decided yet:** how much users pay, how reliability changes it, what else money buys, what happens at zero (I-162), and what replaces "over budget means layoffs". Nothing is built.
+
+## D172: Served requests pay, reliability multiplies it, growth has milestones, and the first purchase is a bigger server (2026-12-27)
+
+- **Decision:** how money works (D171):
+  - **Each served request earns money**, a failed one earns nothing.
+  - **Availability multiplies a website's income**, by the nines, like SLA tiers, and a reliable website gains users faster.
+  - **Milestones:** a website pays a one-time bonus when it first reaches a number of users.
+  - **Money buys growth:** the **first purchase is a bigger server**; new websites to host come later.
+- **Why:** The owner approved I-162's proposal (2026-12-27) and set the first purchase: "first purchase should be a bigger server".
+- **Not decided yet:** the numbers (I-162's are examples), what happens at zero, hiring engineers, and whether a bigger server has a price of its own on top of its running cost. Bigger sizes also need their tech unlocked (D164), so the first tech points must come early (I-163). Nothing is built.
+
+## D173: Packets move at half the speed: 0.9 s per hop (2026-12-27)
+
+- **Decision:** a packet crosses a hop in **0.9 s** instead of 0.45 s (D101), and so do replication and Elasticsearch packets and the dots on busy lines. The network time in the reported latency doesn't change: it's a separate clock (D101).
+- **Why:** The owner asked: "reduce packet speed by 2" (2026-12-27).
+- **Side effect:** requests stay in flight twice as long, so about twice as many packets are on the wires at the same traffic, and a change takes twice as long to travel through the diagram.
+
+## D174: Tech points come from incidents, less each time, and from user milestones (2026-12-27)
+
+- **Decision:** two sources of tech points:
+  - **Solving incidents:** each kind of incident pays less every time it happens, down to nothing. Automating a kind pays its remaining points at once; after that its automated fix pays nothing. New components bring new kinds. A failure the player causes with Kill pays nothing.
+  - **User milestones** (D172) pay tech points as well as money.
+- **Why:** The owner's idea of points for solving incidents, without making failures an income or lower failure rates a loss (I-163). Milestones make growth the way to both resources, as in Cities: Skylines II ([research/game-progression.md](research/game-progression.md)).
+- **Open:** ~~a steady trickle from hired engineers~~ (settled by D175), the amounts, and the incidents themselves: failures must first happen on their own. Milestones are built (D176); incident points are not.
+
+## D175: The player is the only ops, and tech points rise slowly on their own (2026-12-27)
+
+- **Decision:** there is **no hiring and no team**: the player is the only ops. **Tech points also increase slowly on their own**, as a third source next to incidents and user milestones (D174).
+- **Why:** The owner's choice, over engineers on call who would fix incidents by themselves (I-164). The slow rise keeps points coming once incidents and milestones have paid out, so no soft lock (D169).
+- **Follows from it:** the team shrinking (D170) and layoffs (D169) no longer apply. The rise is the player's own engineering time, so D169's rule stays: slower while websites aren't reliable enough.
+- **Built** with D176, whose amounts are first values.
+
+## D176: Tech points are built: a slow rise, user milestones and a price per upgrade (2026-12-27)
+
+- **Decision:** tech points come into the sandbox now, before money: the slow rise (D175), the points of user milestones (D174) and a **price on every upgrade**, which replaces D163's free unlocks. Points for incidents wait until failures happen on their own.
+- **Why:** The owner asked (2026-12-27): "Can we first implement tech point? Now".
+- **Settled during implementation (to review)**, all in `SIM_CONFIG.tech`:
+  - **Slow rise:** 1 point a minute of game time _(plus each website's share since D177)_. **Half** while any wired website served less than 99% of its requests over the last 60 s. A website with no wire yet doesn't count.
+  - **Milestones, per website:** 750 users +3, 2,000 +5, 5,000 +10, 10,000 +20, 20,000 +40. The website must serve them reliably for 60 s without a break, so moving the users slider alone pays nothing. Users a world starts with don't pay.
+  - **Prices:** Virtual Machine II 3, III 8, IV 15, V 30, VI 60; Memory optimized and Compute optimized I 8, II 15, III 30, IV 60; Auto reboot 5; Move II 8, Move III 20.
+  - **Where it shows:** the balance on the Tech tab from every view; balance and rate in the Tech tab's toolbar; the price under an upgrade's name, in color once affordable; the next milestone under the users slider of a website's card.
+  - A new world starts at 0 points. An older save keeps its upgrades and starts at 0, its websites past the milestones they are already at.
+  - Unlearn (D168) gives the points back.
+
+## D177: Each website adds to the tech point rate by its size (2026-12-27)
+
+- **Decision:** on top of the player's own 1 point a minute, each website adds points for as long as it serves its users reliably, in steps at the user milestones:
+
+  | Website serves | Adds per minute |
+  | -------------- | --------------- |
+  | under 750      | 0               |
+  | 750            | 0.25            |
+  | 2,000          | 0.5             |
+  | 5,000          | 1               |
+  | 10,000         | 2               |
+  | 20,000         | 4               |
+
+  - **The share follows the current users:** a website that loses users adds less (D170). The points already paid by a milestone stay.
+  - **A failing website only loses its own share.** The player's own rate still halves while anything is failing (D169).
+
+- **Why:** The owner wants the base rate to grow later in the game, and asked whether by the number of websites or their size. Both: counting websites alone rewards many tiny ones, and counting only the biggest gives no reason to open a second. From 5,000 users up, one big website earns as much as two half its size, so the player picks the challenge.
+- **Follows from it:** tech points are less the player's free time than the **experience of running bigger systems**. Later upgrades must cost more: the whole tree costs about 375 points today, and three websites at 20,000 users earn 13 a minute.
+- **Settled during implementation (to review):**
+  - A website's share starts once it has **reached** the milestone (60 s of reliable service, D176), so moving the users slider up doesn't pay at once.
+  - Its card shows what it earns, and what the next milestone would bring.

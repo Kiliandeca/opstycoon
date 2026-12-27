@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react';
 import type { WorldView } from '../App';
 import { cx } from '../classNames';
+import { pointsText, presentTechPoints } from '../presenters/techPointsPresenter';
+import { useSimState } from '../simulation/hooks';
 import styles from './ViewTabs.module.css';
 
 interface Props {
@@ -67,8 +69,19 @@ export function ViewTabs({ view, onViewChange }: Props) {
         >
           {option.icon}
           {option.label}
+          {option.view === 'tech' && <TechPointsBadge />}
         </button>
       ))}
     </nav>
+  );
+}
+
+/** The tech points to spend (D174), on the Tech tab so they show in every view. */
+function TechPointsBadge() {
+  const { balance } = presentTechPoints(useSimState());
+  return (
+    <span className={styles.badge} aria-label={`${pointsText(balance)} to spend`}>
+      {balance}
+    </span>
   );
 }

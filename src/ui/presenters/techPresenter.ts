@@ -7,6 +7,7 @@ import {
   type TechEntry,
   type TechTheme,
 } from '../../sim';
+import { pointsText } from './techPointsPresenter';
 
 /**
  * The tech tab (D161 to D163): the global tech tree drawn radially (D162). The root sits at the
@@ -25,6 +26,9 @@ export interface TechNodeView {
   readonly description: string;
   readonly theme: TechTheme | null;
   readonly state: TechState;
+  /** Its price in tech points (D176), and whether the player has them. */
+  readonly price: number;
+  readonly affordable: boolean;
   /** Its center, in tree units (pixels at zoom 1), the root at 0, 0. */
   readonly x: number;
   readonly y: number;
@@ -148,6 +152,8 @@ export function presentTechTree(state: ReadonlySimState, options: TechTreeOption
       description: root.description,
       theme: null,
       state: 'unlocked',
+      price: 0,
+      affordable: false,
       x: 0,
       y: 0,
       angle: 0,
@@ -165,6 +171,8 @@ export function presentTechTree(state: ReadonlySimState, options: TechTreeOption
       description: tech.description,
       theme: tech.theme,
       state: techStateOf(state, tech),
+      price: tech.price,
+      affordable: state.techPoints >= tech.price,
       x,
       y,
       angle: Math.atan2(y, x),
@@ -289,13 +297,13 @@ export function techLinkPath(parent: TechNodeView, child: TechNodeView): string 
   return `M${r(parent.x)},${r(parent.y)} C${r(c1x)},${r(c1y)} ${r(c2x)},${r(c2y)} ${r(child.x)},${r(child.y)}`;
 }
 
-/** The word under an entry's name. */
-export function techStateLabel(state: TechState): string {
+/** The words under an entry's name: an upgrade within reach shows its price (D176). */
+export function techStateLabel({ state, price }: Pick<TechNodeView, 'state' | 'price'>): string {
   switch (state) {
     case 'unlocked':
       return 'Unlocked';
     case 'available':
-      return 'Free to unlock';
+      return pointsText(price);
     case 'locked':
       return 'Locked';
     case 'planned':
@@ -307,7 +315,6 @@ export function techStateLabel(state: TechState): string {
 export const TECH_THEME_COLOR: Readonly<Record<TechTheme, string>> = {
   vms: '#60a5fa',
   moves: '#c084fc',
-  network: '#94a3b8',
   loadBalancer: '#2dd4bf',
   cache: '#f87171',
   search: '#fec514',
@@ -318,10 +325,35 @@ export const TECH_THEME_COLOR: Readonly<Record<TechTheme, string>> = {
 export const TECH_THEME_NAME: Readonly<Record<TechTheme, string>> = {
   vms: 'VMs',
   moves: 'Moves',
-  network: 'Network',
   loadBalancer: 'Load balancer',
   cache: 'Cache',
   search: 'Search',
   databases: 'Databases',
   observability: 'Observability',
 };
+
+/** An entry's card: its gap to the box, its CSS width, and room for its tallest content, in pixels. */
+export const TECH_CARD = { gap: 14, width: 300, height: 170 } as const;
+
+/**
+ * The CSS transform that puts an entry's card just right of its box, like a component's (D018): it
+ * follows pan and zoom at a constant size, and opens on the left when it doesn't fit on the right.
+ * Near the bottom it grows upward from the box's bottom edge, so its button stays in view.
+ * `camera` is where the root is, from the pane's center.
+ */
+export function techCardTransform(
+  node: Pick<TechNodeView, 'x' | 'y'>,
+  camera: { readonly x: number; readonly y: number; readonly zoom: number },
+  pane: { readonly width: number; readonly height: number },
+): string {
+  const centerX = pane.width / 2 + camera.x + node.x * camera.zoom;
+  const centerY = pane.height / 2 + camera.y + node.y * camera.zoom;
+  const halfWidth = (TECH_BOX.width / 2) * camera.zoom;
+  const halfHeight = (TECH_BOX.height / 2) * camera.zoom;
+  const right = centerX + halfWidth + TECH_CARD.gap;
+  const onRight = right + TECH_CARD.width <= pane.width;
+  const downward = centerY - halfHeight + TECH_CARD.height <= pane.height;
+  const x = onRight ? right : centerX - halfWidth - TECH_CARD.gap;
+  const y = downward ? centerY - halfHeight : centerY + halfHeight;
+  return `translate(${x}px, ${y}px) translate(${onRight ? '0' : '-100%'}, ${downward ? '0' : '-100%'})`;
+}

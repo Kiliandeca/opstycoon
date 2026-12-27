@@ -10,19 +10,11 @@ import type { Result } from './vms';
  *
  * Each entry is one of:
  * - `built`: already in the game, so unlocked from the start (the sandbox has no economy, D007);
- * - `upgrade`: designed and built, unlocked by a click, free for now (D163);
+ * - `upgrade`: designed and built, unlocked by a click for its price in tech points (D163, D176);
  * - `planned`: an idea shown for its place in the tree, not designed yet, so it can't be unlocked.
  */
 
-export type TechTheme =
-  | 'vms'
-  | 'moves'
-  | 'loadBalancer'
-  | 'databases'
-  | 'cache'
-  | 'search'
-  | 'observability'
-  | 'network';
+export type TechTheme = 'vms' | 'moves' | 'loadBalancer' | 'databases' | 'cache' | 'search' | 'observability';
 
 export type TechStatus = 'built' | 'upgrade' | 'planned';
 
@@ -35,6 +27,8 @@ export interface TechEntry {
   readonly name: string;
   readonly description: string;
   readonly status: TechStatus;
+  /** Tech points it costs (D176); 0 for what isn't an upgrade. */
+  readonly price: number;
   /**
    * Its ring around the root (D165): one further out than its parent, or its parent's own ring
    * for an entry that sits beside it. The root is 0.
@@ -43,12 +37,13 @@ export interface TechEntry {
 }
 
 /** An entry as written: its tier comes from its parent's. */
-type Draft = Omit<TechEntry, 'tier'> & { readonly sameRing?: boolean };
+type Draft = Omit<TechEntry, 'tier' | 'price'> & { readonly sameRing?: boolean };
 
-/** The upgrades that change the engine today: the faster moves (D155) and the VM sizes (D164). */
+/** The upgrades that change the engine today: the faster moves (D155), the VM sizes (D164) and auto reboot (D167). */
 export type UpgradeId =
   | 'moveInstallFirst'
   | 'moveStartFirst'
+  | 'vmAutoReboot'
   | `vm${2 | 3 | 4 | 5 | 6}`
   | `vmMemory${1 | 2 | 3 | 4}`
   | `vmCompute${1 | 2 | 3 | 4}`;
@@ -70,40 +65,15 @@ const FAMILY_NAME: Readonly<Record<VmSize['family'], string>> = {
 export const TECH_TREE: readonly TechEntry[] = withTiers([
   entry(TECH_ROOT, null, null, '', '', 'built'),
 
-  entry('vms', TECH_ROOT, 'vms', 'Virtual Machine', sizeText(VM_SIZES[0]), 'built'),
+  entry('vms', TECH_ROOT, 'vms', 'Virtual Machine I', sizeText(VM_SIZES[0]), 'built'),
   ...sizeEntries(),
-  entry('vmAutoReboot', 'vms', 'vms', 'Auto reboot', 'A VM that dies reboots on its own.', 'planned'),
-  entry(
-    'vmAutoReplace',
-    'vmAutoReboot',
-    'vms',
-    'Auto replace',
-    'A VM that keeps failing is replaced by a fresh one.',
-    'planned',
-  ),
-  entry(
-    'vmAutoscaling',
-    'vmAutoReplace',
-    'vms',
-    'Autoscaling',
-    'Add or remove app servers from their CPU use.',
-    'planned',
-  ),
-  entry('vmZones', 'vms', 'vms', 'Zones', 'Spread VMs over the availability zones of a region.', 'planned'),
-  entry(
-    'vmRegions',
-    'vmZones',
-    'vms',
-    'Regions',
-    'Run in several regions, tens of milliseconds apart.',
-    'planned',
-  ),
+  entry('vmAutoReboot', 'vms', 'vms', 'Auto reboot', 'A VM that dies reboots on its own.', 'upgrade'),
 
   entry(
     'moveStopFirst',
     TECH_ROOT,
     'moves',
-    'Move: stop first',
+    'Move I',
     'A move stops the component, installs it on the new VM, then starts it there. Down the whole time.',
     'built',
   ),
@@ -111,7 +81,7 @@ export const TECH_TREE: readonly TechEntry[] = withTiers([
     'moveInstallFirst',
     'moveStopFirst',
     'moves',
-    'Install first',
+    'Move II',
     'A move installs on the new VM while the old copy keeps serving, then stops it and starts the new one. Down only for the stop and the start.',
     'upgrade',
   ),
@@ -119,26 +89,9 @@ export const TECH_TREE: readonly TechEntry[] = withTiers([
     'moveStartFirst',
     'moveInstallFirst',
     'moves',
-    'Start first',
+    'Move III',
     'A move installs and starts on the new VM while the old copy serves, then the wires follow the new copy and the old one stops. No downtime.',
     'upgrade',
-  ),
-
-  entry(
-    'network',
-    TECH_ROOT,
-    'network',
-    'Faster links',
-    'Cut the network time of hops between VMs.',
-    'planned',
-  ),
-  entry(
-    'networkPlacement',
-    'network',
-    'network',
-    'Placement groups',
-    'Pack VMs close together on the network.',
-    'planned',
   ),
 
   entry(
@@ -165,14 +118,6 @@ export const TECH_TREE: readonly TechEntry[] = withTiers([
     'Send a request that failed at a backend to another one.',
     'planned',
   ),
-  entry(
-    'lbSeveral',
-    'loadBalancer',
-    'loadBalancer',
-    'Several LBs',
-    'Several load balancers behind one domain.',
-    'built',
-  ),
 
   entry(
     'redis',
@@ -182,17 +127,8 @@ export const TECH_TREE: readonly TechEntry[] = withTiers([
     'Cache hot reads in memory, in front of the database.',
     'built',
   ),
-  entry('redisSentinel', 'redis', 'cache', 'Sentinel', 'Automatic Redis failover.', 'planned'),
 
   entry('search', TECH_ROOT, 'search', 'Search', 'An Elasticsearch cluster for full-text search.', 'built'),
-  entry(
-    'searchReplicas',
-    'search',
-    'search',
-    'Index replicas',
-    'Choose how many replicas each index keeps.',
-    'built',
-  ),
 
   entry('databases', TECH_ROOT, 'databases', 'Databases', 'Postgres and MySQL clusters.', 'built'),
   entry(
@@ -255,6 +191,11 @@ const UPGRADES: ReadonlySet<string> = new Set(
   TECH_TREE.filter((tech) => tech.status === 'upgrade').map((tech) => tech.id),
 );
 
+/** What an entry costs, in tech points (D176). */
+export function techPrice(id: string): number {
+  return BY_ID.get(id)?.price ?? 0;
+}
+
 export function techEntry(id: string): TechEntry | undefined {
   return BY_ID.get(id);
 }
@@ -274,7 +215,7 @@ export function isUnlocked(state: TechView, id: string): boolean {
   return tech.status === 'upgrade' && state.unlocked.has(id as UpgradeId);
 }
 
-/** Whether an upgrade can be unlocked now: it is one, it isn't yet, and its parent is (D162). */
+/** Whether an upgrade is within reach, its price aside: it is one, it isn't yet, and its parent is (D162). */
 export function canUnlock(state: TechView, id: string): Result {
   const tech = BY_ID.get(id);
   if (!tech) return { ok: false, error: 'Unknown upgrade' };
@@ -286,13 +227,30 @@ export function canUnlock(state: TechView, id: string): Result {
   return { ok: true };
 }
 
-/** Unlock an upgrade: free and instant while the game is a sandbox (D163). */
+/** Unlock an upgrade at once, for its price in tech points (D176). */
 export function unlockTech(state: SimState, id: string): Result {
   const check = canUnlock(state, id);
   if (!check.ok) return check;
-  if (isUpgradeId(id)) state.unlocked.add(id);
+  if (!isUpgradeId(id)) return check;
+  const price = techPrice(id);
+  if (state.techPoints < price) return { ok: false, error: 'Not enough tech points' };
+  state.techPoints -= price;
+  state.unlocked.add(id);
   markChanged(state);
   return check;
+}
+
+/**
+ * Take an unlocked upgrade back, with every upgrade after it (D168): a debug aid. What the world
+ * already has stays, such as a VM's size. Their price comes back, so they can be tried again.
+ */
+export function unlearnTech(state: SimState, id: string): Result {
+  if (!isUpgradeId(id) || !state.unlocked.has(id)) return { ok: false, error: 'Not an unlocked upgrade' };
+  state.unlocked.delete(id);
+  state.techPoints += techPrice(id);
+  for (const tech of TECH_TREE) if (tech.parent === id) unlearnTech(state, tech.id);
+  markChanged(state);
+  return { ok: true };
 }
 
 /** The tech entry that unlocks a VM size (D164): the first size comes with VMs themselves. */
@@ -328,6 +286,18 @@ function entry(
   return { id, parent, theme, name, description, status, ...options };
 }
 
+/** An upgrade's price (D176): a VM size's by its family and tier, the others' by id. */
+function priceOf(draft: Omit<Draft, 'sameRing'>): number {
+  if (draft.status !== 'upgrade') return 0;
+  const { prices, sizePrices } = SIM_CONFIG.tech;
+  const size = VM_SIZES.find((option) => sizeTechId(option) === draft.id);
+  const price = size
+    ? sizePrices[size.family][size.tier - 1]
+    : (prices as Readonly<Record<string, number>>)[draft.id];
+  if (price === undefined) throw new Error(`No price for ${draft.id}`);
+  return price;
+}
+
 /** Each entry's ring (D165): its parent's, plus one unless it sits on its parent's ring. */
 function withTiers(drafts: readonly Draft[]): TechEntry[] {
   const tiers = new Map<string, number>();
@@ -335,7 +305,7 @@ function withTiers(drafts: readonly Draft[]): TechEntry[] {
     const parentTier = draft.parent === null ? -1 : (tiers.get(draft.parent) ?? 0);
     const tier = draft.parent === null ? 0 : parentTier + (sameRing ? 0 : 1);
     tiers.set(draft.id, tier);
-    return { ...draft, tier };
+    return { ...draft, tier, price: priceOf(draft) };
   });
 }
 

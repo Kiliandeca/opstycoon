@@ -6,7 +6,15 @@ import { parseSave } from './save';
 import type { Scenario } from './scenarios/scenario';
 import { nodeOutputs } from './selectors';
 import { Simulation } from './simulation';
-import { handledBy, run, runAndCollect, runUntilStarted, TEST_SEED, testSimulation } from './testing';
+import {
+  handledBy,
+  run,
+  runAndCollect,
+  runUntilStarted,
+  TEST_SEED,
+  testSimulation,
+  ROUND_TRIP_SECONDS,
+} from './testing';
 import type { AppNeeds } from './types';
 
 /**
@@ -92,7 +100,7 @@ describe('app needs (D051)', () => {
 
     const down = world({ sql: 'postgres', redis: 'cache', search: false });
     down.dispatch({ type: 'setNodeUp', nodeId: 'redis', up: false });
-    run(down, 2);
+    run(down, ROUND_TRIP_SECONDS);
     expect(reads(down).every((o) => o.result === 'served' && handledBy(o) === 'db')).toBe(true);
   });
 
@@ -111,7 +119,7 @@ describe('app needs (D051)', () => {
 
     const down = world({ sql: 'postgres', redis: 'store', search: false });
     down.dispatch({ type: 'setNodeUp', nodeId: 'redis', up: false });
-    run(down, 2);
+    run(down, ROUND_TRIP_SECONDS);
     const downFailed = runAndCollect(down, 10).filter((o) => o.result === 'failed');
     expect(downFailed.length).toBeGreaterThan(0);
     expect(downFailed.every((o) => o.nodeId === 'redis' && o.reason === 'nodeDown')).toBe(true);
@@ -152,10 +160,10 @@ describe('MySQL clusters (D051)', () => {
     runUntilStarted(sim);
 
     sim.dispatch({ type: 'setNodeUp', nodeId: 'db', up: false });
-    run(sim, 2);
+    run(sim, ROUND_TRIP_SECONDS);
     expect(runAndCollect(sim, 3).every((o) => o.result === 'failed')).toBe(true);
     expect(sim.dispatch({ type: 'promote', nodeId: replica }).ok).toBe(true);
-    run(sim, 2);
+    run(sim, ROUND_TRIP_SECONDS);
     const outcomes = runAndCollect(sim, 5);
     expect(outcomes.length).toBeGreaterThan(0);
     expect(outcomes.every((o) => o.result === 'served' && handledBy(o) === replica)).toBe(true);

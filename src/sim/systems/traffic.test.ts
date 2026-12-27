@@ -14,13 +14,14 @@ import {
   TEST_SEED,
   testSimulation,
   twoLbScenario,
+  ROUND_TRIP_SECONDS,
 } from '../testing';
 import { poisson, websiteRateAt } from './traffic';
 
 describe('traffic', () => {
   it('serves all traffic on a healthy starter topology', () => {
     const sim = starterSim();
-    const outcomes = runAndCollect(sim, 10);
+    const outcomes = runAndCollect(sim, 10 + ROUND_TRIP_SECONDS);
     expect(outcomes.length).toBeGreaterThan(100);
     expect(outcomes.every((o) => o.result === 'served')).toBe(true);
     expect(availability(sim.getState())).toBe(1);
@@ -74,7 +75,7 @@ describe('traffic', () => {
     sent(); // warm up: let the first packets reach their destination
     expect(sent()).toBeGreaterThanOrEqual(195);
     sim.dispatch({ type: 'setWebsiteUsers', nodeId: 'website', users: 4000 });
-    run(sim, 3);
+    run(sim, ROUND_TRIP_SECONDS);
     expect(sent()).toBeGreaterThanOrEqual(395);
   });
 
@@ -97,7 +98,7 @@ describe('traffic', () => {
     const sim = testSimulation({ seed: TEST_SEED, scenario: twoLbScenario });
     sim.dispatch({ type: 'setNodeUp', nodeId: 'lb-2', up: false });
     // Served outcomes lag behind failures by a round trip and the components' work (D130).
-    run(sim, 3);
+    run(sim, ROUND_TRIP_SECONDS);
     const outcomes = runAndCollect(sim, 10);
     const failed = outcomes.filter((o) => o.result === 'failed');
     expect(failed.every((o) => o.nodeId === 'lb-2' && o.reason === 'nodeDown')).toBe(true);
@@ -173,7 +174,7 @@ describe('responses travel back (I-130, experiment)', () => {
 
   it('loses the response when the app server dies while waiting for the database', () => {
     const sim = starterSim();
-    run(sim, 3);
+    run(sim, ROUND_TRIP_SECONDS);
     // Responses already on their way back from Postgres to app-1.
     const waiting = sim
       .getState()
@@ -283,7 +284,7 @@ describe('traffic fluctuation (D135)', () => {
 describe('app servers serve what they handle (D136)', () => {
   it('counts each answer the users get as served by its app, while the database counts its query', () => {
     const sim = starterSim();
-    run(sim, 5);
+    run(sim, ROUND_TRIP_SECONDS);
     let appsServed = 0;
     let usersServed = 0;
     for (let i = 0; i < 10; i++) {

@@ -15,7 +15,7 @@ import { emptyScenario, starterScenario } from './scenarios/starter';
 import { Simulation } from './simulation';
 import { canUnlock } from './techTree';
 import { isWaitingToRestart } from './starts';
-import { HISTORY_POINTS, run, runUntilStarted, starterSim, testSimulation } from './testing';
+import { giveTechPoints, HISTORY_POINTS, run, runUntilStarted, starterSim, testSimulation } from './testing';
 import type { DeepReadonly, Packet, SimNode, SimState, Vm, VmSizeId } from './types';
 
 const origin = { x: 0, y: 0 };
@@ -59,6 +59,7 @@ describe('VM sizes (D105, D164)', () => {
       tier: 1,
     });
     expect(sim.dispatch({ type: 'setVmSize', vmId, size: '2c-8g' }).ok).toBe(false);
+    giveTechPoints(sim);
     sim.dispatch({ type: 'unlockTech', techId: 'vm2' });
     expect(sim.dispatch({ type: 'setVmSize', vmId, size: '2c-8g' }).ok).toBe(true);
     // Memory and compute optimized need VM II.

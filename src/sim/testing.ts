@@ -37,18 +37,24 @@ export function starterSim(seed = TEST_SEED): Simulation {
 
 /**
  * A simulation as most tests were written for, before VMs started at the smallest size (D164):
- * every VM size unlocked, and VMs of the smallest size at 2 vCPU / 8 GB. A test about sizes or
+ * every VM size unlocked, tech points to spare, and VMs of the smallest size at 2 vCPU / 8 GB. A test about sizes or
  * the tech tree builds a `Simulation` directly.
  */
 export function testSimulation(options: ConstructorParameters<typeof Simulation>[0]): Simulation {
   const sim = new Simulation(options);
+  giveTechPoints(sim);
   for (const tech of TECH_TREE) {
-    if (tech.theme === 'vms' && tech.status === 'upgrade')
+    if (tech.theme === 'vms' && tech.status === 'upgrade' && tech.id !== 'vmAutoReboot')
       sim.dispatch({ type: 'unlockTech', techId: tech.id });
   }
   const state = sim.getState() as SimState;
   for (const vm of state.vms.values()) if (vm.size === SIM_CONFIG.resources.defaultVmSize) vm.size = '2c-8g';
   return sim;
+}
+
+/** Enough tech points for the whole tree, for tests that aren't about earning them. */
+export function giveTechPoints(sim: Simulation, points = 10_000): void {
+  (sim.getState() as SimState).techPoints = points;
 }
 
 /** Run the simulation for `seconds` and return every outcome that happened, in order. */
@@ -81,7 +87,7 @@ export function runUntilStarted(sim: Simulation, maxSeconds = 60): void {
     const state = sim.getState();
     const busy =
       [...state.nodes.values()].some((node) => node.starting) ||
-      [...state.vms.values()].some((vm) => vm.booting || vm.stopping);
+      [...state.vms.values()].some((vm) => vm.booting || vm.stopping || vm.autoReboot);
     if (!busy) return;
     sim.step();
   }

@@ -71,6 +71,13 @@ export { encodeHistory, parseHistory, type HistorySave } from './historySave';
 export type * from './types';
 export { isLaunched, isWaitingToRestart, relocationProgress, startProgress, startSeconds } from './starts';
 export {
+  isFirefighting,
+  milestonePassed,
+  nextMilestone,
+  techPointRate,
+  websitePointRate,
+} from './systems/techPoints';
+export {
   canUnlock,
   isSizeUnlocked,
   isUnlocked,
@@ -79,6 +86,7 @@ export {
   TECH_ROOT,
   TECH_TREE,
   techEntry,
+  techPrice,
   type MoveMode,
   type TechEntry,
   type TechStatus,

@@ -3,7 +3,7 @@ import { parseSave } from '../save';
 import type { Scenario } from '../scenarios/scenario';
 import { basicScenario } from '../scenarios/starter';
 
-import { runAndCollect, runUntilStarted, TEST_SEED, testSimulation } from '../testing';
+import { runAndCollect, runUntilStarted, TEST_SEED, testSimulation, ROUND_TRIP_SECONDS } from '../testing';
 
 /** The starter world whose load balancer works at `layer`, plus a second website with its own app server behind it. */
 function withSecondSite(layer: 4 | 7): Scenario {
@@ -33,7 +33,7 @@ describe('load balancer layers (D047)', () => {
   });
 
   it('at layer 7 routes by Host: no request reaches another website’s app server', () => {
-    const outcomes = runAndCollect(sim(withSecondSite(7)), 10);
+    const outcomes = runAndCollect(sim(withSecondSite(7)), 10 + ROUND_TRIP_SECONDS);
     expect(outcomes.length).toBeGreaterThan(100);
     expect(outcomes.every((o) => o.result === 'served')).toBe(true);
   });

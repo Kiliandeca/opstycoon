@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { TECH_TREE } from '../../sim';
 import { starterSim } from '../../sim/testing';
-import { presentTechTree, TECH_BOX, TECH_RINGS, techLinkPath } from './techPresenter';
+import {
+  presentTechTree,
+  TECH_BOX,
+  TECH_CARD,
+  TECH_RINGS,
+  techCardTransform,
+  techLinkPath,
+} from './techPresenter';
 
 const byId = (view: ReturnType<typeof presentTechTree>) => new Map(view.nodes.map((node) => [node.id, node]));
 
@@ -85,16 +92,43 @@ describe('the tech tab (D162, D163)', () => {
     expect(nodes.get('moveInstallFirst')?.hiddenChildren).toBe(1);
     // Planned entries one step away still show, so the player sees where a branch goes.
     expect(nodes.has('vmAutoReboot')).toBe(true);
-    expect(nodes.has('vmAutoReplace')).toBe(false);
+    expect(nodes.has('alerts')).toBe(true);
+    expect(nodes.has('runbooks')).toBe(false);
   });
 
   it('draws links from the parent to the child', () => {
     const nodes = byId(presentTechTree(starterSim().getState(), { onlyNext: false }));
     const parent = nodes.get('vms');
-    const child = nodes.get('vmZones');
+    const child = nodes.get('vmAutoReboot');
     if (!parent || !child) throw new Error('missing nodes');
     const path = techLinkPath(parent, child);
     expect(path.startsWith(`M${Math.round(parent.x * 10) / 10},`)).toBe(true);
     expect(path.endsWith(`${Math.round(child.x * 10) / 10},${Math.round(child.y * 10) / 10}`)).toBe(true);
+  });
+});
+
+describe('an entry’s card (D018)', () => {
+  const pane = { width: 1000, height: 800 };
+  const home = { x: 0, y: 0, zoom: 1 };
+  const halfWidth = TECH_BOX.width / 2;
+  const halfHeight = TECH_BOX.height / 2;
+  const { gap } = TECH_CARD;
+
+  it('opens just right of its box, and follows pan and zoom', () => {
+    expect(techCardTransform({ x: 0, y: 0 }, home, pane)).toBe(
+      `translate(${500 + halfWidth + gap}px, ${400 - halfHeight}px) translate(0, 0)`,
+    );
+    expect(techCardTransform({ x: 100, y: 40 }, { x: -200, y: 30, zoom: 0.5 }, pane)).toBe(
+      `translate(${350 + halfWidth / 2 + gap}px, ${450 - halfHeight / 2}px) translate(0, 0)`,
+    );
+  });
+
+  it('opens on the left without room on the right, and upward near the bottom', () => {
+    expect(techCardTransform({ x: 400, y: 0 }, home, pane)).toBe(
+      `translate(${900 - halfWidth - gap}px, ${400 - halfHeight}px) translate(-100%, 0)`,
+    );
+    expect(techCardTransform({ x: 0, y: 350 }, home, pane)).toBe(
+      `translate(${500 + halfWidth + gap}px, ${750 + halfHeight}px) translate(0, -100%)`,
+    );
   });
 });

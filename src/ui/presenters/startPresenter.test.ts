@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { SIM_CONFIG } from '../../sim';
 import { run, starterSim } from '../../sim/testing';
-import { bootProgressOf, movePhaseOf, startPhaseOf, startProgressOf } from './startPresenter';
+import {
+  autoRebootSeconds,
+  bootProgressOf,
+  movePhaseOf,
+  startPhaseOf,
+  startProgressOf,
+} from './startPresenter';
 
 const { installSeconds, moveStopSeconds, startSeconds, vmBootSeconds, vmStopSeconds } = SIM_CONFIG.resources;
 
@@ -109,5 +115,18 @@ describe('VM button (D160)', () => {
     const vm = sim.getState().vms.get('vm-app-1');
     if (!vm) throw new Error('missing vm-app-1');
     expect(bootProgressOf(vm)).toEqual({ label: 'Booting', remaining: vmBootSeconds, total: vmBootSeconds });
+  });
+
+  it('counts down to an auto reboot, only once unlocked (D167)', () => {
+    const sim = starterSim();
+    const seconds = () => autoRebootSeconds(sim.getState().vms.get('vm-app-1'));
+    sim.dispatch({ type: 'setVmUp', vmId: 'vm-app-1', up: false });
+    run(sim, 1);
+    expect(seconds()).toBeNull();
+    sim.dispatch({ type: 'unlockTech', techId: 'vmAutoReboot' });
+    run(sim, 1.5);
+    expect(seconds()).toBe(SIM_CONFIG.resources.vmAutoRebootSeconds - 1);
+    run(sim, SIM_CONFIG.resources.vmAutoRebootSeconds);
+    expect(seconds()).toBeNull();
   });
 });

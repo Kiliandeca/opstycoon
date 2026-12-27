@@ -250,6 +250,91 @@ describe('VM reboot (D116)', () => {
   });
 });
 
+describe('Auto reboot (D167)', () => {
+  const { vmAutoRebootSeconds, vmBootSeconds } = SIM_CONFIG.resources;
+  const vmId = 'vm-app-1';
+  const unlock = (sim: Simulation) => sim.dispatch({ type: 'unlockTech', techId: 'vmAutoReboot' });
+  const kill = (sim: Simulation) => sim.dispatch({ type: 'setVmUp', vmId, up: false });
+  const vmOf = (sim: Simulation) => sim.getState().vms.get(vmId) ?? never();
+
+  it('leaves a dead VM down until it is unlocked', () => {
+    const sim = starterSim();
+    kill(sim);
+    run(sim, vmAutoRebootSeconds + vmBootSeconds + 5);
+    expect(vmOf(sim)).toMatchObject({ up: false });
+    expect(vmOf(sim).autoReboot).toBeUndefined();
+    // Unlocked while it's already down: it waits from now.
+    expect(unlock(sim).ok).toBe(true);
+    run(sim, 1);
+    expect(vmOf(sim).autoReboot?.remaining).toBeCloseTo(vmAutoRebootSeconds - 1, 5);
+  });
+
+  it('boots a dead VM after the wait, then starts what ran on it', () => {
+    const sim = starterSim();
+    unlock(sim);
+    kill(sim);
+    run(sim, vmAutoRebootSeconds - 0.5);
+    expect(vmOf(sim).booting).toBeUndefined();
+    run(sim, 1);
+    expect(vmOf(sim).autoReboot).toBeUndefined();
+    expect(vmOf(sim).booting?.remaining).toBeCloseTo(vmBootSeconds - 0.5, 1);
+    runUntilStarted(sim);
+    expect(isRunning(sim.getState(), sim.getState().nodes.get('app-1') ?? never())).toBe(true);
+  });
+
+  it('starts a new wait each time it dies, even while booting', () => {
+    const sim = starterSim();
+    unlock(sim);
+    kill(sim);
+    run(sim, vmAutoRebootSeconds + 3);
+    expect(vmOf(sim).booting).toBeDefined();
+    kill(sim);
+    run(sim, 1);
+    expect(vmOf(sim).autoReboot?.remaining).toBeCloseTo(vmAutoRebootSeconds - 1, 5);
+  });
+
+  it('lets the player reboot it sooner, and leaves a resize alone', () => {
+    const sim = starterSim();
+    unlock(sim);
+    kill(sim);
+    run(sim, 1);
+    sim.dispatch({ type: 'setVmUp', vmId, up: true });
+    expect(vmOf(sim).autoReboot).toBeUndefined();
+    expect(vmOf(sim).booting).toBeDefined();
+    runUntilStarted(sim);
+    sim.dispatch({ type: 'setVmSize', vmId, size: '4c-16g' });
+    run(sim, 0.5);
+    expect(vmOf(sim).stopping).toBeDefined();
+    expect(vmOf(sim).autoReboot).toBeUndefined();
+  });
+
+  it('leaves a waiting VM down when it is unlearned (D168)', () => {
+    const sim = starterSim();
+    unlock(sim);
+    kill(sim);
+    run(sim, 2);
+    sim.dispatch({ type: 'unlearnTech', techId: 'vmAutoReboot' });
+    run(sim, vmAutoRebootSeconds + 1);
+    expect(vmOf(sim).autoReboot).toBeUndefined();
+    expect(vmOf(sim).booting).toBeUndefined();
+    expect(vmOf(sim).up).toBe(false);
+  });
+
+  it('keeps the wait and the unlock across a save', () => {
+    const sim = starterSim();
+    unlock(sim);
+    kill(sim);
+    run(sim, 2);
+    const parsed = parseSave(JSON.stringify(createSave(sim.getState() as SimState)));
+    if (!parsed.ok) throw new Error(parsed.error);
+    const loaded = starterSim();
+    loaded.dispatch({ type: 'loadSave', save: parsed.save });
+    expect(vmOf(loaded).autoReboot?.remaining).toBeCloseTo(vmAutoRebootSeconds - 2, 5);
+    runUntilStarted(loaded);
+    expect(vmOf(loaded).up).toBe(true);
+  });
+});
+
 function never(): never {
   throw new Error('missing');
 }
