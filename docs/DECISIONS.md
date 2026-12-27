@@ -1204,7 +1204,7 @@ Append-only. Each entry: date, decision, why, and alternatives considered. To re
   - **Content:** the whole tree from the mockup. What the game already has (VMs, the default move, load balancer, several load balancers, Redis, search and its index replicas, databases and read replicas, status, metrics, latency) is **unlocked from the start**. The designed upgrades, **Install first** and **Start first** (D155), can be unlocked, each after its parent. Everything else is shown as **planned**: in its place in the tree, not clickable.
   - **The faster moves are built:** once unlocked, a move uses the best way unlocked. **Install first** installs on the new VM while the component keeps serving, then stops it and starts it there (down for the stop and the start). **Start first** also starts the new copy on the new VM while the old one serves, then the wires follow the new copy and the old one stops: no downtime.
   - **The center:** an unlabeled dot the themes grow from, with no card. It was first labeled "Garage", an era name; the owner asked to remove it with the eras and chose no label (2026-12-20).
-  - **Far branches:** a per-browser option in the tab, **Show only what's next** (off by default), hides what's further than one step from what's unlocked and shows "+N" for each hidden branch, so the owner can try both and decide later.
+  - **Far branches:** a per-browser option in the tab, **Show only what's next** (off by default), hides what's further than one step from what's unlocked and ~~shows "+N" for each hidden branch~~ (removed by D178), so the owner can try both and decide later.
 - **Why:** The owner's answers (2026-12-20) to "Implement in game": free and instant unlocks for now, the mockup tree with planned entries, both move upgrades built, and "make this an option so I can choose later what feels better" for hiding far branches.
 - **Settled during implementation (to review):**
   - The move picks the best way unlocked on its own; there's no per-move choice.
@@ -1308,7 +1308,7 @@ Append-only. Each entry: date, decision, why, and alternatives considered. To re
 - **Decision:** the budget of D169 is dropped. **Users make money, and the player pays for the servers** with it, as in D002. The economy must encourage the player to **grow the apps, have more users and stay reliable**.
 - **Why:** The owner, after seeing the budget drawn out (I-161): a budget "doesn't really reward the player like earning money would".
 - **Kept from D169 and D170:** tech points are engineering time, fewer when firefighting; no soft lock, unhappy users leave; no game over, but losses that hurt.
-- **Not decided yet:** how much users pay, how reliability changes it, what else money buys, what happens at zero (I-162), and what replaces "over budget means layoffs". Nothing is built.
+- **Not decided yet:** how much users pay, how reliability changes it, what else money buys, what happens at zero (I-162), and what replaces "over budget means layoffs". _(Settled and built with D179, except what else money buys.)_
 
 ## D172: Served requests pay, reliability multiplies it, growth has milestones, and the first purchase is a bigger server (2026-12-27)
 
@@ -1318,7 +1318,7 @@ Append-only. Each entry: date, decision, why, and alternatives considered. To re
   - **Milestones:** a website pays a one-time bonus when it first reaches a number of users.
   - **Money buys growth:** the **first purchase is a bigger server**; new websites to host come later.
 - **Why:** The owner approved I-162's proposal (2026-12-27) and set the first purchase: "first purchase should be a bigger server".
-- **Not decided yet:** the numbers (I-162's are examples), what happens at zero, hiring engineers, and whether a bigger server has a price of its own on top of its running cost. Bigger sizes also need their tech unlocked (D164), so the first tech points must come early (I-163). Nothing is built.
+- **Not decided yet:** the numbers (I-162's are examples), what happens at zero, hiring engineers, and whether a bigger server has a price of its own on top of its running cost. Bigger sizes also need their tech unlocked (D164), so the first tech points must come early (I-163). _(Built with D179: servers have no price of their own, only a running cost.)_
 
 ## D173: Packets move at half the speed: 0.9 s per hop (2026-12-27)
 
@@ -1348,7 +1348,7 @@ Append-only. Each entry: date, decision, why, and alternatives considered. To re
 - **Settled during implementation (to review)**, all in `SIM_CONFIG.tech`:
   - **Slow rise:** 1 point a minute of game time _(plus each website's share since D177)_. **Half** while any wired website served less than 99% of its requests over the last 60 s. A website with no wire yet doesn't count.
   - **Milestones, per website:** 750 users +3, 2,000 +5, 5,000 +10, 10,000 +20, 20,000 +40. The website must serve them reliably for 60 s without a break, so moving the users slider alone pays nothing. Users a world starts with don't pay.
-  - **Prices:** Virtual Machine II 3, III 8, IV 15, V 30, VI 60; Memory optimized and Compute optimized I 8, II 15, III 30, IV 60; Auto reboot 5; Move II 8, Move III 20.
+  - **Prices** _(raised by D178)_**:** Virtual Machine II 3, III 8, IV 15, V 30, VI 60; Memory optimized and Compute optimized I 8, II 15, III 30, IV 60; Auto reboot 5; Move II 8, Move III 20.
   - **Where it shows:** the balance on the Tech tab from every view; balance and rate in the Tech tab's toolbar; the price under an upgrade's name, in color once affordable; the next milestone under the users slider of a website's card.
   - A new world starts at 0 points. An older save keeps its upgrades and starts at 0, its websites past the milestones they are already at.
   - Unlearn (D168) gives the points back.
@@ -1370,7 +1370,65 @@ Append-only. Each entry: date, decision, why, and alternatives considered. To re
   - **A failing website only loses its own share.** The player's own rate still halves while anything is failing (D169).
 
 - **Why:** The owner wants the base rate to grow later in the game, and asked whether by the number of websites or their size. Both: counting websites alone rewards many tiny ones, and counting only the biggest gives no reason to open a second. From 5,000 users up, one big website earns as much as two half its size, so the player picks the challenge.
-- **Follows from it:** tech points are less the player's free time than the **experience of running bigger systems**. Later upgrades must cost more: the whole tree costs about 375 points today, and three websites at 20,000 users earn 13 a minute.
+- **Follows from it:** tech points are less the player's free time than the **experience of running bigger systems**. Later upgrades must cost more: the whole tree costs about 375 points today _(about 2,000 since D178)_, and three websites at 20,000 users earn 13 a minute.
 - **Settled during implementation (to review):**
   - A website's share starts once it has **reached** the milestone (60 s of reliable service, D176), so moving the users slider up doesn't pay at once.
   - Its card shows what it earns, and what the next milestone would bring.
+
+## D178: Higher upgrade prices, and no "+N" on the tech tree (2026-12-27)
+
+- **Decision:** upgrades cost more, rebalanced for the rates of D177. The "+N" that counted the hidden upgrades behind a box (D163) is removed; "Show only what's next" stays.
+- **Why:** The owner's request. At the old prices, websites that earn by their size would have bought the whole tree quickly.
+- **Settled during implementation (to review)**, in `SIM_CONFIG.tech`:
+  - Virtual Machine II 5, III 20, IV 60, V 150, VI 400. Memory optimized and Compute optimized I 20, II 60, III 150, IV 400, as the general sizes on the same rings. Auto reboot 15. Move II 25, Move III 80.
+  - Each size costs about 3 times the one before, while the rate grows from 1 to about 13 a minute, so the last upgrades take the longest even for a big business. The whole tree costs about 2,000 points (375 before).
+
+## D179: Money is built: servers cost only while they exist, and debt stops them (2026-12-27)
+
+- **Decision:** money (D171, D172) comes into the sandbox, with the owner's two answers:
+  - **Servers have a running cost only**, nothing upfront, like a pay-as-you-go cloud. The "first purchase" of D172 is therefore a bigger running cost.
+  - **At zero, debt, then VMs shut down.** Below $0 the player can't add a server or make one bigger. They can still shrink, delete, restart and repair. At a debt limit, the cloud provider stops the most expensive VMs one by one until the income covers the bill.
+  - **Never stuck** (D169): one VM of the smallest size is always allowed.
+- **Why:** The owner's choices (2026-12-27), over a purchase price on top of the running cost, and over debt without shutdowns or a balance that stops at zero.
+- **To watch:** a shutdown cuts income, so a bad stretch can spiral. The owner was told and chose it.
+- **Settled during implementation (to review)**, numbers in `SIM_CONFIG.money`:
+  - **Currency:** dollars, shown whole. The owner found the first amounts too small and had them all multiplied by 10 (2026-12-27); the ones here are the new ones. A new world starts with $1,000, and so does a save from before money.
+  - **Income:** about $40 a minute per 1,000 users, paid per served request, times the availability of the website's last 2 minutes: ×0.5 under 99%, ×1 from 99%, ×1.25 from 99.9%, ×1.5 from 99.99%.
+  - **Milestone bonuses**, with the tech points of D176: 750 users $150, 2,000 $400, 5,000 $1,000, 10,000 $2,000, 20,000 $4,000 (about 5 minutes of that income).
+  - **Server cost:** $10 a minute per vCPU, ×1.3 for memory optimized and ×0.9 for compute optimized, as Azure's prices compare ([research/vm-sizes.md](research/vm-sizes.md)). A VM that is down still costs, as in a real cloud. One the provider stopped doesn't.
+  - **Debt limit:** $1,000. The debt stops growing there. The provider warns 10 s ahead, stops one VM, and waits 10 s before the next. Among VMs of the same price it takes an empty one first, then the newest. The last VM of the smallest size is never stopped.
+  - **A VM stopped for debt** starts again only when the player starts it, once back at $0 or above. Auto reboot leaves it alone.
+  - **Where it shows:** balance and rate in the top bar in every view, with a red notice in debt; a VM's cost in its card, on each size and on New VM; a website's income and the reason for its rate in its card.
+- **Not built:** users who grow and leave on their own. Until then the users slider sets the income, so money can be made just by moving it on an infrastructure that holds.
+
+## D180: A Billing tab: server costs over time, and income per website (2026-12-27)
+
+- **Decision:** a fourth tab, **Billing**, like a cloud provider's cost center. A click on the money in the top bar opens it too.
+  - **Server costs:** a graph over time and a table, grouped by **resource type** or by **resource** (each VM).
+  - **Website income:** its own graph and table, broken down **per website**. It is **not linked to the VMs**: no website is charged for the servers it uses.
+- **Why:** The owner asked for "a cloud provider cost center with graph of cost over time, ability to group per resource type or per resources" and "a breakdown per website", and chose a tab over a panel on top of the game. Splitting shared servers between websites was proposed and turned down.
+- **Settled during implementation (to review):**
+  - A VM's type is what it runs: load balancers, app servers, Postgres, MySQL, Redis, Elasticsearch, or empty VMs. One running several components counts for each in equal parts.
+  - Three totals on top for the chosen period: income, servers and profit, each with its rate now. Profit is for the whole game, never per website.
+  - The same 2, 10 and 30 minute ranges as the other graphs (D146), shared with them. Stacked lines with a light fill, in dollars a minute, one point per 5, 15 or 60 s: the top line is the total. (The first version had bars; the owner asked for lines, 2026-12-27.)
+  - The tables show each row's current cost (or income) a minute and its share of the current total; the amounts over the period are only in the totals on top (owner feedback, 2026-12-27).
+  - Milestone bonuses count in the totals on top only: not in the graph, where they would dwarf the rest, nor in the table (owner feedback, 2026-12-27).
+  - By resource, the graph shows the 7 most expensive servers (all of them up to 8) and the others together; the table lists every one. Deleted servers and websites stay for as long as the period covers them.
+  - The graphs have their own colors: the components' accents are too close to each other to stack, above all for color-blind players.
+  - The history covers the last 30 minutes of game time. It survives a reload, but isn't in saved or exported worlds, like the other graphs (D147).
+
+## D181: The balance report checks the economy against money targets (2026-12-27)
+
+- **Decision:** `npm run balance` (D125) also compares income with server costs. Every run prints its income, cost, profit and break-even users, and an economy table checks three reference setups against targets, as the share of the income kept once the servers are paid:
+  - **Well filled** (ladder stages 1 and 2): about **60%**.
+  - **Well filled with no single point of failure:** about **30%**.
+  - **Overloaded:** about **0%**.
+  - A test fails when a change moves a setup out of range. The value to tune then is the **income per served request**; server prices keep Azure's ratios.
+- **Why:** The owner asked how to ensure the balance of costs and income, and approved the proposal and its targets (I-165).
+- **Settled during implementation (to review):**
+  - Well filled is 80% of the users a setup can hold. The safe setup counts 80% of what it holds with one of its three apps down. Overloaded is 130%.
+  - Allowed distance: 10 points of income when well filled, 25 when overloaded, where the result swings more.
+  - The safe setup is two load balancers on the smallest VM, three apps, and Postgres with a replica.
+  - The ladder's VMs name their size, 2 vCPU and 8 GB: they had followed the default down to 1 vCPU (D164), which put stage 1 off its target (D127).
+  - Income is counted at the average traffic, and the ceiling against the requests really served, so the random traffic (D133) barely moves the result: 2 points at most across 8 seeds when well filled.
+- **First reading:** 57% and 64% kept when well filled, 34% for the safe setup, 3%, 9% and -16% when overloaded. All within range, so no price or income changed.

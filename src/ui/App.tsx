@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { NodeId, VmId } from '../sim';
 import styles from './App.module.css';
+import { BillingView } from './billing/BillingView';
 import { DiagramView } from './diagram/DiagramView';
 import { InfraView } from './diagram/InfraView';
 import { ControlBar } from './panels/ControlBar';
@@ -18,9 +19,9 @@ import { readView, writeView } from './viewMemory';
 
 /**
  * The logical view (components and wires), the infrastructure view (VMs), toggled (D033), and the
- * tech tree (D161 to D163).
+ * tech tree (D161 to D163), and the billing (D180).
  */
-export type WorldView = 'logical' | 'infrastructure' | 'tech';
+export type WorldView = 'logical' | 'infrastructure' | 'tech' | 'billing';
 
 export function App() {
   return (
@@ -57,7 +58,7 @@ function Game() {
   return (
     <div className={styles.layout}>
       <div className={styles.top}>
-        <ControlBar />
+        <ControlBar onOpenBilling={() => setView('billing')} />
         <ViewTabs view={view} onViewChange={setView} />
       </div>
       <main className={styles.diagram}>
@@ -84,6 +85,8 @@ function Game() {
           />
         ) : view === 'tech' ? (
           <TechView />
+        ) : view === 'billing' ? (
+          <BillingView />
         ) : (
           <InfraView
             selectedVmId={selectedVmId}
@@ -120,7 +123,7 @@ function Game() {
         <div className={styles.helpDock}>
           <HelpPopup />
         </div>
-        {view !== 'tech' && (
+        {(view === 'logical' || view === 'infrastructure') && (
           <div className={styles.paletteDock}>{view === 'logical' ? <Palette /> : <NewVmButton />}</div>
         )}
       </main>

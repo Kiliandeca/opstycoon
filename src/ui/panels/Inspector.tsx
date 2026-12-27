@@ -23,6 +23,7 @@ import { nodesOnVm, sortedVms } from '../presenters/vmPresenter';
 import { formatBytes, formatRate, formatUsers } from '../presenters/format';
 import { latencySummary, latestLatencySample } from '../presenters/latencyPresenter';
 import { formatLine, LINE_LABEL } from '../presenters/linePresenter';
+import { presentIncome } from '../presenters/moneyPresenter';
 import { milestoneText, websitePointsText } from '../presenters/techPointsPresenter';
 import { appProfile, appRequirements, presentNode, showsForwarded } from '../presenters/nodePresenter';
 import { useSimState, useSimulation } from '../simulation/hooks';
@@ -364,6 +365,7 @@ function UsersControl({ node }: { node: WebsiteView }) {
   const simulation = useSimulation();
   const milestone = milestoneText(node);
   const earned = websitePointsText(simulation.getState(), node);
+  const income = presentIncome(simulation.getState(), node);
   return (
     <section className={styles.section}>
       <h3 className={styles.heading}>Users</h3>
@@ -385,6 +387,9 @@ function UsersControl({ node }: { node: WebsiteView }) {
       />
       <p className={styles.muted}>
         {formatUsers(node.users)} · about {Math.round(websiteRequestRate(node))} req/s
+      </p>
+      <p className={styles.muted}>
+        {income.earned} · {income.reason}
       </p>
       {earned && <p className={styles.muted}>{earned}</p>}
       {milestone && <p className={styles.muted}>{milestone}</p>}

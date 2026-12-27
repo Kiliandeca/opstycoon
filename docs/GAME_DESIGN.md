@@ -6,7 +6,7 @@ Only approved content. Proposals are in [IDEAS.md](IDEAS.md).
 
 - The player builds infrastructure by plugging components into each other.
 - A real-time simulation runs, and traffic grows over time.
-- Users **earn the player money**, which **pays for the servers**. The economy encourages growing the apps, having more users and staying reliable ([D171](DECISIONS.md)): each served request earns money and a failed one nothing, a website's availability multiplies its income, and reaching a number of users for the first time pays a bonus. The first purchase is a bigger server; new websites come later ([D172](DECISIONS.md)).
+- Users **earn the player money**, which **pays for the servers**. The economy encourages growing the apps, having more users and staying reliable ([D171](DECISIONS.md)): each served request earns money and a failed one nothing, a website's availability multiplies its income, and reaching a number of users for the first time pays a bonus. The first purchase is a bigger server; new websites come later ([D172](DECISIONS.md)). A server costs money for as long as it exists, with nothing upfront. In debt the player can't add or enlarge servers, and at the debt limit the cloud provider stops the most expensive ones until the income covers the rest; one smallest VM is always allowed ([D179](DECISIONS.md)). The **Billing** tab shows the server costs over time, by resource type or by server, and apart from them the income of each website ([D180](DECISIONS.md)).
 - **Incidents** happen, for example a node dies, a traffic spike, or a full disk.
 - The player responds by **scaling** or **re-architecting**.
 - New things are **unlocked through a tech tree**.
@@ -14,7 +14,7 @@ Only approved content. Proposals are in [IDEAS.md](IDEAS.md).
 
 ## First step: free sandbox MVP ([D007](DECISIONS.md))
 
-The first version is a sandbox where every component is free to place. There's no economy yet. Money, tech points, reputation and so on are added afterwards, one at a time.
+The first version is a sandbox where every component is free to place. The economy is added afterwards, one part at a time: tech points ([D176](DECISIONS.md)) and money ([D179](DECISIONS.md)) are built.
 
 What the MVP contains is not decided yet.
 

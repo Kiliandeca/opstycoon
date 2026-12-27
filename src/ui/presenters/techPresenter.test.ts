@@ -85,11 +85,10 @@ describe('the tech tab (D162, D163)', () => {
     expect(nodes.get('moveStartFirst')?.state).toBe('available');
   });
 
-  it('with "only what\'s next", hides what is further than one step, and counts it', () => {
+  it('with "only what\'s next", hides what is further than one step', () => {
     const nodes = byId(presentTechTree(starterSim().getState(), { onlyNext: true }));
     expect(nodes.has('moveInstallFirst')).toBe(true);
     expect(nodes.has('moveStartFirst')).toBe(false);
-    expect(nodes.get('moveInstallFirst')?.hiddenChildren).toBe(1);
     // Planned entries one step away still show, so the player sees where a branch goes.
     expect(nodes.has('vmAutoReboot')).toBe(true);
     expect(nodes.has('alerts')).toBe(true);

@@ -28,7 +28,7 @@ describe('tech points (D174, D175)', () => {
 
   it('says how far the next milestone is', () => {
     expect(milestoneText({ users: 500, milestone: 0, milestoneHeld: 0 })).toBe(
-      'Next milestone: 750 users, +3 points, then +0.25 a minute',
+      'Next milestone: 750 users, +$150 and +3 points, then +0.25 points a minute',
     );
     expect(milestoneText({ users: 800, milestone: 0, milestoneHeld: 0 })).toMatch(/Must be served reliably$/);
     expect(milestoneText({ users: 800, milestone: 0, milestoneHeld: 18 })).toMatch(/Reached in 42 s$/);

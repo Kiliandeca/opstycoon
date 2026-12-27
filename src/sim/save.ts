@@ -64,6 +64,9 @@ export interface SavedWorld {
   readonly unlocked: readonly UpgradeId[];
   /** Tech points to spend (D174). Saves from before have none. */
   readonly techPoints: number;
+  /** Money (D171). Saves from before start with what a new world has. */
+  readonly money: number;
+  readonly providerStopIn: number | null;
   readonly outcomes: readonly Outcome[];
   readonly metrics: GlobalMetrics;
   readonly metricsWindow: SimState['metricsWindow'];
@@ -92,6 +95,8 @@ export function createSave(state: SimState): SaveFile {
     searchPackets: state.searchPackets,
     unlocked: [...state.unlocked],
     techPoints: state.techPoints,
+    money: state.money,
+    providerStopIn: state.providerStopIn,
     outcomes: state.outcomes,
     metrics: state.metrics,
     metricsWindow: state.metricsWindow,
@@ -135,6 +140,7 @@ export function parseSave(text: string): ParseResult {
   world = fillVmSizes(world);
   world = fillUnlocked(world);
   world = fillTechPoints(world);
+  world = fillMoney(world);
   return {
     ok: true,
     save: { format: SAVE_FORMAT, version: SAVE_VERSION, world: world as unknown as SavedWorld },
@@ -238,6 +244,15 @@ function fillDatabases(world: Record<string, unknown>): Record<string, unknown> 
     return node;
   });
   return { ...world, nodes };
+}
+
+/** Saves from before money (D171, same format version) start with what a new world has. */
+function fillMoney(world: Record<string, unknown>): Record<string, unknown> {
+  return {
+    ...world,
+    money: isNumber(world.money) ? world.money : SIM_CONFIG.money.start,
+    providerStopIn: isNumber(world.providerStopIn) ? world.providerStopIn : null,
+  };
 }
 
 /** Saves from before the tech tree (D163, same format version) have nothing unlocked; unknown ids are dropped. */
@@ -380,6 +395,9 @@ export function restoreSave(state: SimState, save: SaveFile): void {
   state.searchPackets = [...world.searchPackets];
   state.unlocked = new Set(world.unlocked);
   state.techPoints = world.techPoints;
+  state.money = world.money;
+  state.providerStopIn = world.providerStopIn;
+  state.billing = { samples: [], names: {} };
   state.outcomes = [...world.outcomes];
   state.metrics = world.metrics;
   state.metricsWindow = world.metricsWindow;

@@ -51,9 +51,19 @@ const VIEWS: readonly { view: WorldView; label: string; title: string; icon: Rea
       </svg>
     ),
   },
+  {
+    view: 'billing',
+    label: 'Billing',
+    title: 'What the servers cost and the websites earn',
+    icon: (
+      <svg viewBox="0 0 20 20" aria-hidden="true">
+        <path d="M3 17h14M5.5 14v-3M10 14V7M14.5 14V4" />
+      </svg>
+    ),
+  },
 ];
 
-/** The views of the world (D033) and the tech tree (D163), as big tabs above the canvas (D138). */
+/** The views of the world (D033) the tech tree (D163) and the billing (D180), as big tabs above the canvas (D138). */
 export function ViewTabs({ view, onViewChange }: Props) {
   return (
     <nav className={styles.strip} role="tablist" aria-label="View">

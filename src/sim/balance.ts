@@ -4,10 +4,11 @@
 import { SIM_CONFIG } from './config';
 import { vmSize, vmUsage } from './resources';
 import type { Scenario } from './scenarios/scenario';
-import { ladderStage1, ladderStage2 } from './scenarios/ladder';
+import { ladderStage1, ladderStage2, safeStage2 } from './scenarios/ladder';
 import { starterScenario } from './scenarios/starter';
 import { Simulation } from './simulation';
-import { run, runUntilStarted } from './testing';
+import { serverCostPerMinute, tierOf } from './systems/money';
+import { giveMoney, run, runUntilStarted } from './testing';
 import type { VmId } from './types';
 
 /** Where a ladder stage should end (D126): the users, and the VM whose CPU fills then. */
@@ -25,12 +26,37 @@ export interface StageTarget {
   readonly decision: string;
 }
 
+/** How much of its income an infrastructure should keep once its servers are paid (D181). */
+export interface MoneyTarget {
+  /** Users when well filled, as a share of its ceiling: lower when it keeps room to lose a server. */
+  readonly filledShare: number;
+  /** Share of the income kept as profit when well filled. */
+  readonly keptShare: number;
+}
+
+/** Shared by every money target (D181). */
+export const MONEY_TARGETS = {
+  /** How far a well-filled setup may be from its target, in points of income: 0.1 is ±10 points. */
+  tolerance: 0.1,
+  /** Overloaded: this many times the ceiling... */
+  overloadedShare: 1.3,
+  /** ...should keep about nothing, within these points of income. */
+  overloadedKept: 0,
+  overloadedTolerance: 0.25,
+  /** The run that finds the ceiling: a multiple of the users that overloads no setup, and its length. */
+  ceilingFactor: 2,
+  ceilingSeconds: 120,
+  /** Seconds before measuring: requests of an overload only fail after their 30 s (D131). */
+  warmupSeconds: 75,
+} as const;
+
 /** An infrastructure every balance run measures, like a tuning model's test city. */
 export interface ReferenceInfrastructure {
   readonly name: string;
   readonly scenario: Scenario;
   /** Set once the owner has decided where it should end. */
   readonly target?: StageTarget;
+  readonly money?: MoneyTarget;
 }
 
 export const REFERENCE_INFRASTRUCTURES: readonly ReferenceInfrastructure[] = [
@@ -44,6 +70,7 @@ export const REFERENCE_INFRASTRUCTURES: readonly ReferenceInfrastructure[] = [
       tolerance: 0.25,
       decision: 'D127',
     },
+    money: { filledShare: 0.8, keptShare: 0.6 },
   },
   {
     name: 'Ladder stage 2: website, L7 LB, 3 apps, Postgres (D126)',
@@ -56,6 +83,13 @@ export const REFERENCE_INFRASTRUCTURES: readonly ReferenceInfrastructure[] = [
       tolerance: 0.25,
       decision: 'D129',
     },
+    money: { filledShare: 0.8, keptShare: 0.6 },
+  },
+  {
+    name: 'Safe stage 2: 2 LBs, 3 apps, Postgres and a replica (D181)',
+    scenario: safeStage2,
+    // Two of its three apps must hold everyone when one dies: 80% of two thirds.
+    money: { filledShare: (0.8 * 2) / 3, keptShare: 0.3 },
   },
   { name: 'Starter: three websites (the world Reset loads)', scenario: starterScenario },
 ];
@@ -72,7 +106,8 @@ export interface BalanceOptions {
 export const DEFAULT_BALANCE_OPTIONS: BalanceOptions = {
   userFactors: [1, 2, 5, 10],
   measureSeconds: 20,
-  warmupSeconds: 5,
+  // Long enough for the requests of an overload to fail, after their 30 s (D131).
+  warmupSeconds: 35,
   seed: 1,
 };
 
@@ -105,6 +140,33 @@ export interface BalanceRun {
    */
   readonly ceiling: { readonly users: number; readonly vm: string } | null;
   readonly target: StageTarget | null;
+  readonly money: RunMoney;
+}
+
+/** What a run earns and costs, in dollars a minute (D179). */
+export interface RunMoney {
+  readonly income: number;
+  readonly cost: number;
+  /** Users at which the income covers the cost, with every request served. */
+  readonly breakEvenUsers: number;
+}
+
+/** Share of the income left once the servers are paid; negative at a loss, null without income. */
+export const keptShare = ({ income, cost }: RunMoney): number | null =>
+  income > 0 ? (income - cost) / income : null;
+
+/**
+ * Income at the average traffic of these users, not at the run's own, which fluctuates (D133): the
+ * same setup always gives the same number.
+ */
+function moneyOf(requestsPerSecond: number, users: number, availability: number, cost: number): RunMoney {
+  const perServed = 60 * SIM_CONFIG.money.perServedRequest;
+  const perUser = perServed * SIM_CONFIG.website.requestsPerUserPerSecond * tierOf(1).factor;
+  return {
+    income: users === 0 ? 0 : requestsPerSecond * availability * perServed * tierOf(availability).factor,
+    cost,
+    breakEvenUsers: cost / perUser,
+  };
 }
 
 /** Whether a run's projected ceiling meets its stage's target (D127). */
@@ -140,6 +202,8 @@ export function measure(
   options: BalanceOptions = DEFAULT_BALANCE_OPTIONS,
 ): BalanceRun {
   const sim = new Simulation({ seed: options.seed, scenario: infrastructure.scenario });
+  // It measures load: debt must not stop its VMs (D179).
+  giveMoney(sim);
   let users = 0;
   for (const node of sim.getState().nodes.values()) {
     if (node.type !== 'website') continue;
@@ -201,18 +265,26 @@ export function measure(
       topComponent: top,
     });
   }
+  const requestsPerSecond = users * SIM_CONFIG.website.requestsPerUserPerSecond;
+  const answered = served + failed;
   return {
     infrastructure: infrastructure.name,
     userFactor,
     users,
     websites,
-    requestsPerSecond: users * SIM_CONFIG.website.requestsPerUserPerSecond,
+    requestsPerSecond,
     servedPerSecond: served / samples,
     failedPerSecond: failed / samples,
     oomKilled: [...oomKilled],
     vms,
     ceiling: projectCeiling(users, vms),
     target: infrastructure.target ?? null,
+    money: moneyOf(
+      requestsPerSecond,
+      users,
+      answered > 0 ? served / answered : 0,
+      serverCostPerMinute(state),
+    ),
   };
 }
 
@@ -220,6 +292,95 @@ export function measure(
 export function balanceReport(options: BalanceOptions = DEFAULT_BALANCE_OPTIONS): BalanceRun[] {
   return REFERENCE_INFRASTRUCTURES.flatMap((infrastructure) =>
     options.userFactors.map((factor) => measure(infrastructure, factor, options)),
+  );
+}
+
+/** One line of the economy check: a setup in one state, against its target (D181). */
+export interface MoneyCheck {
+  readonly infrastructure: string;
+  readonly state: 'well filled' | 'overloaded';
+  readonly users: number;
+  readonly availability: number;
+  readonly money: RunMoney;
+  readonly kept: number | null;
+  readonly target: number;
+  readonly tolerance: number;
+  readonly ok: boolean;
+}
+
+/** Check an infrastructure's money when well filled and when overloaded; nothing without a target. */
+export function checkMoney(infrastructure: ReferenceInfrastructure, seed = 1): MoneyCheck[] {
+  const { money } = infrastructure;
+  if (!money) return [];
+  const base = measure(infrastructure, MONEY_TARGETS.ceilingFactor, {
+    ...DEFAULT_BALANCE_OPTIONS,
+    seed,
+    measureSeconds: MONEY_TARGETS.ceilingSeconds,
+  });
+  if (!base.ceiling || base.requestsPerSecond === 0) return [];
+  // Traffic drifts around its average (D133): count the CPU against the requests it really served.
+  const drift = (base.servedPerSecond + base.failedPerSecond) / base.requestsPerSecond;
+  const ceilingUsers = base.ceiling.users * drift;
+  const { warmupSeconds, tolerance, overloadedShare, overloadedKept, overloadedTolerance } = MONEY_TARGETS;
+  const check = (state: MoneyCheck['state'], share: number, target: number, within: number): MoneyCheck => {
+    const result = measure(
+      infrastructure,
+      (ceilingUsers * share * MONEY_TARGETS.ceilingFactor) / base.users,
+      {
+        ...DEFAULT_BALANCE_OPTIONS,
+        seed,
+        warmupSeconds,
+      },
+    );
+    const answered = result.servedPerSecond + result.failedPerSecond;
+    const kept = keptShare(result.money);
+    return {
+      infrastructure: infrastructure.name,
+      state,
+      users: result.users,
+      availability: answered > 0 ? result.servedPerSecond / answered : 0,
+      money: result.money,
+      kept,
+      target,
+      tolerance: within,
+      ok: kept !== null && Math.abs(kept - target) <= within,
+    };
+  };
+  return [
+    check('well filled', money.filledShare, money.keptShare, tolerance),
+    check('overloaded', overloadedShare, overloadedKept, overloadedTolerance),
+  ];
+}
+
+/** The economy check of every reference infrastructure with a money target. */
+export const moneyReport = (seed = 1): MoneyCheck[] =>
+  REFERENCE_INFRASTRUCTURES.flatMap((infrastructure) => checkMoney(infrastructure, seed));
+
+/** The economy check as Markdown. */
+export function formatMoneyReport(checks: readonly MoneyCheck[]): string {
+  return [
+    '## Economy: income against servers (D181)',
+    '',
+    'A minute, at the average traffic. Kept: the share of the income left once the servers are paid.',
+    '',
+    '| Setup | State | Users | Availability | Income | Servers | Profit | Kept | Target | |',
+    '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |',
+    ...checks.map(
+      ({ infrastructure, state, users, availability, money, kept, target, tolerance, ok }) =>
+        `| ${infrastructure} | ${state} | ${roundUsers(users).toLocaleString('en-US')} | ${(availability * 100).toFixed(1)}% | ${dollars(money.income)} | ${dollars(money.cost)} | ${dollars(money.income - money.cost)} | ${kept === null ? '-' : percent(kept)} | ${percent(target)} ±${Math.round(tolerance * 100)} points | ${ok ? '**OK**' : '**OFF**'} |`,
+    ),
+    '',
+  ].join('\n');
+}
+
+const dollars = (amount: number): string => `${amount < 0 ? '-' : ''}$${Math.abs(Math.round(amount))}`;
+
+/** The money line of a run. */
+function formatMoneyLine({ money }: BalanceRun): string {
+  const kept = keptShare(money);
+  return (
+    `Money a minute: income ${dollars(money.income)}, servers ${dollars(money.cost)}, profit ${dollars(money.income - money.cost)}` +
+    `${kept === null ? '' : ` (${percent(kept)} kept)`}. Breaks even at ${roundUsers(money.breakEvenUsers).toLocaleString('en-US')} users`
   );
 }
 
@@ -274,6 +435,8 @@ export function formatBalanceReport(runs: readonly BalanceRun[]): string {
         : 'Projected ceiling: none (no CPU used)',
       '',
       ...formatTarget(result),
+      formatMoneyLine(result),
+      '',
       '| VM | Size | CPU avg | CPU peak | Mem avg | Mem peak | Top CPU user |',
       '| --- | --- | --- | --- | --- | --- | --- |',
       ...result.vms.map(

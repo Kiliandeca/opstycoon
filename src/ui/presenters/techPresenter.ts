@@ -37,8 +37,6 @@ export interface TechNodeView {
   readonly radius: number;
   /** Its ring (D165): an entry on its parent's ring links to it sideways. */
   readonly tier: number;
-  /** Children left out by "show only what's next" (D163). */
-  readonly hiddenChildren: number;
 }
 
 export interface TechTreeView {
@@ -104,10 +102,10 @@ export function presentTechTree(state: ReadonlySimState, options: TechTreeOption
     const parentTier = TECH_TREE.find((other) => other.id === tech.parent)?.tier;
     return parentTier === tech.tier ? own + 1 : own;
   };
-  const placed: { tech: TechEntry; angle: number; hidden: number }[] = [];
+  const placed: { tech: TechEntry; angle: number }[] = [];
   const place = (tech: TechEntry, from: number, to: number, angle = (from + to) / 2) => {
     const kids = children(tech.id);
-    placed.push({ tech, angle, hidden: (CHILDREN.get(tech.id)?.length ?? 0) - kids.length });
+    placed.push({ tech, angle });
     // Each child gets a slice of its parent's wedge sized by its own leaves: the parent ends up
     // centered on its children.
     const total = kids.reduce((sum, kid) => sum + leaves(kid), 0);
@@ -159,10 +157,9 @@ export function presentTechTree(state: ReadonlySimState, options: TechTreeOption
       angle: 0,
       radius: 0,
       tier: 0,
-      hiddenChildren: (CHILDREN.get(root.id)?.length ?? 0) - themes.length,
     },
   ];
-  placed.forEach(({ tech, hidden }, k) => {
+  placed.forEach(({ tech }, k) => {
     const { x, y } = positions[k] ?? { x: 0, y: 0 };
     nodes.push({
       id: tech.id,
@@ -178,7 +175,6 @@ export function presentTechTree(state: ReadonlySimState, options: TechTreeOption
       angle: Math.atan2(y, x),
       radius: Math.hypot(x, y),
       tier: tech.tier,
-      hiddenChildren: hidden,
     });
   });
   const deepest = Math.max(0, ...placed.map(({ tech }) => tech.tier));

@@ -443,6 +443,32 @@ export type VmSizeId =
 /** Azure's VM families (D164): general purpose, memory optimized, compute optimized. */
 export type VmFamily = 'general' | 'memory' | 'compute';
 
+/** What a VM's cost counts for (D180): the components it runs, or nothing. */
+export type CostType = Exclude<ComponentType, 'website'> | 'empty';
+
+/** Dollars spent and earned in a few seconds, by id (D180). */
+export interface BillingSample {
+  /** Game time it starts at. */
+  readonly start: number;
+  /** Game seconds it covers so far. */
+  seconds: number;
+  /** Cost of each VM. */
+  readonly vms: Record<VmId, number>;
+  /** The same cost, by what the VMs ran at the time. */
+  readonly types: Partial<Record<CostType, number>>;
+  /** What each website's requests earned. */
+  readonly income: Record<NodeId, number>;
+  /** One-time milestone bonuses, by website. */
+  readonly bonuses: Record<NodeId, number>;
+}
+
+export interface Billing {
+  /** Oldest first, for the last `historySeconds`. */
+  samples: BillingSample[];
+  /** Last known name of every VM and website billed, so deleted ones keep theirs. */
+  names: Record<string, string>;
+}
+
 export interface Vm {
   readonly id: VmId;
   /** Hostname shown to the player, unique, renamable (D038). */
@@ -468,6 +494,11 @@ export interface Vm {
    * seconds pass.
    */
   autoReboot?: { remaining: number };
+  /**
+   * Set when the cloud provider stopped it for debt (D179): it costs nothing, and only the player
+   * can start it again, once out of debt.
+   */
+  suspended?: boolean;
   /** Bumped whenever something visible about this VM changes. */
   rev: number;
 }
@@ -711,6 +742,12 @@ export interface SimState {
   unlocked: Set<UpgradeId>;
   /** Tech points to spend in the tech tree (D174, D175). Rises by fractions. */
   techPoints: number;
+  /** Money in dollars, negative in debt (D171, D179). */
+  money: number;
+  /** Game seconds until the provider stops the next VM, at the debt limit; null otherwise (D179). */
+  providerStopIn: number | null;
+  /** Costs and income over time, for the Billing tab (D180). Kept with the graphs' history, not saved. */
+  billing: Billing;
   /** Messages inside Elasticsearch clusters (D088). */
   searchPackets: SearchStreamPacket[];
   ids: {

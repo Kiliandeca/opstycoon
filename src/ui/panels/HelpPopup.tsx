@@ -78,6 +78,10 @@ export function HelpPopup() {
           fail until you click a replica and Promote it.
         </li>
         <li>
+          Served requests earn money, more when a website is reliable. Every VM costs money each minute. In
+          debt you can&apos;t add servers, and at the debt limit the cloud provider stops some.
+        </li>
+        <li>
           Tech points rise slowly on their own, and faster with more and bigger websites that work reliably.
           Spend them in the Tech tab.
         </li>

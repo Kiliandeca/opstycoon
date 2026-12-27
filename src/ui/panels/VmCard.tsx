@@ -60,9 +60,11 @@ export function VmCard({ selectedVmId, onClose, pinned, onTogglePin }: Props) {
             ? 'Stopping: it boots with its new size once stopped'
             : vm.booting
               ? 'Booting: everything on it starts once it is up'
-              : rebootsIn !== null
-                ? `Down: it reboots on its own in ${rebootsIn}s`
-                : 'Down: everything on it is down'}
+              : vm.suspended
+                ? 'Stopped by the cloud provider for debt. It costs nothing, and you can start it once you are above $0'
+                : rebootsIn !== null
+                  ? `Down: it reboots on its own in ${rebootsIn}s`
+                  : 'Down: everything on it is down'}
       </p>
 
       <CardTabs tabs={VM_TABS} active={tab} onChange={setTab}>
@@ -141,7 +143,11 @@ export function VmCard({ selectedVmId, onClose, pinned, onTogglePin }: Props) {
             Kill
           </button>
         ) : (
-          <RestartActionButton className={styles.button} target={{ kind: 'vm', id: vm.id }} label="Reboot" />
+          <RestartActionButton
+            className={styles.button}
+            target={{ kind: 'vm', id: vm.id }}
+            label={vm.suspended ? 'Start' : 'Reboot'}
+          />
         )}
         <button
           type="button"

@@ -1,4 +1,5 @@
 import {
+  canAffordResize,
   isSizeUnlocked,
   sizeTechId,
   techEntry,
@@ -7,6 +8,7 @@ import {
   type VmFamily,
   type VmSizeId,
 } from '../../sim';
+import { costText } from './moneyPresenter';
 
 export interface VmSizeOption {
   readonly id: VmSizeId;
@@ -15,6 +17,10 @@ export interface VmSizeOption {
   readonly current: boolean;
   /** Not unlocked yet in the tech tree (D164): shown greyed, not clickable. */
   readonly locked: boolean;
+  /** "$20 a minute" (D179). */
+  readonly cost: string;
+  /** Why it can't be picked in debt (D179), or null. */
+  readonly refusal: string | null;
   /** The tech entry that unlocks it, "Memory optimized II". */
   readonly techName: string;
 }
@@ -42,7 +48,14 @@ export function presentVmSizes(state: ReadonlySimState, current: VmSizeId): VmSi
       memoryGb: size.memoryMb / 1024,
       current: size.id === current,
       locked: size.id !== current && !isSizeUnlocked(state, size.id),
+      cost: costText(size.id),
+      refusal: refusalOf(state, current, size.id),
       techName: techEntry(sizeTechId(size))?.name ?? '',
     })),
   }));
+}
+
+function refusalOf(state: ReadonlySimState, current: VmSizeId, size: VmSizeId): string | null {
+  const result = canAffordResize(state, current, size);
+  return result.ok ? null : result.error;
 }

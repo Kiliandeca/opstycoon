@@ -17,6 +17,22 @@ The 2 vCPU sizes are checked on Microsoft's pages; the larger ones follow each f
 
 Sources: [Dsv5 series](https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/general-purpose/dsv5-series), [Esv5 series](https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/memory-optimized/esv5-series), [Fsv2 series](https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/compute-optimized/fsv2-series).
 
+## What they cost
+
+Azure's pay-as-you-go prices for Linux in East US, from its [Retail Prices API](https://prices.azure.com/api/retail/prices) on 2026-12-27:
+
+| Size   | vCPU | Per hour | Per vCPU and hour | Against general purpose |
+| ------ | ---- | -------- | ----------------- | ----------------------- |
+| B1ms   | 1    | $0.0207  | $0.0207           | ×0.43 (burstable)       |
+| D2s_v5 | 2    | $0.096   | $0.048            | ×1                      |
+| D4s_v5 | 4    | $0.192   | $0.048            | ×1                      |
+| E2s_v5 | 2    | $0.126   | $0.063            | ×1.31                   |
+| E4s_v5 | 4    | $0.252   | $0.063            | ×1.31                   |
+| F4s_v2 | 4    | $0.169   | $0.042            | ×0.88                   |
+
+- The price is proportional to the vCPUs within a family.
+- A VM is billed while it is allocated, even if its OS is down; only a stopped and deallocated one isn't _(unverified)_.
+
 ## Other clouds use the same three ratios _(unverified)_
 
 - **AWS:** `c` (compute, 2 GiB/vCPU), `m` (general, 4 GiB/vCPU), `r` (memory, 8 GiB/vCPU), for example `c7i.large` 2 vCPU / 4 GiB, `m7i.large` 2 / 8, `r7i.large` 2 / 16; `t` is burstable.

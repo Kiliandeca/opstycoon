@@ -264,11 +264,6 @@ function TechBox({ node, selected }: { node: TechNodeView; selected: boolean }) 
       <text className={styles.boxState} x={x + 11} y={y + 35}>
         {techStateLabel(node)}
       </text>
-      {node.hiddenChildren > 0 && (
-        <text className={styles.boxHidden} x={x + BOX.width - 10} y={y + 35} textAnchor="end">
-          +{node.hiddenChildren}
-        </text>
-      )}
     </g>
   );
 }

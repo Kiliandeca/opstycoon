@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
-import type { VmId } from '../../sim';
+import { SIM_CONFIG, type VmId } from '../../sim';
 import { cx } from '../classNames';
+import { costText, newVmRefusal } from '../presenters/moneyPresenter';
 import { sortedVms, vmContents } from '../presenters/vmPresenter';
 import { useSimState } from '../simulation/hooks';
 import styles from './HostPicker.module.css';
@@ -25,6 +26,14 @@ export function HostPicker({ componentName, onPick, onCancel }: Props) {
   const state = useSimState();
   const choices: Choice[] = [AUTO, ...sortedVms(state).map((vm) => vm.id), NEW_VM];
   const [active, setActive] = useState<Choice>(AUTO);
+  const refusal = newVmRefusal(state);
+  // In debt, nothing that needs a new VM can be picked (D179).
+  const refused = (choice: Choice) =>
+    refusal !== null &&
+    (choice === NEW_VM || (choice === AUTO && ![...state.vms.values()].some((vm) => vm.up)));
+  const pick = (choice: Choice) => {
+    if (!refused(choice)) onPick(choice);
+  };
   const listRef = useRef<HTMLUListElement>(null);
 
   useEffect(() => listRef.current?.focus(), []);
@@ -50,7 +59,7 @@ export function HostPicker({ componentName, onPick, onCancel }: Props) {
       setActive(choices[(index + step + choices.length) % choices.length] ?? NEW_VM);
     } else if (event.key === 'Enter') {
       event.preventDefault();
-      onPick(active);
+      pick(active);
     } else if (event.key === 'Escape') {
       event.preventDefault();
       onCancel();
@@ -76,9 +85,13 @@ export function HostPicker({ componentName, onPick, onCancel }: Props) {
               id={`host-${choice}`}
               role="option"
               aria-selected={choice === active}
-              className={cx(styles.option, choice === active && styles.active, vm && !vm.up && styles.down)}
+              className={cx(
+                styles.option,
+                choice === active && styles.active,
+                ((vm && !vm.up) || refused(choice)) && styles.down,
+              )}
               onPointerMove={() => setActive(choice)}
-              onClick={() => onPick(choice)}
+              onClick={() => pick(choice)}
             >
               {vm ? (
                 <>
@@ -94,7 +107,12 @@ export function HostPicker({ componentName, onPick, onCancel }: Props) {
                   <span className={styles.contents}>A random running VM</span>
                 </>
               ) : (
-                <span className={styles.name}>+ New VM</span>
+                <>
+                  <span className={styles.name}>+ New VM</span>
+                  <span className={styles.contents}>
+                    {refusal ?? costText(SIM_CONFIG.resources.defaultVmSize)}
+                  </span>
+                </>
               )}
             </li>
           );

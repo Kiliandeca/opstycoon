@@ -2,6 +2,7 @@ import { markChanged, markTopologyChanged, markVmChanged } from './changes';
 import { clusterMembers, isSql } from './clusters';
 import { SIM_CONFIG } from './config';
 import { beginMove, beginStart } from './starts';
+import { canAffordResize, canAffordVm } from './systems/money';
 import { isSizeUnlocked, isUnlocked } from './techTree';
 import type { DeepReadonly, NodeId, Position, SimNode, SimState, Vm, VmId, VmSizeId } from './types';
 
@@ -100,7 +101,7 @@ export function renameVm(state: SimState, vmId: VmId, name: string): Result {
 }
 
 /**
- * Resize a VM (D105, D118): free in the sandbox. Like a cloud resize, a running VM is stopped,
+ * Resize a VM (D105, D118): free, but its running cost changes (D179). Like a cloud resize, a running VM is stopped,
  * then boots with its new size, then its components start (D116). A down VM just changes size.
  */
 export function setVmSize(state: SimState, vmId: VmId, size: VmSizeId): Result {
@@ -111,6 +112,8 @@ export function setVmSize(state: SimState, vmId: VmId, size: VmSizeId): Result {
   if (size !== vm.size && !isSizeUnlocked(state, size))
     return error('Unlock this size in the Tech tab first');
   if (vm.size === size) return OK;
+  const affordable = canAffordResize(state, vm.size, size);
+  if (!affordable.ok) return affordable;
   vm.size = size;
   // A running VM stops, then boots with its new size (D118, D123); a booting one starts its boot
   // over; a stopping one boots with the new size once stopped.
@@ -145,6 +148,11 @@ export function setVmUp(state: SimState, vmId: VmId, up: boolean): Result {
   if (up) {
     // A stopping VM boots on its own once stopped (D123).
     if (vm.up || vm.booting || vm.stopping) return OK;
+    if (vm.suspended) {
+      const affordable = canAffordVm(state, vm.size, vmId);
+      if (!affordable.ok) return affordable;
+      delete vm.suspended;
+    }
     delete vm.autoReboot;
     const seconds = SIM_CONFIG.resources.vmBootSeconds;
     vm.booting = { remaining: seconds, total: seconds };
@@ -182,7 +190,7 @@ export function advanceBoots(state: SimState, dt: number): void {
     }
     const booting = vm.booting;
     if (!booting) {
-      if (!vm.up) advanceAutoReboot(state, vm, dt);
+      if (!vm.up && !vm.suspended) advanceAutoReboot(state, vm, dt);
       continue;
     }
     booting.remaining -= dt;

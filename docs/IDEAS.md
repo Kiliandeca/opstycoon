@@ -200,7 +200,7 @@ Then to decide, one at a time: the health target (served share only, or latency 
 
 ### I-158: Users, money and engineering time as one loop, with no soft lock (owner direction, 2026-12-22)
 
-Status: **Accepted (D169)** for no soft lock and unhappy users leaving, **D171** for users earning money that pays for the servers. The rest (debt, engineers, what else money buys) is proposed. Builds on I-010, I-014, I-157; touches I-011 (failure), I-149 (managed components), I-156 (paying for developer upgrades).
+Status: **Accepted (D169)** for no soft lock and unhappy users leaving, **D171** for users earning money that pays for the servers. **D179** for debt that ends with the provider stopping VMs. Engineers are rejected (D175); what else money buys is proposed. Builds on I-010, I-014, I-157; touches I-011 (failure), I-149 (managed components), I-156 (paying for developer upgrades).
 **Owner direction:** the player can never be stuck. The load is dynamic: unhappy users leave, so the system always comes back to a manageable state. Money pays for the infrastructure and is earned from the apps' users. Money needs other uses, or the player only has to stay positive and can forget about it. Open for the owner: game over or debt when the money runs out.
 
 LLM proposal, the loop: happy users grow → they bring money → money pays the cloud bill and **engineers** → engineers produce tech points → upgrades make the infrastructure hold more → happy users grow.
@@ -286,7 +286,7 @@ What the report can't tell: whether the pace feels good. That needs playtests, a
 
 ### I-162: Money that rewards growth and reliability (owner direction, 2026-12-27)
 
-Status: **Accepted (D172)** for the four rules, with a bigger server as the first purchase and new websites later. The numbers are examples. Builds on I-015, I-158, D126, D170.
+Status: **Accepted (D172)** for the four rules, with a bigger server as the first purchase and new websites later. The numbers are examples; the built ones are in D179. Builds on I-015, I-158, D126, D170.
 **Owner direction:** users make money, the player pays for servers, and the player must be encouraged to grow the app, have more users and stay reliable.
 
 LLM proposal, with example numbers to tune:
@@ -307,7 +307,7 @@ Against the ladder's reference setups, measured for I-161:
 
 So a new game breaks even and has to grow. No soft lock: at 500 users the app and its database can share one 1 vCPU VM, which costs 1: measured with the balance engine, it serves 500 users at about 65% CPU with no failed request.
 
-Open: what happens at zero (I-158's debt proposal), and whether the player hires engineers.
+Settled since: what happens at zero (D179), and no engineers (D175).
 
 ### I-163: Sources of tech points (owner question, 2026-12-27)
 
@@ -366,6 +366,32 @@ LLM options:
 What no trickle would mean: incidents and milestones both run out, so without engineers a player whose growth stalls could stop earning points (against D169's no soft lock).
 
 VM II must be unlocked before about 950 users (I-163). With no trickle at the start, a first milestone around 750 users could pay for it.
+
+### I-165: Checking the economy with the balance report (owner question, 2026-12-27)
+
+Status: **Accepted (D181)**. The owner asked how to keep costs and income balanced, and whether to add it to the balance script. Builds on D125, D126, D179, I-161.
+
+Measured on 2026-12-27 with D179's numbers (one game minute, after 2 minutes of warm-up):
+
+| Setup                     | Cost a minute | Users | Profit a minute | Kept of the income |
+| ------------------------- | ------------- | ----- | --------------- | ------------------ |
+| 1 app, 1 database, 1 vCPU | $20           | 250   | −$6             | loss               |
+|                           |               | 500   | $10             | 33%                |
+|                           |               | 900   | $30             | 60%                |
+|                           |               | 1,200 | $0              | overloaded         |
+| The same, 2 vCPU          | $40           | 1,500 | $44             | 52%                |
+| LB, 3 apps, 1 database    | $100          | 5,500 | $207            | 67%                |
+| (2 vCPU)                  |               | 7,000 | $5              | overloaded         |
+
+LLM proposal:
+
+- **The report** adds income, cost, profit and the share kept to every run, and the users at which each setup breaks even.
+- **Targets**, checked as ON or OFF like the ladder's: a well-filled setup keeps about 60% of its income, one with no single point of failure about 30%, and an overloaded one about nothing.
+- **A test** fails when a change moves them out of range.
+- **One knob:** the income per served request. Server prices follow Azure's ratios and stay put.
+- **First:** give the ladder's VMs their 2 vCPU (I-161), and add a reference setup with no single point of failure.
+
+What it can't tell: how fast money piles up in real play, and whether saving up feels good. That needs playtests, users who grow and leave on their own, and something else to buy.
 
 ### I-141: A start uses CPU, per software (owner question, 2026-12-19)
 

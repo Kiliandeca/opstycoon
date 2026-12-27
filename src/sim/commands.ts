@@ -37,11 +37,13 @@ import type {
   VmId,
   VmSizeId,
 } from './types';
+import { SIM_CONFIG } from './config';
 import { Rng } from './rng';
 import { startDnsOutage } from './systems/dns';
 import { runOomKiller } from './resources';
 import { beginStart } from './starts';
 import { unlearnTech, unlockTech } from './techTree';
+import { canAffordVm } from './systems/money';
 import { createVm, moveVm, removeVm, renameVm, setHost, setVmSize, setVmUp } from './vms';
 
 /**
@@ -149,6 +151,11 @@ function runCommand(state: SimState, command: Command): CommandResult {
           if (!state.vms.has(command.host)) return { ok: false, error: 'Unknown VM' };
           vmId = command.host;
         }
+        // It needs a new VM: not in debt (D179).
+        if (vmId === undefined) {
+          const affordable = canAffordVm(state, SIM_CONFIG.resources.defaultVmSize);
+          if (!affordable.ok) return affordable;
+        }
       }
       const node = createNode(state, command.componentType, command.position, {
         websiteId: command.websiteId,
@@ -199,9 +206,12 @@ function runCommand(state: SimState, command: Command): CommandResult {
       return promote(state, command.nodeId);
     case 'setIndexReplicas':
       return setIndexReplicas(state, command.nodeId, command.index, command.replicas);
-    case 'createVm':
+    case 'createVm': {
+      const affordable = canAffordVm(state, SIM_CONFIG.resources.defaultVmSize);
+      if (!affordable.ok) return affordable;
       createVm(state, { position: command.position });
       return { ok: true };
+    }
     case 'renameVm':
       return renameVm(state, command.vmId, command.name);
     case 'moveVm':

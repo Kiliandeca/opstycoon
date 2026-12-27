@@ -35,7 +35,7 @@ src/
 │   ├── names.ts              # Random website domain names (D019)
 │   ├── save.ts               # Save format: versioned JSON of the whole world (D028)
 │   ├── historySave.ts        # The graphs' history, stored beside the autosave (D147)
-│   ├── balance.ts            # Balance report: reference infrastructures across user counts (D125)
+│   ├── balance.ts            # Balance report: reference infrastructures across user counts (D125), and the economy check (D181)
 │   ├── types.ts / state.ts / rng.ts / changes.ts
 │   ├── components/           # One file per component type + registry
 │   ├── systems/              # Behaviors over time: traffic, waiting lines, health checks, metrics

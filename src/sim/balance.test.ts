@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
+  checkMoney,
   formatBalanceReport,
+  formatMoneyReport,
+  keptShare,
   measure,
   meetsTarget,
+  moneyReport,
   REFERENCE_INFRASTRUCTURES,
   type BalanceOptions,
   type BalanceRun,
@@ -65,5 +69,34 @@ describe('balance report (D125)', () => {
     expect(formatBalanceReport([measure(basic, 1, quick)])).toBe(
       formatBalanceReport([measure(basic, 1, quick)]),
     );
+  });
+});
+
+describe('economy check (D181)', () => {
+  // Fails when a change to prices, income or CPU costs moves the economy out of its targets: run
+  // `npm run balance` to see by how much, then tune the income per served request.
+  it('keeps every reference infrastructure within its money targets', () => {
+    const checks = moneyReport();
+    expect(checks.length).toBeGreaterThanOrEqual(6);
+    expect(
+      checks
+        .filter(({ ok }) => !ok)
+        .map(({ infrastructure, state, kept }) => ({ infrastructure, state, kept })),
+    ).toEqual([]);
+  });
+
+  it('flags a setup that keeps too little', () => {
+    if (!basic) throw new Error('no reference infrastructure');
+    const [filled] = checkMoney({ ...basic, money: { filledShare: 0.8, keptShare: 0.9 } });
+    expect(filled?.ok).toBe(false);
+    expect(formatMoneyReport(filled ? [filled] : [])).toContain('**OFF**');
+  });
+
+  it('breaks even where the income covers the servers', () => {
+    if (!basic) throw new Error('no reference infrastructure');
+    const { money, users } = measure(basic, 1, quick);
+    const even = measure(basic, money.breakEvenUsers / users, quick);
+    expect(even.money.income / even.money.cost).toBeCloseTo(1, 1);
+    expect(keptShare({ ...money, income: 0 })).toBeNull();
   });
 });

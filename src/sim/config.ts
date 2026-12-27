@@ -303,6 +303,39 @@ export const SIM_CONFIG = {
      */
     minPacketSpacing: 0.25,
   },
+  /** Money (D171, D172, D179), in dollars. Every number here is a first value to tune. */
+  money: {
+    /** What a new world starts with. */
+    start: 1000,
+    /** What a served request pays: 1,000 users (10 requests/s) earn $40 a minute. */
+    perServedRequest: 40 / 600,
+    /** Seconds of a website's requests its availability counts: at most `history.fineSeconds`. */
+    availabilityWindowSeconds: 120,
+    /** Income by availability, by the nines like SLA tiers (D172), best first. */
+    availabilityTiers: [
+      { from: 0.9999, factor: 1.5 },
+      { from: 0.999, factor: 1.25 },
+      { from: 0.99, factor: 1 },
+      { from: 0, factor: 0.5 },
+    ],
+    /** The availability counted before a website's first request: the plain rate. */
+    plainAvailability: 0.99,
+    /** Seconds the income shown is averaged over. */
+    rateWindowSeconds: 10,
+    /** What one general purpose vCPU costs a minute. */
+    perVcpuMinute: 10,
+    /** Price per vCPU against general purpose, rounded from Azure's (docs/research/vm-sizes.md). */
+    familyFactor: { general: 1, memory: 1.3, compute: 0.9 },
+    /** How far below zero the balance can go: there, the provider stops VMs. */
+    debtLimit: 1000,
+    /** Seconds between two VMs stopped by the provider, and before the first. */
+    providerStopSeconds: 10,
+  },
+  /** The Billing tab's history (D180). */
+  billing: {
+    /** Game seconds each point covers; kept for `historySeconds`. */
+    sampleSeconds: 5,
+  },
   /** Tech points (D174 to D177). Every number here is a first value to tune. */
   tech: {
     /** What the player earns on their own, without any website: 1 point a minute. */
@@ -316,21 +349,28 @@ export const SIM_CONFIG = {
     /** How long a website must serve a milestone's users reliably before it pays. */
     milestoneHoldSeconds: 60,
     /**
-     * User milestones: `points` once per website, and `perMinute` for as long as it serves that many
+     * User milestones: `points` and `money` (D172) once per website, and `perMinute` for as long as it serves that many
      * users reliably, in place of the milestone's before it (D177). The first fits one app on the
      * smallest VM. From 5,000 users up, `perMinute` is 1 per 5,000 users: one big website earns as
      * much as two half its size.
      */
     milestones: [
-      { users: 750, points: 3, perMinute: 0.25 },
-      { users: 2000, points: 5, perMinute: 0.5 },
-      { users: 5000, points: 10, perMinute: 1 },
-      { users: 10000, points: 20, perMinute: 2 },
-      { users: 20000, points: 40, perMinute: 4 },
+      { users: 750, points: 3, money: 150, perMinute: 0.25 },
+      { users: 2000, points: 5, money: 400, perMinute: 0.5 },
+      { users: 5000, points: 10, money: 1000, perMinute: 1 },
+      { users: 10000, points: 20, money: 2000, perMinute: 2 },
+      { users: 20000, points: 40, money: 4000, perMinute: 4 },
     ],
-    /** Prices of the VM sizes, by tier: general purpose I is there from the start. */
-    sizePrices: { general: [0, 3, 8, 15, 30, 60], memory: [8, 15, 30, 60], compute: [8, 15, 30, 60] },
+    /**
+     * Prices of the VM sizes, by tier (D178): each costs about 3 times the one before, as the rate
+     * grows with the websites (D177). General purpose I is there from the start.
+     */
+    sizePrices: {
+      general: [0, 5, 20, 60, 150, 400],
+      memory: [20, 60, 150, 400],
+      compute: [20, 60, 150, 400],
+    },
     /** Prices of the other upgrades. */
-    prices: { vmAutoReboot: 5, moveInstallFirst: 8, moveStartFirst: 20 },
+    prices: { vmAutoReboot: 15, moveInstallFirst: 25, moveStartFirst: 80 },
   },
 } as const;

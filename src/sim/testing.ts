@@ -43,6 +43,7 @@ export function starterSim(seed = TEST_SEED): Simulation {
 export function testSimulation(options: ConstructorParameters<typeof Simulation>[0]): Simulation {
   const sim = new Simulation(options);
   giveTechPoints(sim);
+  giveMoney(sim);
   for (const tech of TECH_TREE) {
     if (tech.theme === 'vms' && tech.status === 'upgrade' && tech.id !== 'vmAutoReboot')
       sim.dispatch({ type: 'unlockTech', techId: tech.id });
@@ -55,6 +56,11 @@ export function testSimulation(options: ConstructorParameters<typeof Simulation>
 /** Enough tech points for the whole tree, for tests that aren't about earning them. */
 export function giveTechPoints(sim: Simulation, points = 10_000): void {
   (sim.getState() as SimState).techPoints = points;
+}
+
+/** Enough money never to be in debt, for tests that aren't about it. */
+export function giveMoney(sim: Simulation, money = 1_000_000): void {
+  (sim.getState() as SimState).money = money;
 }
 
 /** Run the simulation for `seconds` and return every outcome that happened, in order. */

@@ -72,7 +72,15 @@ function VmNodeView({ data, selected }: NodeProps<VmFlowNode>) {
             !vm.up && (vm.booting || vm.stopping ? styles.stateTransition : styles.stateDown),
           )}
         >
-          {vm.up ? 'running' : vm.stopping ? 'stopping' : vm.booting ? 'booting' : 'down'}
+          {vm.up
+            ? 'running'
+            : vm.stopping
+              ? 'stopping'
+              : vm.booting
+                ? 'booting'
+                : vm.suspended
+                  ? 'stopped'
+                  : 'down'}
         </span>
       </div>
       {usage && (
@@ -177,8 +185,12 @@ function VmNodeView({ data, selected }: NodeProps<VmFlowNode>) {
         !vm.up && (
           <RestartButton
             target={{ kind: 'vm', id: vm.id }}
-            label="Reboot"
-            title="Reboot the VM: it boots, then everything on it starts"
+            label={vm.suspended ? 'Start' : 'Reboot'}
+            title={
+              vm.suspended
+                ? 'Stopped by the cloud provider for debt: start it once you are above $0'
+                : 'Reboot the VM: it boots, then everything on it starts'
+            }
           />
         )
       )}

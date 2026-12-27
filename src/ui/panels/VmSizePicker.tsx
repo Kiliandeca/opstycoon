@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { vmSizeLabel, type VmId, type VmSizeId } from '../../sim';
 import { cx } from '../classNames';
+import { costText } from '../presenters/moneyPresenter';
 import { presentVmSizes } from '../presenters/vmSizePresenter';
 import { useSimState, useSimulation } from '../simulation/hooks';
 import styles from './VmSizePicker.module.css';
@@ -23,7 +24,9 @@ export function VmSizePicker({ vmId, size }: Props) {
   return (
     <div>
       <div className={styles.current}>
-        <span className={styles.value}>{vmSizeLabel(size)}</span>
+        <span className={styles.value}>
+          {vmSizeLabel(size)} · {costText(size)}
+        </span>
         <button type="button" className={styles.button} onClick={() => setOpen(!open)}>
           {open ? 'Cancel' : 'Change size'}
         </button>
@@ -40,13 +43,17 @@ export function VmSizePicker({ vmId, size }: Props) {
                   className={cx(
                     styles.card,
                     option.current && styles.cardCurrent,
-                    option.locked && styles.cardLocked,
+                    (option.locked || option.refusal) && styles.cardLocked,
                   )}
                   aria-pressed={option.current}
-                  disabled={option.locked}
-                  title={option.locked ? `Unlock ${option.techName} in the Tech tab` : undefined}
+                  disabled={option.locked || option.refusal !== null}
+                  title={
+                    option.locked
+                      ? `Unlock ${option.techName} in the Tech tab`
+                      : (option.refusal ?? undefined)
+                  }
                   onClick={() => {
-                    if (option.current || option.locked) return;
+                    if (option.current || option.locked || option.refusal) return;
                     simulation.dispatch({ type: 'setVmSize', vmId, size: option.id });
                     setOpen(false);
                   }}
@@ -56,6 +63,7 @@ export function VmSizePicker({ vmId, size }: Props) {
                     {option.memoryGb} GB
                     {option.current ? ' · current' : option.locked ? ' · locked' : ''}
                   </span>
+                  <span className={styles.memory}>{option.cost}</span>
                 </button>
               ))}
             </div>

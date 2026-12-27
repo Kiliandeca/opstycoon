@@ -8,6 +8,7 @@ import {
   type ReadonlySimState,
 } from '../../sim';
 import { formatUsers } from './format';
+import { formatMoney } from './moneyPresenter';
 
 /** "1 point", "3 points". */
 export const pointsText = (count: number): string => `${count} ${count === 1 ? 'point' : 'points'}`;
@@ -40,7 +41,7 @@ export function milestoneText(website: {
 }): string | null {
   const next = nextMilestone(website);
   if (!next) return null;
-  const goal = `Next milestone: ${formatUsers(next.users)}, +${pointsText(next.points)}, then +${next.perMinute} a minute`;
+  const goal = `Next milestone: ${formatUsers(next.users)}, +${formatMoney(next.money)} and +${pointsText(next.points)}, then +${pointsText(next.perMinute)} a minute`;
   if (website.users < next.users) return goal;
   const left = Math.ceil(SIM_CONFIG.tech.milestoneHoldSeconds - website.milestoneHeld);
   return website.milestoneHeld > 0 ? `${goal}. Reached in ${left} s` : `${goal}. Must be served reliably`;

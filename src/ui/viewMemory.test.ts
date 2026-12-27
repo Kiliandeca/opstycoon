@@ -20,6 +20,8 @@ describe('view memory (D140)', () => {
     expect(readView()).toBe('infrastructure');
     writeView('tech');
     expect(readView()).toBe('tech');
+    writeView('billing');
+    expect(readView()).toBe('billing');
     writeView('logical');
     expect(readView()).toBe('logical');
   });

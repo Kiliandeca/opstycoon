@@ -1,5 +1,7 @@
 import { SIM_CONFIG } from '../config';
 import type { DeepReadonly, SimState, WebsiteNode } from '../types';
+import { recordBonus } from './billing';
+import { websiteTraffic } from './websiteTraffic';
 
 /**
  * Tech points (D174 to D177). They rise slowly on their own, at half speed while a website is
@@ -65,16 +67,7 @@ function servesReliably(state: TechPointsView, websiteId: string): boolean {
 
 /** Share of a website's requests served over the last `reliableWindowSeconds`; null without any. */
 function servedShare(state: TechPointsView, websiteId: string): number | null {
-  const from = state.time - SIM_CONFIG.tech.reliableWindowSeconds;
-  const history = state.latencyHistory.get(websiteId) ?? [];
-  let served = 0;
-  let total = 0;
-  for (let i = history.length - 1; i >= 0; i--) {
-    const sample = history[i];
-    if (!sample || sample.time < from) break;
-    served += sample.servedPerSecond;
-    total += sample.servedPerSecond + sample.failedPerSecond;
-  }
+  const { served, total } = websiteTraffic(state, websiteId, SIM_CONFIG.tech.reliableWindowSeconds);
   return total === 0 ? null : served / total;
 }
 
@@ -104,4 +97,6 @@ function advanceMilestone(state: SimState, website: WebsiteNode, seconds: number
   website.milestone = next.users;
   website.milestoneHeld = 0;
   state.techPoints += next.points;
+  state.money += next.money;
+  recordBonus(state, website.id, next.money);
 }

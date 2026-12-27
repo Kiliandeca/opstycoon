@@ -66,8 +66,7 @@
   font-weight: 600;
 }
 
-.boxState,
-.boxHidden {
+.boxState {
   fill: var(--color-muted);
   font-size: 11px;
 }

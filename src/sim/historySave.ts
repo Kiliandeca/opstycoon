@@ -1,5 +1,13 @@
 import { SIM_CONFIG } from './config';
-import type { LatencySample, NodeSample, ReadonlySimState, SimState, VmSample } from './types';
+import type {
+  Billing,
+  BillingSample,
+  LatencySample,
+  NodeSample,
+  ReadonlySimState,
+  SimState,
+  VmSample,
+} from './types';
 
 /**
  * The usage graphs' history, kept across a reload beside the autosave (D147). Not part of the save
@@ -12,7 +20,28 @@ export interface HistorySave {
   /** Game time it was taken at: it only fits the autosave taken at the same moment. */
   readonly time: number;
   readonly series: readonly SavedSeries[];
+  /** The Billing tab's history (D180). Missing from history stored before it. */
+  readonly billing?: SavedBilling;
 }
+
+/**
+ * Billing samples by column, like the graphs: for each id, dollars a second in each sample, or a
+ * single value when it never changed (a VM that kept its size).
+ */
+interface SavedBilling {
+  readonly starts: readonly number[];
+  readonly seconds: readonly number[];
+  readonly names: Readonly<Record<string, string>>;
+  readonly groups: Readonly<Record<BillingGroup, Readonly<Record<string, number | readonly number[]>>>>;
+}
+
+const BILLING_GROUPS = [
+  'vms',
+  'types',
+  'income',
+  'bonuses',
+] as const satisfies readonly (keyof BillingSample)[];
+type BillingGroup = (typeof BILLING_GROUPS)[number];
 
 interface SavedSeries {
   readonly kind: Kind;
@@ -55,7 +84,7 @@ export function encodeHistory(state: ReadonlySimState): HistorySave {
   for (const [id, samples] of state.vmHistory) add('vm', id, samples);
   for (const [id, samples] of state.nodeHistory) add('node', id, samples);
   for (const [id, samples] of state.latencyHistory) add('latency', id, samples);
-  return { version: 2, time: state.time, series };
+  return { version: 2, time: state.time, series, billing: encodeBilling(state) };
 }
 
 /** Read stored history, or null if it isn't one this version understands. */
@@ -65,6 +94,7 @@ export function parseHistory(text: string): HistorySave | null {
     if (typeof value !== 'object' || value === null) return null;
     const save = value as Record<string, unknown>;
     if (save.version !== 2 || typeof save.time !== 'number' || !Array.isArray(save.series)) return null;
+    if (save.billing !== undefined && !isBilling(save.billing)) return null;
     return save.series.every(isSeries) ? (save as unknown as HistorySave) : null;
   } catch {
     return null;
@@ -127,4 +157,71 @@ export function restoreHistory(state: SimState, save: HistorySave): void {
   state.vmHistory = vmHistory;
   state.nodeHistory = nodeHistory;
   state.latencyHistory = latencyHistory;
+  if (save.billing) state.billing = decodeBilling(save.billing);
+}
+
+function encodeBilling(state: ReadonlySimState): SavedBilling {
+  const { samples, names } = state.billing;
+  const groups = Object.fromEntries(
+    BILLING_GROUPS.map((group) => {
+      const ids = new Set(samples.flatMap((sample) => Object.keys(sample[group])));
+      const columns = [...ids].map((id) => {
+        const rates = samples.map((sample) => {
+          const amount = (sample[group] as Readonly<Record<string, number>>)[id] ?? 0;
+          return Number((amount / Math.max(sample.seconds, 1e-9)).toFixed(4));
+        });
+        return [id, rates.every((rate) => rate === rates[0]) ? (rates[0] ?? 0) : rates] as const;
+      });
+      return [group, Object.fromEntries(columns)];
+    }),
+  ) as SavedBilling['groups'];
+  return {
+    starts: samples.map((sample) => sample.start),
+    seconds: samples.map((sample) => hundredths(sample.seconds)),
+    names: { ...names },
+    groups,
+  };
+}
+
+function decodeBilling(save: SavedBilling): Billing {
+  const samples = save.starts.map((start, i): BillingSample => {
+    const seconds = save.seconds[i] ?? 0;
+    const read = (group: BillingGroup): Record<string, number> => {
+      const amounts: Record<string, number> = {};
+      for (const [id, column] of Object.entries(save.groups[group])) {
+        const rate = typeof column === 'number' ? column : (column[i] ?? 0);
+        if (rate !== 0) amounts[id] = rate * seconds;
+      }
+      return amounts;
+    };
+    return {
+      start,
+      seconds,
+      vms: read('vms'),
+      types: read('types'),
+      income: read('income'),
+      bonuses: read('bonuses'),
+    };
+  });
+  return { samples, names: { ...save.names } };
+}
+
+function isBilling(value: unknown): value is SavedBilling {
+  const isObject = (item: unknown): item is Record<string, unknown> =>
+    typeof item === 'object' && item !== null && !Array.isArray(item);
+  const isNumbers = (item: unknown, length: number): boolean =>
+    Array.isArray(item) && item.length === length && item.every((cell) => typeof cell === 'number');
+  if (!isObject(value) || !Array.isArray(value.starts)) return false;
+  const { starts, seconds, names, groups } = value;
+  const { length } = value.starts;
+  if (!isNumbers(starts, length) || !isNumbers(seconds, length)) return false;
+  if (!isObject(names) || !Object.values(names).every((name) => typeof name === 'string')) return false;
+  if (!isObject(groups)) return false;
+  return BILLING_GROUPS.every((group) => {
+    const columns = groups[group];
+    return (
+      isObject(columns) &&
+      Object.values(columns).every((column) => typeof column === 'number' || isNumbers(column, length))
+    );
+  });
 }
