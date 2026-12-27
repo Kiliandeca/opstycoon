@@ -20,11 +20,14 @@ export function markGroupChanged(state: SimState, group: Group): void {
   state.revision++;
 }
 
-/** Take a deleted node out of its group; a group left with one member dissolves (D070). */
-export function dropFromGroup(state: SimState, nodeId: NodeId): void {
+/**
+ * Take a deleted node out of its group; a group left with one member dissolves (D070), unless
+ * `keepLast`: a group the player shrinks can go down to one, and grow again (D194).
+ */
+export function dropFromGroup(state: SimState, nodeId: NodeId, keepLast = false): void {
   const group = groupOfNode(state.groups, nodeId);
   if (!group) return;
   group.members = group.members.filter((id) => id !== nodeId);
-  if (group.members.length < 2) state.groups.delete(group.id);
+  if (group.members.length < (keepLast ? 1 : 2)) state.groups.delete(group.id);
   markGroupChanged(state, group);
 }

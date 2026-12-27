@@ -22,15 +22,7 @@ import {
   useStore,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  type CSSProperties,
-  type DragEvent,
-  type ReactNode,
-} from 'react';
+import { useCallback, useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import {
   canGroup,
   canUnlink,
@@ -44,6 +36,7 @@ import {
 } from '../../sim';
 import { isComponentDrag, readComponentDrag, type ComponentDrag } from '../dragAndDrop';
 import { HostPicker } from '../panels/HostPicker';
+import { pickerPosition } from '../panels/hostPickerPosition';
 import { useOnWorldLoaded, useSimRevision, useSimulation } from '../simulation/hooks';
 import { cx } from '../classNames';
 import controls from '../controls.module.css';
@@ -481,7 +474,13 @@ function Diagram({ selectedNodeId, onSelectNode, pinnedNodeIds, renderCard }: Di
         />
       )}
       {pendingDrop && (
-        <div className={styles.hostPicker} style={pickerPosition(pendingDrop.screen, containerRef.current)}>
+        <div
+          className={styles.hostPicker}
+          style={pickerPosition(pendingDrop.screen, {
+            width: containerRef.current?.clientWidth ?? Infinity,
+            height: containerRef.current?.clientHeight ?? Infinity,
+          })}
+        >
           <HostPicker
             componentName={
               pendingDrop.drag.layer === undefined
@@ -565,17 +564,3 @@ function DropHint({ intent }: { intent: DropIntent }) {
     </div>
   );
 }
-
-/** Popover at the drop point (D039), kept inside the diagram. */
-function pickerPosition(point: XYPosition, container: HTMLElement | null): CSSProperties {
-  const width = container?.clientWidth ?? Infinity;
-  const height = container?.clientHeight ?? Infinity;
-  // Just below-right of the cursor, so the pointer doesn't sit on an option.
-  const left = Math.max(8, Math.min(point.x + 12, width - PICKER_WIDTH - 8));
-  const top = Math.max(8, Math.min(point.y + 12, height - PICKER_MAX_HEIGHT - 8));
-  return { transform: `translate(${left}px, ${top}px)` };
-}
-
-/** Matches HostPicker.module.css (width) and a generous height, to keep the popover on screen. */
-const PICKER_WIDTH = 240;
-const PICKER_MAX_HEIGHT = 340;

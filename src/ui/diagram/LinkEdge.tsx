@@ -2,7 +2,8 @@ import { BaseEdge, useInternalNode, type EdgeProps } from '@xyflow/react';
 import { memo } from 'react';
 import { replicationColor } from '../presenters/componentStyle';
 import type { LinkEdgeData } from './flowMapping';
-import { borderPoint, nodeCenter } from './geometry';
+import { borderPoint, boxCenter } from './geometry';
+import { flowBox } from './nodeSize';
 
 /**
  * A SQL replication line (D031), in its engine's color (D081): WAL (Postgres) or the binlog (MySQL) streams from the cluster's primary to a
@@ -14,10 +15,10 @@ function LinkEdgeView({ id, source, target, interactionWidth, style, selected, d
   const to = useInternalNode(target);
   if (!from || !to) return null;
 
-  const fromPosition = from.internals.positionAbsolute;
-  const toPosition = to.internals.positionAbsolute;
-  const start = borderPoint(fromPosition, nodeCenter(toPosition));
-  const end = borderPoint(toPosition, nodeCenter(fromPosition));
+  const fromBox = flowBox(from);
+  const toBox = flowBox(to);
+  const start = borderPoint(fromBox, boxCenter(toBox));
+  const end = borderPoint(toBox, boxCenter(fromBox));
   return (
     <BaseEdge
       id={id}

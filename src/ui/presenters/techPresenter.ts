@@ -316,6 +316,7 @@ export const TECH_THEME_COLOR: Readonly<Record<TechTheme, string>> = {
   search: '#fec514',
   databases: '#fb923c',
   observability: '#a3e635',
+  groups: '#f472b6',
 };
 
 export const TECH_THEME_NAME: Readonly<Record<TechTheme, string>> = {
@@ -326,6 +327,7 @@ export const TECH_THEME_NAME: Readonly<Record<TechTheme, string>> = {
   search: 'Search',
   databases: 'Databases',
   observability: 'Observability',
+  groups: 'Groups',
 };
 
 /** An entry's card: its gap to the box, its CSS width, and room for its tallest content, in pixels. */

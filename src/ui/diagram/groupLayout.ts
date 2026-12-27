@@ -6,7 +6,9 @@ import {
   type ReadonlySimNode,
   type ReadonlySimState,
 } from '../../sim';
-import { NODE_HEIGHT, NODE_WIDTH } from './nodeSize';
+import { NODE_HEIGHT, NODE_WIDTH, nodeBox, stackBox, type Rect } from './nodeSize';
+
+export type { Rect } from './nodeSize';
 
 /**
  * Where groups are drawn in the logical view (D066, D067). Pure: shared by the React Flow mapping,
@@ -24,18 +26,11 @@ export const FRAME_HEADER = 26;
 /** Vertical gap when a node joining a group is placed under the members. */
 export const MEMBER_GAP = 36;
 
-export interface Rect {
-  readonly x: number;
-  readonly y: number;
-  readonly width: number;
-  readonly height: number;
-}
-
 export interface DisplayIndex {
   /** Collapsed group of each node drawn as part of a stack. */
   readonly stackOf: ReadonlyMap<NodeId, GroupId>;
   /** Where each collapsed group's front card is drawn. */
-  readonly stackPositions: ReadonlyMap<GroupId, Position>;
+  readonly stacks: ReadonlyMap<GroupId, Rect>;
 }
 
 let cache: { state: ReadonlySimState; revision: number; index: DisplayIndex } | null = null;
@@ -44,13 +39,13 @@ let cache: { state: ReadonlySimState; revision: number; index: DisplayIndex } | 
 export function displayIndex(state: ReadonlySimState): DisplayIndex {
   if (cache?.state === state && cache.revision === state.revision) return cache.index;
   const stackOf = new Map<NodeId, GroupId>();
-  const stackPositions = new Map<GroupId, Position>();
+  const stacks = new Map<GroupId, Rect>();
   for (const group of state.groups.values()) {
     if (group.expanded) continue;
     for (const id of group.members) stackOf.set(id, group.id);
-    stackPositions.set(group.id, groupOrigin(state, group.members));
+    stacks.set(group.id, stackBox(groupOrigin(state, group.members)));
   }
-  const index = { stackOf, stackPositions };
+  const index = { stackOf, stacks };
   cache = { state, revision: state.revision, index };
   return index;
 }
@@ -60,11 +55,18 @@ export function displayIdOf(state: ReadonlySimState, nodeId: NodeId): string {
   return displayIndex(state).stackOf.get(nodeId) ?? nodeId;
 }
 
-/** Position of a node as drawn: its stack's when it's in a collapsed group. */
-export function displayPositionOfNode(state: ReadonlySimState, node: ReadonlySimNode): Position {
+/** The box a node is drawn as: its stack's when it's in a collapsed group. */
+export function displayBoxOfNode(state: ReadonlySimState, node: ReadonlySimNode): Rect {
   const index = displayIndex(state);
   const stack = index.stackOf.get(node.id);
-  return (stack === undefined ? undefined : index.stackPositions.get(stack)) ?? node.position;
+  return (stack === undefined ? undefined : index.stacks.get(stack)) ?? nodeBox(node.position);
+}
+
+/** The box drawn for a diagram id, a node or a collapsed group; undefined when it isn't drawn as itself. */
+export function displayBox(state: ReadonlySimState, displayId: string): Rect | undefined {
+  const index = displayIndex(state);
+  const node = index.stackOf.has(displayId) ? undefined : state.nodes.get(displayId);
+  return index.stacks.get(displayId) ?? (node && nodeBox(node.position));
 }
 
 /** The node a diagram id stands for: the node itself, or a group's first member. */
@@ -72,13 +74,6 @@ export function representative(state: ReadonlySimState, id: string): ReadonlySim
   const group = state.groups.get(id);
   return state.nodes.get(group ? (group.members[0] ?? '') : id);
 }
-
-const nodeRect = (position: Position): Rect => ({
-  x: position.x,
-  y: position.y,
-  width: NODE_WIDTH,
-  height: NODE_HEIGHT,
-});
 
 /** Box around the given member positions. */
 function membersBox(positions: readonly Position[]): Rect {
@@ -114,9 +109,9 @@ export function frameRect(
 }
 
 /** Area a collapsed group's stack covers, back cards included. */
-export function stackRect(position: Position, members: number): Rect {
+export function stackRect(box: Rect, members: number): Rect {
   const back = Math.min(STACK_BACK_CARDS, members - 1) * STACK_OFFSET;
-  return { x: position.x, y: position.y - back, width: NODE_WIDTH + back, height: NODE_HEIGHT + back };
+  return { x: box.x, y: box.y - back, width: box.width + back, height: box.height + back };
 }
 
 export const contains = (rect: Rect, point: Position): boolean =>
@@ -142,12 +137,12 @@ export function dropCandidateAt(
   const index = displayIndex(state);
   for (const node of state.nodes.values()) {
     if (ignore.has(node.id) || index.stackOf.has(node.id)) continue;
-    const rect = nodeRect(node.position);
+    const rect = nodeBox(node.position);
     if (contains(rect, point)) return { id: node.id, kind: 'node', rect };
   }
-  for (const [groupId, position] of index.stackPositions) {
+  for (const [groupId, box] of index.stacks) {
     if (ignore.has(groupId)) continue;
-    const rect = stackRect(position, state.groups.get(groupId)?.members.length ?? 1);
+    const rect = stackRect(box, state.groups.get(groupId)?.members.length ?? 1);
     if (contains(rect, point)) return { id: groupId, kind: 'stack', rect };
   }
   for (const group of state.groups.values()) {
@@ -167,4 +162,32 @@ export function slotUnder(state: ReadonlySimState, members: readonly NodeId[]): 
   if (positions.length === 0) return { x: 0, y: 0 };
   const box = membersBox(positions);
   return { x: positions[0]?.x ?? box.x, y: box.y + box.height + MEMBER_GAP };
+}
+
+/**
+ * Where a new member goes when the player didn't point at a place (D194): under the group's members,
+ * or above or beside them if the frame would then cover something else. Under them if nothing is free.
+ */
+export function freeSlot(state: ReadonlySimState, members: readonly NodeId[]): Position {
+  const under = slotUnder(state, members);
+  const positions = members.flatMap((id) => state.nodes.get(id)?.position ?? []);
+  const box = membersBox(positions.length ? positions : [under]);
+  const slots = [
+    under,
+    { x: under.x, y: box.y - MEMBER_GAP - NODE_HEIGHT },
+    { x: box.x + box.width + MEMBER_GAP, y: box.y },
+    { x: box.x - MEMBER_GAP - NODE_WIDTH, y: box.y },
+  ];
+  const others = [...state.nodes.values()].filter((node) => !members.includes(node.id));
+  const isFree = (slot: Position): boolean => {
+    const area = membersBox([...positions, slot]);
+    return !others.some(
+      ({ position }) =>
+        position.x < area.x + area.width &&
+        position.x + NODE_WIDTH > area.x &&
+        position.y < area.y + area.height &&
+        position.y + NODE_HEIGHT > area.y,
+    );
+  };
+  return slots.find(isFree) ?? under;
 }

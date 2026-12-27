@@ -96,6 +96,12 @@
   gap: 8px;
 }
 
+.headingRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
 .actions {
   display: flex;
   flex-wrap: wrap;

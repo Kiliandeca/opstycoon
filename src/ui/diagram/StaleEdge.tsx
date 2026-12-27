@@ -1,6 +1,7 @@
 import { BaseEdge, EdgeLabelRenderer, useInternalNode, type EdgeProps } from '@xyflow/react';
 import { memo } from 'react';
 import { inputPoint, outputPoint } from './geometry';
+import { flowBox } from './nodeSize';
 import styles from './StaleEdge.module.css';
 import { useWireStyle } from '../displaySettings';
 import { wireCurve } from './wireCurve';
@@ -19,8 +20,8 @@ function StaleEdgeView({ id, source, target, data }: EdgeProps) {
   const to = useInternalNode(target);
   if (!from || !to) return null;
 
-  const start = outputPoint(from.internals.positionAbsolute, ['http'], 'http');
-  const end = inputPoint(to.internals.positionAbsolute);
+  const start = outputPoint(flowBox(from), ['http'], 'http');
+  const end = inputPoint(flowBox(to));
   const curve = wireCurve(start, end, curved);
   const middle = curve.at(0.5);
   const remaining = (data as StaleEdgeData | undefined)?.remaining ?? 0;

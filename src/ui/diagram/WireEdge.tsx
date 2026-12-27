@@ -5,6 +5,7 @@ import { useSimulation } from '../simulation/hooks';
 import styles from './DiagramView.module.css';
 import { wireEdgeIds } from './flowMapping';
 import { inputPoint, outputPoint } from './geometry';
+import { flowBox } from './nodeSize';
 import { representative } from './groupLayout';
 import { useWireStyle } from '../displaySettings';
 import { wireCurve } from './wireCurve';
@@ -25,8 +26,8 @@ function WireEdgeView({ id, source, target, sourceHandleId, interactionWidth, st
   if (!from || !to || !fromNode || !sourceHandleId) return null;
 
   const outputs = nodeOutputs(state, fromNode);
-  const start = outputPoint(from.internals.positionAbsolute, outputs, sourceHandleId as Protocol);
-  const end = inputPoint(to.internals.positionAbsolute);
+  const start = outputPoint(flowBox(from), outputs, sourceHandleId as Protocol);
+  const end = inputPoint(flowBox(to));
   const curve = wireCurve(start, end, curved);
   const middle = curve.at(0.5);
   const count = wireEdgeIds({ id, source, target, data, type: 'wire' }).length;

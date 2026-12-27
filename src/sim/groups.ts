@@ -4,6 +4,7 @@ import { lbLayerName } from './components/loadBalancer';
 import { isSql } from './clusters';
 import { dropFromGroup, groupOfNode, markGroupChanged } from './groupMembership';
 import { isElasticsearch } from './search';
+import { isUnlocked } from './techTree';
 import {
   canConnect,
   canLink,
@@ -242,13 +243,21 @@ function planGroup(state: GroupsView, items: readonly string[]): GroupPlan | str
   return { members, keep, absorbed: rest.map((group) => group.id), adopters, reference };
 }
 
-/** Check whether these nodes and groups can form one group, without changing anything (D064, D068). */
-export function canGroup(state: GroupsView, items: readonly string[]): Result {
+/**
+ * Check whether these nodes and groups can form one group, without changing anything (D064, D068).
+ * Forming one, or adding to one, takes the Groups upgrade (D193). What can't be grouped anyway says
+ * why first, so the upgrade is only named where it would help.
+ */
+export function canGroup(
+  state: GroupsView & DeepReadonly<Pick<SimState, 'unlocked'>>,
+  items: readonly string[],
+): Result {
   const plan = planGroup(state, items);
-  return typeof plan === 'string' ? error(plan) : OK;
+  if (typeof plan === 'string') return error(plan);
+  return isUnlocked(state, 'groups') ? OK : error('Unlock Groups in the Tech tab first');
 }
 
-/** Default name from the content (D071): the count is shown by the ×N badge. */
+/** Default name from the content (D071): the count is shown beside its + and − (D195). */
 function defaultName(state: SimState, member: SimNode): string {
   if (member.type === 'appServer') {
     const website = member.websiteId === null ? undefined : state.nodes.get(member.websiteId);
@@ -263,6 +272,12 @@ function defaultName(state: SimState, member: SimNode): string {
  * unwired nodes first take the members' wires (D069). A new group starts collapsed.
  */
 export function group(state: SimState, items: readonly string[]): Result {
+  const check = canGroup(state, items);
+  return check.ok ? formGroup(state, items) : check;
+}
+
+/** Group them, without asking for the Groups upgrade (D193). */
+function formGroup(state: SimState, items: readonly string[]): Result {
   const plan = planGroup(state, items);
   if (typeof plan === 'string') return error(plan);
 
@@ -412,7 +427,8 @@ export function linkEnds(state: SimState, source: string, target: string): Resul
   const found = groupOfNode(state.groups, from);
   if (found) {
     const plan = planGroup(state, [found.id, target]);
-    if (typeof plan !== 'string') group(state, [found.id, target]);
+    // The group's wires mean the whole group, so it joins even without the Groups upgrade (D193).
+    if (typeof plan !== 'string') formGroup(state, [found.id, target]);
   }
   markTopologyChanged(state);
   return OK;

@@ -102,5 +102,8 @@ These weren't explicitly decided by the owner. Keep or change them:
 - A VM the player stopped costs nothing until it starts again (D188).
 - The infrastructure view has action buttons: Update, Start and Restart on components, Stop on VMs (D190), and shows components' progress bars (D191).
 - Settings can hide the debug actions (D192).
+- Grouping in the logical view is now an upgrade, Groups, for 5 tech points (D193).
+- A collapsed group's card is bigger: its traffic, then its dots and count on their own row (D195).
+- Every group has + and − buttons to add or remove a replica, each kind in its own way (D194, D196). Next steps, not designed yet: placement by label, node groups, autoscaling (I-170).
 - Move I to III became Rollout I to III (D189): graceful stops, then start first, for updates, moves and stops. Updating one server at a time now pays from Rollout II.
 - Services (I-167) and requests between the player and the developers are proposals, after deploys.

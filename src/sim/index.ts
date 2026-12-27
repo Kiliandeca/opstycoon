@@ -15,6 +15,7 @@ export {
   wireEnds,
 } from './groups';
 export { groupOfNode } from './groupMembership';
+export { canAddReplica, replicaToRemove } from './replicas';
 export { isSql, replicationLinks, SQL_TYPES, type ReplicationLink } from './clusters';
 export { websiteRequestRate } from './systems/traffic';
 export { lineDetails, lineFullness, type LineDetails } from './systems/queues';

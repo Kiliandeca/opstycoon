@@ -1,0 +1,49 @@
+/* "− 3 replicas +" on a group (D194). */
+.stepper {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  color: var(--color-text);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 16px;
+  pointer-events: auto;
+}
+
+.count {
+  padding: 0 2px;
+  white-space: nowrap;
+}
+
+.step {
+  width: 18px;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.step:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent, var(--color-focus)) 35%, transparent);
+}
+
+.step:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.step:focus-visible {
+  outline: 2px solid var(--color-focus);
+}
+
+/* Over everything, cards included. */
+.picker {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 20;
+}

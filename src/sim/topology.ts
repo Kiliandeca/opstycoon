@@ -343,7 +343,11 @@ export function disconnect(state: SimState, edgeId: EdgeId): Result {
   return OK;
 }
 
-export function removeNode(state: SimState, nodeId: NodeId): Result {
+export function removeNode(
+  state: SimState,
+  nodeId: NodeId,
+  options: { readonly keepGroup?: boolean } = {},
+): Result {
   if (!state.nodes.has(nodeId)) return error('Unknown node');
   for (const edge of [...state.edges.values()]) {
     if (edge.source === nodeId || edge.target === nodeId) disconnect(state, edge.id);
@@ -353,7 +357,7 @@ export function removeNode(state: SimState, nodeId: NodeId): Result {
   state.searchPackets = state.searchPackets.filter((p) => p.from !== nodeId && p.to !== nodeId);
   state.outcomes = state.outcomes.filter((o) => o.nodeId !== nodeId);
   state.nodes.delete(nodeId);
-  dropFromGroup(state, nodeId);
+  dropFromGroup(state, nodeId, options.keepGroup);
   // A deleted website's app servers stay, with no application (D021).
   for (const node of state.nodes.values()) {
     if (node.type === 'appServer' && node.websiteId === nodeId) {

@@ -83,7 +83,7 @@ export function syncFlowNodes(
     keep(old?.type === 'infra' ? { ...old, position, data } : { id: node.id, type: 'infra', position, data });
   }
 
-  for (const [groupId, position] of index.stackPositions) {
+  for (const [groupId, position] of index.stacks) {
     const group = state.groups.get(groupId);
     if (!group) continue;
     const key = `${group.rev}|${group.members.map((id) => `${id}:${state.nodes.get(id)?.rev ?? 0}`).join(',')}`;

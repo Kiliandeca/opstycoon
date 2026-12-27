@@ -21,7 +21,8 @@ export type TechTheme =
   | 'databases'
   | 'cache'
   | 'search'
-  | 'observability';
+  | 'observability'
+  | 'groups';
 
 export type TechStatus = 'built' | 'upgrade' | 'planned';
 
@@ -46,11 +47,12 @@ export interface TechEntry {
 /** An entry as written: its tier comes from its parent's. */
 type Draft = Omit<TechEntry, 'tier' | 'price'> & { readonly sameRing?: boolean };
 
-/** The upgrades that change the engine today: the better rollouts (D189), the VM sizes (D164) and auto reboot (D167). */
+/** The upgrades that change the engine today: the better rollouts (D189), the VM sizes (D164), auto reboot (D167) and groups (D193). */
 export type UpgradeId =
   | 'rolloutGraceful'
   | 'rolloutStartFirst'
   | 'vmAutoReboot'
+  | 'groups'
   | `vm${2 | 3 | 4 | 5 | 6}`
   | `vmMemory${1 | 2 | 3 | 4}`
   | `vmCompute${1 | 2 | 3 | 4}`;
@@ -183,6 +185,15 @@ export const TECH_TREE: readonly TechEntry[] = withTiers([
   entry('tracing', 'latency', 'observability', 'Tracing', 'Follow one request through every hop.', 'planned'),
   entry('alerts', 'metrics', 'observability', 'Alerts', 'Get told when something breaks.', 'planned'),
   entry('runbooks', 'alerts', 'observability', 'Runbooks', 'Automatic reactions to alerts.', 'planned'),
+
+  entry(
+    'groups',
+    TECH_ROOT,
+    'groups',
+    'Groups',
+    'Show identical components as one stack in the logical view.',
+    'upgrade',
+  ),
 ]);
 
 const BY_ID = new Map(TECH_TREE.map((tech) => [tech.id, tech]));

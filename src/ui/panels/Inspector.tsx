@@ -272,7 +272,9 @@ function NodeDetails({ state, node, onClose, pinned, onTogglePin, onOpenVm }: De
             <button
               type="button"
               className={styles.button}
-              disabled={node.draining !== undefined && ['stop', 'vm'].includes(node.draining.then.kind)}
+              disabled={
+                node.draining !== undefined && ['stop', 'remove', 'vm'].includes(node.draining.then.kind)
+              }
               title="It stays down until you start it"
               onClick={() => simulation.dispatch({ type: 'stopNode', nodeId: node.id })}
             >

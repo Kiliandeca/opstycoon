@@ -1,6 +1,7 @@
 import {
   getDefinition,
   isSql,
+  isUnlocked,
   type Group,
   type IndexHealth,
   type NodeMetrics,
@@ -18,6 +19,8 @@ import {
 
 /** Up to this many members, the stack shows one health dot each; above, a count (D066). */
 export const MAX_HEALTH_DOTS = 10;
+/** Fewer for a cluster group, whose count by role takes more room beside them (D196). */
+export const MAX_CLUSTER_DOTS = 4;
 
 export interface GroupMemberView {
   readonly node: ReadonlySimNode;
@@ -76,13 +79,31 @@ export function presentGroup(
     showsForwarded: showsForwarded(first?.type),
     members,
     front,
-    roles: rolesOf(members),
+    roles: rolesOf(members.map(({ node }) => node)),
     clusterHealth: front?.view.clusterHealth ?? null,
     running,
     tone: running === 0 || leaderDown ? 'down' : running < members.length ? 'warning' : 'ok',
     metrics,
     stats: trafficStats(metrics, first?.type),
   };
+}
+
+/** What a group has, between its − and + (D195, D196): "3 replicas", "1 primary + 2 replicas", "3 nodes". */
+export function replicasText(
+  state: ReadonlySimState,
+  group: { readonly members: readonly string[] },
+): string {
+  const nodes = group.members.flatMap((id) => state.nodes.get(id) ?? []);
+  return rolesOf(nodes) ?? plural(nodes.length, 'replica');
+}
+
+/** What − on a group does (D194): which one goes, and what's left behind. */
+export function removeReplicaTitle(state: ReadonlySimState, nodeId: string): string {
+  const node = state.nodes.get(nodeId);
+  if (!node) return '';
+  const vm = node.vmId === null ? undefined : state.vms.get(node.vmId);
+  const how = isUnlocked(state, 'rolloutGraceful') ? ' once its requests are done' : '';
+  return `Remove ${node.label}${how}.${vm ? ` Its VM ${vm.name} stays, and is still billed.` : ''}`;
 }
 
 /** True for a SQL primary or an elected Elasticsearch master (D031, D085). */
@@ -95,12 +116,12 @@ function isLeader(state: ReadonlySimState, node: ReadonlySimNode): boolean {
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
 
 /** "1 primary + 2 replicas" (MySQL: "source"), "3 nodes" for Elasticsearch, null for other kinds (D096). */
-function rolesOf(members: readonly GroupMemberView[]): string | null {
-  const first = members[0]?.node;
+function rolesOf(members: readonly ReadonlySimNode[]): string | null {
+  const first = members[0];
   if (!first) return null;
   if (first.type === 'elasticsearch') return plural(members.length, 'node');
   if (!isSql(first)) return null;
-  const primaries = members.filter(({ node }) => isSql(node) && node.role === 'primary').length;
+  const primaries = members.filter((node) => isSql(node) && node.role === 'primary').length;
   const replicas = members.length - primaries;
   const parts = [
     primaries > 0 ? plural(primaries, sqlRoleName(first.type, 'primary')) : null,

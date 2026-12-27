@@ -406,6 +406,6 @@ export const SIM_CONFIG = {
       compute: [20, 60, 150, 400],
     },
     /** Prices of the other upgrades. */
-    prices: { vmAutoReboot: 15, rolloutGraceful: 10, rolloutStartFirst: 80 },
+    prices: { groups: 5, vmAutoReboot: 15, rolloutGraceful: 10, rolloutStartFirst: 80 },
   },
 } as const;

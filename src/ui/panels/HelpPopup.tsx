@@ -77,9 +77,10 @@ export function HelpPopup() {
           becomes a replica of the cluster.
         </li>
         <li>
-          Drop an app server, load balancer or Redis onto an identical one to group them into a stack (or
-          select several and press Ctrl+G). A wire to the stack goes to every member; double-click it to see
-          inside. Postgres, MySQL and Elasticsearch nodes group the same way, within one cluster.
+          Once Groups is unlocked in the Tech tab, drop an app server, load balancer or Redis onto an
+          identical one to group them into a stack (or select several and press Ctrl+G). A wire to the stack
+          goes to every member; double-click it to see inside. Its + and − add or remove a replica. Postgres,
+          MySQL and Elasticsearch nodes group the same way, within one cluster.
         </li>
         <li>
           Stop an app server and watch the load balancer route around it. Stop a database primary: queries

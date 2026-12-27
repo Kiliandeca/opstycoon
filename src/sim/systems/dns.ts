@@ -25,9 +25,15 @@ export function initialResolvers(ttlSeconds: number): ResolverCache[] {
   }));
 }
 
-/** Current DNS records of a website: the targets it is wired to. */
+/**
+ * Current DNS records of a website: the targets it is wired to, except a new replica until it answers
+ * and one being removed (D196): an admin adds the record last, and removes it first.
+ */
 function records(state: SimState, websiteId: NodeId): NodeId[] {
-  return [...(state.outgoing.get(websiteId) ?? [])];
+  return (state.outgoing.get(websiteId) ?? []).filter((id) => {
+    const node = state.nodes.get(id);
+    return node !== undefined && !node.joining && node.draining?.then.kind !== 'remove';
+  });
 }
 
 function sameTargets(a: readonly NodeId[], b: readonly NodeId[]): boolean {

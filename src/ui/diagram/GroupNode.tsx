@@ -3,19 +3,21 @@ import { memo, type CSSProperties, type MouseEvent } from 'react';
 import { getDefinition, isSql, nodeOutputs } from '../../sim';
 import { cx } from '../classNames';
 import { COMPONENT_STYLE } from '../presenters/componentStyle';
-import { MAX_HEALTH_DOTS, presentGroup } from '../presenters/groupPresenter';
+import { MAX_CLUSTER_DOTS, MAX_HEALTH_DOTS, presentGroup } from '../presenters/groupPresenter';
 import { useSimulation } from '../simulation/hooks';
 import type { FrameFlowNode, GroupFlowNode } from './flowMapping';
-import { INPUT_OFFSET, NODE_HEIGHT, NODE_WIDTH, outputOffset } from './geometry';
+import { INPUT_OFFSET, outputOffset } from './geometry';
 import { STACK_BACK_CARDS, STACK_OFFSET } from './groupLayout';
 import { LinkAnchors, LinkStarter, Port } from './InfraNode';
+import { ReplicaStepper } from './ReplicaStepper';
+import { STACK_HEIGHT, STACK_WIDTH } from './nodeSize';
 import { NodeUpdateButton } from './NodeUpdateButton';
 import nodeStyles from './InfraNode.module.css';
 import styles from './GroupNode.module.css';
 
 /**
- * A collapsed group (D066): its member's card with up to two offset cards behind it, a ×N badge
- * and a health dot per member. A back card turns red when some members are down; the front card
+ * A collapsed group (D066, D195): a bigger card than its members', with up to two offset cards
+ * behind it, its summed traffic, then a health dot per member and their count. A back card turns red when some members are down; the front card
  * when all are. Its ports stand for every member: a wire drawn here goes to all of them (D065).
  */
 function GroupNodeView({ data, selected }: NodeProps<GroupFlowNode>) {
@@ -32,7 +34,7 @@ function GroupNodeView({ data, selected }: NodeProps<GroupFlowNode>) {
   const { tag, accent } = COMPONENT_STYLE[first.type];
   const count = view.members.length;
   const backCards = Math.min(STACK_BACK_CARDS, count - 1);
-  const style = { width: NODE_WIDTH, height: NODE_HEIGHT, '--accent': accent } as CSSProperties;
+  const style = { width: STACK_WIDTH, height: STACK_HEIGHT, '--accent': accent } as CSSProperties;
   const expand = (event: MouseEvent) => {
     event.stopPropagation();
     simulation.dispatch({ type: 'setGroupExpanded', groupId: group.id, expanded: true });
@@ -85,9 +87,18 @@ function GroupNodeView({ data, selected }: NodeProps<GroupFlowNode>) {
           </button>
         </div>
         <div className={nodeStyles.footer}>
-          <Health running={view.running} members={view.members.map((member) => member.view.running)} />
-          <span className={nodeStyles.stats}>{view.stats}</span>
+          <span className={nodeStyles.stats} title={view.stats}>
+            {view.stats}
+          </span>
           <NodeUpdateButton nodes={view.members.map((member) => member.node)} />
+        </div>
+        <div className={cx(nodeStyles.footer, styles.members)}>
+          <Health
+            running={view.running}
+            members={view.members.map((member) => member.view.running)}
+            maxDots={view.roles === null ? MAX_HEALTH_DOTS : MAX_CLUSTER_DOTS}
+          />
+          <ReplicaStepper groupId={group.id} />
         </div>
         {outputs.map((protocol) => (
           <Port
@@ -105,9 +116,6 @@ function GroupNodeView({ data, selected }: NodeProps<GroupFlowNode>) {
           </>
         )}
       </div>
-      <span className={styles.badge} title={`${count} members`}>
-        {view.roles ?? `×${count}`}
-      </span>
     </div>
   );
 }
@@ -115,9 +123,17 @@ function GroupNodeView({ data, selected }: NodeProps<GroupFlowNode>) {
 export const GroupNode = memo(GroupNodeView);
 
 /** One dot per member (green up, red down), or a count when there are many (D066). */
-function Health({ running, members }: { running: number; members: readonly boolean[] }) {
+function Health({
+  running,
+  members,
+  maxDots,
+}: {
+  running: number;
+  members: readonly boolean[];
+  maxDots: number;
+}) {
   const label = `${running}/${members.length} up`;
-  if (members.length > MAX_HEALTH_DOTS) {
+  if (members.length > maxDots) {
     return <span className={running < members.length ? styles.countDown : undefined}>{label}</span>;
   }
   return (
@@ -153,7 +169,7 @@ function GroupFrameView({ data, selected }: NodeProps<FrameFlowNode>) {
     <div className={cx(styles.frame, selected && styles.frameSelected)} style={style}>
       <div className={styles.frameHeader} onDoubleClick={collapse}>
         <span className={styles.frameName}>{group.name}</span>
-        <span className={styles.frameCount}>×{group.members.length}</span>
+        <ReplicaStepper groupId={group.id} />
         {/* Top right, where the stack's expand chevron is. */}
         <button
           type="button"

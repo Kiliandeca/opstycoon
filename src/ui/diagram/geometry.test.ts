@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { testSimulation } from '../../sim/testing';
-import { basicScenario } from '../../sim';
-import { NODE_HEIGHT, NODE_WIDTH, borderPoint, hopEndpoints, outputOffset } from './geometry';
+import { basicScenario, groupOrigin, starterScenario } from '../../sim';
+import { borderPoint, hopEndpoints, outputOffset } from './geometry';
+import { NODE_HEIGHT, NODE_WIDTH, nodeBox, STACK_HEIGHT, STACK_WIDTH } from './nodeSize';
 
 describe('port geometry (D023)', () => {
   it('spreads a node outputs evenly: SQL above, Redis below', () => {
@@ -31,8 +32,19 @@ describe('port geometry (D023)', () => {
   });
 });
 
+describe('a collapsed group (D195)', () => {
+  it('is bigger than a component, and packets go to and from its own edges', () => {
+    const sim = testSimulation({ seed: 1, scenario: starterScenario });
+    sim.dispatch({ type: 'group', items: ['app-1', 'app-2', 'app-3'] });
+    const state = sim.getState();
+    const { x, y } = groupOrigin(state, ['app-1', 'app-2', 'app-3']);
+    expect(hopEndpoints(state, 'lb', 'app-2')?.end).toEqual({ x, y: y + STACK_HEIGHT / 2 });
+    expect(hopEndpoints(state, 'app-2', 'pg-1')?.start.x).toBe(x + STACK_WIDTH);
+  });
+});
+
 describe('replication line ends (D031)', () => {
-  const at = { x: 0, y: 0 };
+  const at = nodeBox({ x: 0, y: 0 });
   it('float on the border, on the side facing the other node', () => {
     expect(borderPoint(at, { x: NODE_WIDTH / 2, y: 500 })).toEqual({ x: NODE_WIDTH / 2, y: NODE_HEIGHT });
     expect(borderPoint(at, { x: NODE_WIDTH / 2, y: -500 })).toEqual({ x: NODE_WIDTH / 2, y: 0 });

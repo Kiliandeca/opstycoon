@@ -3,7 +3,7 @@ import { canLinkEnds } from './groups';
 import { parseSave } from './save';
 import { emptyScenario, starterScenario } from './scenarios/starter';
 import { Simulation } from './simulation';
-import { runAndCollect, starterSim, testSimulation } from './testing';
+import { giveTechPoints, runAndCollect, starterSim, testSimulation } from './testing';
 import type { ReadonlySimState } from './types';
 
 const APPS = ['app-1', 'app-2', 'app-3'];
@@ -25,6 +25,47 @@ describe('groups (D063 to D075)', () => {
     const [group] = groups(sim);
     const website = sim.getState().nodes.get('website');
     expect(group).toMatchObject({ members: APPS, expanded: false, name: `${website?.label} app` });
+  });
+
+  it('needs the Groups upgrade to form or grow a group; existing groups keep working (D193)', () => {
+    const sim = starterSim();
+    const locked = { ok: false, error: 'Unlock Groups in the Tech tab first' };
+    sim.dispatch({ type: 'unlearnTech', techId: 'groups' });
+    expect(sim.dispatch({ type: 'group', items: ['app-1', 'app-2'] })).toEqual(locked);
+    expect(groups(sim)).toEqual([]);
+    // What can't be grouped anyway says why instead.
+    expect(sim.dispatch({ type: 'group', items: ['app-1', 'redis'] })).toMatchObject({
+      error: expect.stringContaining('same kind') as unknown,
+    });
+
+    expect(sim.dispatch({ type: 'unlockTech', techId: 'groups' })).toEqual({ ok: true });
+    expect(sim.dispatch({ type: 'group', items: ['app-1', 'app-2'] })).toEqual({ ok: true });
+    sim.dispatch({ type: 'unlearnTech', techId: 'groups' });
+    const groupId = groups(sim)[0]?.id as string;
+    expect(sim.dispatch({ type: 'group', items: [groupId, 'app-3'] })).toEqual(locked);
+    expect(sim.dispatch({ type: 'setGroupExpanded', groupId, expanded: true })).toEqual({ ok: true });
+    expect(sim.dispatch({ type: 'ungroup', groupId })).toEqual({ ok: true });
+  });
+
+  it('lets a node linked from a cluster group join it, even without the upgrade (D096, D193)', () => {
+    const sim = testSimulation({ seed: 1, scenario: starterScenario });
+    sim.dispatch({ type: 'group', items: ['pg-1', 'pg-2'] });
+    sim.dispatch({ type: 'unlearnTech', techId: 'groups' });
+    sim.dispatch({ type: 'addNode', componentType: 'postgres', position: { x: 0, y: 0 }, host: 'new' });
+    const fresh = [...sim.getState().nodes.keys()].at(-1) as string;
+    expect(sim.dispatch({ type: 'link', source: 'pg-1', target: fresh })).toEqual({ ok: true });
+    expect(groups(sim)[0]?.members).toEqual(['pg-1', 'pg-2', fresh]);
+  });
+
+  it('is locked in a new game, and again after a reset (D193)', () => {
+    const sim = new Simulation({ seed: 1, scenario: starterScenario });
+    const refused = { ok: false, error: 'Unlock Groups in the Tech tab first' };
+    expect([...sim.getState().unlocked]).toEqual([]);
+    expect(sim.dispatch({ type: 'group', items: APPS })).toEqual(refused);
+    giveTechPoints(sim);
+    expect(sim.dispatch({ type: 'unlockTech', techId: 'groups' })).toEqual({ ok: true });
+    sim.dispatch({ type: 'loadScenario', scenario: starterScenario });
+    expect(sim.dispatch({ type: 'group', items: APPS })).toEqual(refused);
   });
 
   it('is a view only: a grouped world runs exactly like the same world ungrouped (D063)', () => {

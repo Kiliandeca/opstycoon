@@ -5,7 +5,9 @@ import { formatRate } from '../presenters/format';
 import { presentGroup } from '../presenters/groupPresenter';
 import { formatVersion, pendingVersion } from '../presenters/releasePresenter';
 import { sqlRoleName } from '../presenters/nodePresenter';
+import { startProgressOf } from '../presenters/startPresenter';
 import { useSimulation } from '../simulation/hooks';
+import { ReplicaStepper } from '../diagram/ReplicaStepper';
 import { UpdateButton } from './UpdateButton';
 import styles from './Inspector.module.css';
 import { PinButton } from './PinButton';
@@ -67,7 +69,10 @@ export function GroupCard({ state, group, onClose, pinned, onTogglePin }: Props)
       </dl>
 
       <section className={styles.section}>
-        <h3 className={styles.heading}>Members</h3>
+        <h3 className={cx(styles.heading, styles.headingRow)}>
+          Members
+          <ReplicaStepper groupId={group.id} />
+        </h3>
         <ul className={styles.backends}>
           {view.members.map(({ node, view: member }) => (
             <li key={node.id} className={member.running ? undefined : styles.down}>
@@ -79,7 +84,9 @@ export function GroupCard({ state, group, onClose, pinned, onTogglePin }: Props)
                   {member.host?.name ?? 'no VM'}
                 </span>
               </span>
-              {member.running ? (
+              {!member.hostDown && startProgressOf(node) ? (
+                <span className={styles.muted}>{startProgressOf(node)?.label.toLowerCase()}</span>
+              ) : member.running ? (
                 isSql(node) && node.role === 'replica' ? (
                   <button
                     type="button"

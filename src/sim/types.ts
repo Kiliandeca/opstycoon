@@ -173,6 +173,8 @@ export type DrainThen =
   | { readonly kind: 'deploy' }
   | { readonly kind: 'move'; readonly to: VmId }
   | { readonly kind: 'stop' }
+  /** Removed from its group, and deleted (D194). */
+  | { readonly kind: 'remove' }
   | { readonly kind: 'vm' };
 
 /** What a VM stops for, once drained (D189). */
@@ -198,6 +200,8 @@ interface NodeBase<T extends ComponentType> {
   draining?: { elapsed: number; readonly then: DrainThen };
   /** Out of the load balancers (D189), from the moment it drains until it answers again. */
   drained?: boolean;
+  /** A new replica (D194) that hasn't answered yet: not in its website's DNS records until it does. */
+  joining?: boolean;
   /** A move, or an update beside the old version (D189), in progress while it keeps serving. */
   relocating?: Relocating;
   /** A JVM's heap while it runs (D119). Absent: just started, at its baseline. */

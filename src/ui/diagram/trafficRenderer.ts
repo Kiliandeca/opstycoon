@@ -5,9 +5,7 @@ import { FlowTracker, flowLineWidths, lineDrawOrder, type HopFlow } from './flow
 import { PROTOCOL_STYLE, replicationColor, type PortShape } from '../presenters/componentStyle';
 import {
   hopEndpoints,
-  NODE_HEIGHT,
   NODE_RADIUS,
-  NODE_WIDTH,
   packetPoint,
   PORT_CIRCLE_DIAMETER,
   replicationPoint,
@@ -17,7 +15,7 @@ import {
   PORT_TRIANGLE_SIDE,
   type Point,
 } from './geometry';
-import { displayIdOf, displayIndex } from './groupLayout';
+import { displayIdOf, displayBox } from './groupLayout';
 import { wireCurve } from './wireCurve';
 
 export interface Viewport {
@@ -236,20 +234,19 @@ export function lineGauges(state: ReadonlySimState): LineGauge[] {
     const id = displayIdOf(state, outcome.nodeId);
     refused.set(id, Math.min(age, refused.get(id) ?? 1));
   }
-  const stacks = displayIndex(state).stackPositions;
   const gauges: LineGauge[] = [];
   for (const [nodeId, { fill, lineOf }] of fills) {
     if (fill < GAUGE_SHOW_AT) continue;
-    const position = stacks.get(nodeId) ?? state.nodes.get(nodeId)?.position;
-    if (!position) continue;
+    const box = displayBox(state, nodeId);
+    if (!box) continue;
     const refusedAge = refused.get(nodeId);
     const members = groupSize(state, nodeId);
     gauges.push({
       nodeId,
       lineOf,
-      x: position.x - GAUGE_GAP - GAUGE_WIDTH,
-      y: position.y + GAUGE_INSET,
-      height: NODE_HEIGHT - GAUGE_INSET * 2,
+      x: box.x - GAUGE_GAP - GAUGE_WIDTH,
+      y: box.y + GAUGE_INSET,
+      height: box.height - GAUGE_INSET * 2,
       fill,
       ...(refusedAge === undefined ? {} : { refusedAge }),
       ...(members === undefined ? {} : { group: { affected: showing.get(nodeId) ?? 0, members } }),
@@ -383,14 +380,12 @@ export function pressureBarPlace(
   state: ReadonlySimState,
   displayId: NodeId,
 ): Pick<PressureBar, 'x' | 'y' | 'width'> | undefined {
-  const stack = displayIndex(state).stackPositions.get(displayId);
-  const node = state.nodes.get(displayId);
-  const position = stack ?? (node && displayIdOf(state, displayId) === displayId ? node.position : undefined);
-  if (!position) return undefined;
+  const box = displayBox(state, displayId);
+  if (!box) return undefined;
   return {
-    x: position.x + PRESSURE_INSET,
-    y: position.y + NODE_HEIGHT + PRESSURE_GAP,
-    width: NODE_WIDTH - PRESSURE_INSET,
+    x: box.x + PRESSURE_INSET,
+    y: box.y + box.height + PRESSURE_GAP,
+    width: box.width - PRESSURE_INSET,
   };
 }
 
@@ -566,22 +561,21 @@ function drawFailurePulses(ctx: CanvasRenderingContext2D, state: ReadonlySimStat
   ctx.fillStyle = TRAFFIC_COLORS.failed;
   ctx.lineWidth = 2;
 
-  const stacks = displayIndex(state).stackPositions;
   for (const [nodeId, age] of newest) {
-    const position = stacks.get(nodeId) ?? state.nodes.get(nodeId)?.position;
-    if (!position) continue;
-    const { x, y } = position;
+    const box = displayBox(state, nodeId);
+    if (!box) continue;
+    const { x, y, width, height } = box;
     // One tint per node, from the newest failure, so it never stacks into opaque red.
     ctx.globalAlpha = (1 - age) * FAILURE_TINT_ALPHA;
     ctx.beginPath();
-    ctx.roundRect(x, y, NODE_WIDTH, NODE_HEIGHT, NODE_RADIUS);
+    ctx.roundRect(x, y, width, height, NODE_RADIUS);
     ctx.fill();
 
     for (const ringAge of rings.get(nodeId) ?? []) {
       const grow = ringAge * FAILURE_PULSE_GROWTH;
       ctx.globalAlpha = (1 - ringAge) * FAILURE_PULSE_ALPHA;
       ctx.beginPath();
-      ctx.roundRect(x - grow, y - grow, NODE_WIDTH + grow * 2, NODE_HEIGHT + grow * 2, NODE_RADIUS + grow);
+      ctx.roundRect(x - grow, y - grow, width + grow * 2, height + grow * 2, NODE_RADIUS + grow);
       ctx.stroke();
     }
   }

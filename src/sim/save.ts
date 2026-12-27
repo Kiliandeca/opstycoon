@@ -295,16 +295,19 @@ function fillTechPoints(world: Record<string, unknown>): Record<string, unknown>
 
 /**
  * Saves from before D063 have no groups (same format version). Members that no longer exist are
- * dropped, and a group left with fewer than two members dissolves, as in the game (D070).
+ * dropped, and a group they leave with one member dissolves, as in the game (D070). One saved with a
+ * single member was shrunk to it (D194) and stays.
  */
 function fillGroups(world: Record<string, unknown>): Record<string, unknown> {
   const nodeIds = new Set((world.nodes as Record<string, unknown>[]).map((node) => String(node.id)));
-  const groups = (Array.isArray(world.groups) ? (world.groups as Record<string, unknown>[]) : [])
-    .map((group) => ({
-      ...group,
-      members: (group.members as unknown[]).map(String).filter((id) => nodeIds.has(id)),
-    }))
-    .filter((group) => group.members.length >= 2);
+  const groups = (Array.isArray(world.groups) ? (world.groups as Record<string, unknown>[]) : []).flatMap(
+    (group) => {
+      const saved = group.members as unknown[];
+      const members = saved.map(String).filter((id) => nodeIds.has(id));
+      const least = saved.length === 1 ? 1 : 2;
+      return members.length >= least ? [{ ...group, members }] : [];
+    },
+  );
   const ids = world.ids as Record<string, unknown>;
   return {
     ...world,

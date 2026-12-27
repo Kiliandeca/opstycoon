@@ -583,6 +583,20 @@ LLM proposal: yes, one line of three, **Maintenance I to III**, for everything t
 - **Price:** II cheaper than Move II's 25 points, about 10, since updates come every 4 minutes and don't pay without it (I-168); III stays at 80.
 - Crashes and kills never go through it.
 
+### I-170: Add and remove replicas from a group, then automatic placement and scaling (owner idea, 2026-12-27)
+
+**Status:** Step 1 Accepted (D194); steps 2 to 4 Proposed. The owner wants a + and a − button on a group, picking the VM by hand at first, and later automatic placement based on labels and auto-scaling node groups. The details below are LLM proposals, each step an upgrade in the Groups branch (D193).
+
+1. **Accepted (D194).** **+ and −, VM picked by hand.** App servers first; then every kind of group (D196).
+   - **+** opens the host picker (D035). The new app server gets the group's website and wires, joins the group, then installs and starts as any new one (D156). It runs **the version the group runs**, not the latest: adding capacity isn't a release, and a newer version would start failing mixed requests (D185).
+   - **−** removes one member, named in the button's tooltip: a broken one first, then one sharing its VM with another member, then the newest (close to how Kubernetes picks). It stops gracefully from Rollout II (D189). Its VM stays, and stays billed, until the player deletes it.
+   - **Down to one:** − stops at one member and the group stays, so + is still there (amends D070, where a group left with one member dissolves). Ungroup still dissolves it.
+2. **Placement by label.** VMs get labels (`role=web`) and a group says which label it needs, like Kubernetes' `nodeSelector`. + then needs no picker: it takes a matching VM with room, spreading members over different VMs. With no room, the replica waits as **Pending**, with the reason.
+3. **Node groups.** A set of identical VMs with one label, one size, and a minimum and maximum count. A pending replica adds a VM; a VM left empty for a while is removed. Like the Kubernetes Cluster Autoscaler over an AWS Auto Scaling group.
+4. **Replica autoscaling.** The group follows a CPU target between a minimum and a maximum, like Kubernetes' HorizontalPodAutoscaler. Separate from step 3: this one adds app servers, step 3 adds the VMs they need. The group then holds a wanted count, so it's no longer only a view (amends D063).
+
+The owner removed autoscaling from the tech tree on 2026-12-22 (D163); steps 3 and 4 would bring it back as designed upgrades. Real behaviors and numbers to research before steps 2 to 4.
+
 ### I-012: Request types with dependencies
 
 Status: Proposed

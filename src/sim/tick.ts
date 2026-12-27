@@ -5,6 +5,7 @@ import { runHealthChecks } from './systems/healthChecks';
 import { updateMetrics } from './systems/metrics';
 import { runOomKiller } from './resources';
 import { advanceDrains } from './rollouts';
+import { advanceRemovals } from './replicas';
 import { advanceStarts } from './starts';
 import { advanceBoots } from './vms';
 import { advanceReplication } from './systems/replication';
@@ -18,6 +19,7 @@ export function tick(state: SimState, rng: Rng): void {
   // A component that just started and doesn't fit is killed in the same tick: it never answers.
   advanceBoots(state, dt);
   advanceStarts(state, dt);
+  advanceRemovals(state, dt);
   advanceDrains(state, dt);
   runOomKiller(state);
   runHealthChecks(state, dt);

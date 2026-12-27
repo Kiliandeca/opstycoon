@@ -4,13 +4,12 @@ import {
   nodeOutputs,
   type DeepReadonly,
   type Packet,
-  type Position,
   type Protocol,
   type ReadonlySimState,
   type ReplicationPacket,
 } from '../../sim';
-import { displayIndex } from './groupLayout';
-import { NODE_HEIGHT, NODE_WIDTH } from './nodeSize';
+import { displayBoxOfNode, displayIndex } from './groupLayout';
+import type { Rect } from './nodeSize';
 import { wireCurve } from './wireCurve';
 
 export { NODE_HEIGHT, NODE_WIDTH } from './nodeSize';
@@ -66,36 +65,30 @@ export function outputOffset(outputs: readonly Protocol[], protocol: Protocol): 
 
 export const INPUT_OFFSET = 0.5;
 
-export const outputPoint = (position: Position, outputs: readonly Protocol[], protocol: Protocol): Point => ({
-  x: position.x + NODE_WIDTH,
-  y: position.y + NODE_HEIGHT * outputOffset(outputs, protocol),
+export const outputPoint = (box: Rect, outputs: readonly Protocol[], protocol: Protocol): Point => ({
+  x: box.x + box.width,
+  y: box.y + box.height * outputOffset(outputs, protocol),
 });
 
-export const inputPoint = (position: Position): Point => ({
-  x: position.x,
-  y: position.y + NODE_HEIGHT * INPUT_OFFSET,
-});
+export const inputPoint = (box: Rect): Point => ({ x: box.x, y: box.y + box.height * INPUT_OFFSET });
 
 /**
  * Where a line from this node's center toward `towards` crosses the node's border. Replication
  * lines end there (D031: floating ends, no port), so they meet each node on its closest side.
  */
-export function borderPoint(position: Position, towards: Point): Point {
-  const center = { x: position.x + NODE_WIDTH / 2, y: position.y + NODE_HEIGHT / 2 };
+export function borderPoint(box: Rect, towards: Point): Point {
+  const center = boxCenter(box);
   const dx = towards.x - center.x;
   const dy = towards.y - center.y;
   if (dx === 0 && dy === 0) return center;
   const scale = Math.min(
-    dx === 0 ? Infinity : NODE_WIDTH / 2 / Math.abs(dx),
-    dy === 0 ? Infinity : NODE_HEIGHT / 2 / Math.abs(dy),
+    dx === 0 ? Infinity : box.width / 2 / Math.abs(dx),
+    dy === 0 ? Infinity : box.height / 2 / Math.abs(dy),
   );
   return { x: center.x + dx * scale, y: center.y + dy * scale };
 }
 
-export const nodeCenter = (position: Position): Point => ({
-  x: position.x + NODE_WIDTH / 2,
-  y: position.y + NODE_HEIGHT / 2,
-});
+export const boxCenter = (box: Rect): Point => ({ x: box.x + box.width / 2, y: box.y + box.height / 2 });
 
 /**
  * Start and end of a hop. Packets normally travel along a wire, from the source's output for the
@@ -112,17 +105,14 @@ export function hopEndpoints(
   const to = state.nodes.get(toId);
   if (!from || !to) return null;
   const index = displayIndex(state);
-  const drawnAt = (node: typeof from): Position => {
-    const stack = index.stackOf.get(node.id);
-    return (stack === undefined ? undefined : index.stackPositions.get(stack)) ?? node.position;
-  };
+  const drawnAt = (node: typeof from): Rect => displayBoxOfNode(state, node);
   // Inside an Elasticsearch cluster, a hop goes straight across from border to border (D088).
   if (from.type === 'elasticsearch' && to.type === 'elasticsearch' && !hasEdge(state, fromId, toId)) {
     // Between two members of one collapsed group it's hidden, like the cluster line (D096).
     const stack = index.stackOf.get(from.id);
     if (stack !== undefined && stack === index.stackOf.get(to.id)) return null;
-    const start = borderPoint(drawnAt(from), nodeCenter(drawnAt(to)));
-    const end = borderPoint(drawnAt(to), nodeCenter(drawnAt(from)));
+    const start = borderPoint(drawnAt(from), boxCenter(drawnAt(to)));
+    const end = borderPoint(drawnAt(to), boxCenter(drawnAt(from)));
     return { start, end, protocol: 'elasticsearch', reversed: false, straight: true };
   }
   // A website only sends forward, even along a deleted record's ghost path (D041).
@@ -171,12 +161,10 @@ export function replicationPoint(
   const index = displayIndex(state);
   const fromStack = index.stackOf.get(from.id);
   if (fromStack !== undefined && fromStack === index.stackOf.get(to.id)) return null;
-  const fromPosition =
-    (fromStack === undefined ? undefined : index.stackPositions.get(fromStack)) ?? from.position;
-  const toStack = index.stackOf.get(to.id);
-  const toPosition = (toStack === undefined ? undefined : index.stackPositions.get(toStack)) ?? to.position;
-  const start = borderPoint(fromPosition, nodeCenter(toPosition));
-  const end = borderPoint(toPosition, nodeCenter(fromPosition));
+  const fromBox = displayBoxOfNode(state, from);
+  const toBox = displayBoxOfNode(state, to);
+  const start = borderPoint(fromBox, boxCenter(toBox));
+  const end = borderPoint(toBox, boxCenter(fromBox));
   const t = Math.min(1, packet.progress);
   return { x: start.x + (end.x - start.x) * t, y: start.y + (end.y - start.y) * t };
 }

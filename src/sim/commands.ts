@@ -43,6 +43,7 @@ import { Rng } from './rng';
 import { startDnsOutage } from './systems/dns';
 import { runOomKiller } from './resources';
 import { beginStart } from './starts';
+import { addReplica, canAddReplica, removeReplica } from './replicas';
 import { unlearnTech, unlockTech } from './techTree';
 import { deployRelease } from './systems/deploys';
 import { publishNow } from './systems/releases';
@@ -86,6 +87,15 @@ export type Command =
   /** Group nodes and groups into one (D068); groups merge (D074). Members must be identical (D064). */
   | { readonly type: 'group'; readonly items: readonly (NodeId | GroupId)[] }
   | { readonly type: 'ungroup'; readonly groupId: GroupId }
+  /** Add a member to a group, on a VM picked as for `addNode` (D194). */
+  | {
+      readonly type: 'addReplica';
+      readonly groupId: GroupId;
+      readonly host: string;
+      readonly position: Position;
+    }
+  /** Remove a member of a group, the one `replicaToRemove` names (D194). */
+  | { readonly type: 'removeReplica'; readonly groupId: GroupId }
   /** A member leaves its group, keeping its wires (D070). */
   | { readonly type: 'leaveGroup'; readonly nodeId: NodeId }
   | { readonly type: 'renameGroup'; readonly groupId: GroupId; readonly name: string }
@@ -156,17 +166,9 @@ function runCommand(state: SimState, command: Command): CommandResult {
       }
       let vmId: VmId | undefined;
       if (command.componentType !== 'website') {
-        if (command.host === undefined) return { ok: false, error: 'Pick a VM to run it on' };
-        if (command.host === 'auto') vmId = randomRunningVm(state);
-        else if (command.host !== 'new') {
-          if (!state.vms.has(command.host)) return { ok: false, error: 'Unknown VM' };
-          vmId = command.host;
-        }
-        // It needs a new VM: not in debt (D179).
-        if (vmId === undefined) {
-          const affordable = canAffordVm(state, SIM_CONFIG.resources.defaultVmSize);
-          if (!affordable.ok) return affordable;
-        }
+        const host = pickHost(state, command.host);
+        if (!host.ok) return host;
+        vmId = host.vmId;
       }
       const node = createNode(state, command.componentType, command.position, {
         websiteId: command.websiteId,
@@ -193,6 +195,14 @@ function runCommand(state: SimState, command: Command): CommandResult {
       return unwire(state, command.edgeId);
     case 'group':
       return group(state, command.items);
+    case 'addReplica': {
+      const check = canAddReplica(state, command.groupId);
+      if (!check.ok) return check;
+      const host = pickHost(state, command.host);
+      return host.ok ? addReplica(state, command.groupId, command.position, host.vmId) : host;
+    }
+    case 'removeReplica':
+      return removeReplica(state, command.groupId);
     case 'ungroup':
       return ungroup(state, command.groupId);
     case 'leaveGroup':
@@ -257,6 +267,19 @@ function runCommand(state: SimState, command: Command): CommandResult {
       restoreHistory(state, command.history);
       return { ok: true };
   }
+}
+
+/** The VM a new component goes to (D035, D050); undefined for a new one, which can't be had in debt (D179). */
+function pickHost(
+  state: SimState,
+  host: string | undefined,
+): { readonly ok: true; readonly vmId: VmId | undefined } | { readonly ok: false; readonly error: string } {
+  if (host === undefined) return { ok: false, error: 'Pick a VM to run it on' };
+  const vmId = host === 'auto' ? randomRunningVm(state) : host === 'new' ? undefined : host;
+  if (vmId !== undefined)
+    return state.vms.has(vmId) ? { ok: true, vmId } : { ok: false, error: 'Unknown VM' };
+  const affordable = canAffordVm(state, SIM_CONFIG.resources.defaultVmSize);
+  return affordable.ok ? { ok: true, vmId } : affordable;
 }
 
 /** A random running VM, drawn with the world's seeded RNG; undefined (a new VM) if none is up (D050). */

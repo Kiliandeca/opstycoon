@@ -1579,3 +1579,43 @@ _(The Move entries became Rollout I to III: D189.)_
 - **Decision:** the Settings menu has **Debug actions**, On or Off. Off hides all of them: Kill, Release, Set users and Unlearn.
 - **Why:** The owner's request (2026-12-27).
 - **Settled during implementation (to review):** on by default, kept per browser like the other display settings (D078), and not part of a save. Production builds still have no debug actions, nor the setting.
+
+## D193: Groups are unlocked in the tech tree (2026-12-27)
+
+- **Decision:** grouping in the logical view (D063 to D075, D096) needs a new upgrade, **Groups**. It costs **5 tech points** and starts its own branch from the center, so it's within reach from the start.
+- **Why:** The owner's request and choices (2026-12-27). Its own branch leaves room for later upgrades that act on many components at once; 5 points, like Virtual Machine II, makes it an early pick, as grouping adds comfort and not capacity.
+- **Settled during implementation (to review):**
+  - Until it's unlocked, dropping a component on an identical one, or the Group button (Ctrl+G), is refused with "Unlock Groups in the Tech tab first". Components that can't be grouped anyway still say why.
+  - Groups a save already has keep working: expand, rename, wire, leave, ungroup. Only forming one, joining one or merging two needs the upgrade.
+  - A node linked into a cluster from a group's diamond still joins that group (D096), as the group's wires must keep meaning "the whole group".
+
+## D194: + and − on a group of app servers (2026-12-27)
+
+- **Decision:** a group of app servers has a **+** and a **−** button, step 1 of I-170.
+  - **+** asks for the VM with the host picker (D035) and adds an app server with the group's website and wires. It runs **the version the group runs**, not the latest.
+  - **−** removes one member, named in the button's tooltip: one that's down first, then one sharing its VM with another member, then the newest. From Rollout II it finishes its requests first (D189). Its VM stays, and stays billed.
+  - **A group shrunk with − keeps its last member** and stays a group, so it can grow again. This amends D070, which still holds for a member dragged out or deleted.
+- **Why:** The owner's request (2026-12-27): adding or removing a replica should be easy. The owner approved the details as proposed. Adding capacity isn't a release: a newer version would quietly start failing mixed requests (D185). App servers only at first (every kind since D196), as a new database replica has data to copy and a primary can't simply be removed.
+- **Settled during implementation (to review):**
+  - The buttons sit around the count, "− ×3 +": on the stack _(moved by D195)_, on the expanded frame, and in the group's card.
+  - Load balancers send a new replica nothing until it has started, like a real target group's "initial" state, so adding one fails no requests. An app server added and wired by hand still gets requests before the checks take it out.
+  - The version the group runs is the one most members run, and the newer one on a tie.
+  - A new member goes under the others, or above or beside them when something else is there.
+  - Adding needs the Groups upgrade (D193), removing doesn't. A replica still installing counts as down, so − right after + takes the new one back.
+
+## D195: A bigger card for a collapsed group (2026-12-27)
+
+- **Decision:** a collapsed group's stack (D066) is bigger than a component's card, so its content fits. Under the name, a line shows the members' summed requests per second, with the Update button (D186) at its right; under it, the health dots on the left and the − and + buttons (D194) at the bottom right, around the count in words ("3 replicas"), without a border. The ×N badge no longer sits on the corner.
+- **Why:** The owner's request (2026-12-27): see all the info.
+- **Settled during implementation (to review):** 240 × 92 px instead of 176 × 64. Groups of other kinds have the same card _(with the buttons too since D196)_.
+
+## D196: + and − on every group (2026-12-27)
+
+- **Decision:** every group has the "− 3 replicas +" control (D194, D195), without a border: load balancers, Redis, Postgres, MySQL and Elasticsearch too. This amends D194, which kept it to app servers.
+- **Why:** The owner's request (2026-12-27).
+- **Settled during implementation (to review):**
+  - **Postgres, MySQL:** + adds a replica that copies the primary, as linking does (D031), so the primary must be running. The copy is instant, as with linking. − never removes the primary: promote another one first.
+  - **Elasticsearch:** + adds a node that joins the cluster once it runs. − never removes the elected master, nor a node holding the only copy of an index.
+  - **Load balancers:** a new one enters the websites' DNS records once it answers. From Rollout II (D189), a removed one leaves the records first and keeps serving until the last cached record expires (D041), so its removal takes up to the TTL and fails nothing. Without Rollout II it goes at once, and users with the old record fail until then. The same goes for app servers wired straight to a website.
+  - **Redis:** apps only use the first Redis they're wired to, so the others are spares that serve nothing for now. − keeps the one in use.
+  - The count keeps its roles where a cluster has them (`1 primary + 2 replicas`, `3 nodes`). A cluster group shows up to 4 health dots, then "5/5 up", to leave room for it.

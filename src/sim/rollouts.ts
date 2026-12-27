@@ -3,7 +3,7 @@ import { SIM_CONFIG } from './config';
 import { deployInPlace, stopThenStartOn } from './starts';
 import { pendingRelease } from './systems/releases';
 import { isUnlocked } from './techTree';
-import type { DrainThen, Packet, SimNode, SimState, Vm, VmDrainThen } from './types';
+import type { DeepReadonly, DrainThen, Packet, SimNode, SimState, Vm, VmDrainThen } from './types';
 import { finishVmDrain, isRunning, nodesOnVm } from './vms';
 
 /**
@@ -25,13 +25,18 @@ export function stopFor(state: SimState, node: SimNode, then: DrainThen): void {
   markBalancers(state, node);
 }
 
+/** Whether it's about to be deleted, once its requests are done (D194): replicas.ts does it. */
+export function isRemoving(node: DeepReadonly<Pick<SimNode, 'draining'>>): boolean {
+  return node.draining?.then.kind === 'remove';
+}
+
 /** The same for a VM: every component on it drains, then it stops. False when it must stop at once. */
 export function drainVm(state: SimState, vm: Vm, then: VmDrainThen): boolean {
   if (!isUnlocked(state, 'rolloutGraceful') || !vm.up) return false;
   const serving = nodesOnVm(state, vm.id).filter((node) => isRunning(state, node));
   if (serving.length === 0) return false;
   vm.draining = { elapsed: vm.draining?.elapsed ?? 0, then };
-  for (const node of serving) stopFor(state, node, { kind: 'vm' });
+  for (const node of serving) if (!isRemoving(node)) stopFor(state, node, { kind: 'vm' });
   markVmChanged(state, vm);
   return true;
 }
@@ -55,8 +60,9 @@ function finish(state: SimState, node: SimNode, then: DrainThen): void {
       if (drained) node.drained = true;
       return;
     }
+    case 'remove':
     case 'vm':
-      // Its VM stops it, once everything on the VM is done.
+      // replicas.ts deletes it, or its VM stops it, once everything on the VM is done.
       return;
   }
 }
@@ -82,6 +88,7 @@ export function advanceDrains(state: SimState, dt: number): void {
       if (node.drained && isRunning(state, node)) backInBalancers(state, node);
       continue;
     }
+    if (isRemoving(node)) continue;
     if (!isRunning(state, node)) {
       // Killed for memory meanwhile: it restarts, unless the player wanted it stopped.
       if (draining.then.kind === 'stop') finish(state, node, draining.then);
@@ -107,6 +114,7 @@ export function advanceDrains(state: SimState, dt: number): void {
 /** It answers again: the load balancers send it requests at once, without waiting for their checks. */
 function backInBalancers(state: SimState, node: SimNode): void {
   delete node.drained;
+  delete node.joining;
   for (const lb of state.nodes.values()) {
     if (lb.type !== 'loadBalancer' || !lb.backends[node.id]) continue;
     lb.backends[node.id] = { healthy: true, consecutiveFailures: 0, consecutiveSuccesses: 0 };
@@ -134,6 +142,8 @@ export function acceptsWhileDraining(
 ): boolean {
   if (!node.draining || packet.response) return true;
   if (packet.cacheMissed && packet.cacheOrigin === node.id) return true;
+  // Users still sent here by a cached DNS record: a removal waits for those to expire (D196).
+  if (isRemoving(node) && state.nodes.get(packet.from)?.type === 'website') return true;
   if (node.draining.elapsed <= sentSecondsAgo + SIM_CONFIG.tickSeconds) return true;
   const sender = state.nodes.get(packet.from);
   if (sender?.type === 'loadBalancer') return true;
