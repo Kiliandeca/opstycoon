@@ -37,4 +37,19 @@ describe('viewport memory (D141)', () => {
     items.set('ops-tycoon:viewport:logical', 'not json');
     expect(readViewport('logical')).toBeNull();
   });
+
+  it('on a phone, fits again when the kept viewport is from another screen width (D212)', () => {
+    const screen = { innerWidth: 375, matchMedia: () => ({ matches: true }) };
+    vi.stubGlobal('window', screen);
+    try {
+      writeViewport('logical', { x: 1, y: 2, zoom: 0.5 });
+      expect(readViewport('logical')).toEqual({ x: 1, y: 2, zoom: 0.5 });
+      screen.innerWidth = 812;
+      expect(viewportProps('logical')).toMatchObject({ fitView: true, fitViewOptions: { maxZoom: 1 } });
+      items.set('ops-tycoon:viewport:logical', '{"x":1,"y":2,"zoom":3}');
+      expect(readViewport('logical')).toBeNull();
+    } finally {
+      vi.stubGlobal('window', undefined);
+    }
+  });
 });

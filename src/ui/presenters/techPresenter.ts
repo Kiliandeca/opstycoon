@@ -355,3 +355,26 @@ export function techCardTransform(
   const y = downward ? centerY - halfHeight : centerY + halfHeight;
   return `translate(${x}px, ${y}px) translate(${onRight ? '0' : '-100%'}, ${downward ? '0' : '-100%'})`;
 }
+
+/** Room left around the fitted tree, in pixels: the toolbar and the legend float over it. */
+const FIT_MARGIN = { x: 8, y: 52 } as const;
+
+/** The camera that shows every entry in the pane, never magnified (D212). */
+export function fitTechTree(
+  nodes: readonly Pick<TechNodeView, 'x' | 'y'>[],
+  pane: { readonly width: number; readonly height: number },
+): { readonly x: number; readonly y: number; readonly zoom: number } {
+  if (nodes.length === 0) return { x: 0, y: 0, zoom: 1 };
+  const xs = nodes.map((node) => node.x);
+  const ys = nodes.map((node) => node.y);
+  const left = Math.min(...xs) - TECH_BOX.width / 2;
+  const right = Math.max(...xs) + TECH_BOX.width / 2;
+  const top = Math.min(...ys) - TECH_BOX.height / 2;
+  const bottom = Math.max(...ys) + TECH_BOX.height / 2;
+  const zoom = Math.min(
+    1,
+    Math.max(1, pane.width - 2 * FIT_MARGIN.x) / (right - left),
+    Math.max(1, pane.height - 2 * FIT_MARGIN.y) / (bottom - top),
+  );
+  return { x: (-zoom * (left + right)) / 2, y: (-zoom * (top + bottom)) / 2, zoom };
+}

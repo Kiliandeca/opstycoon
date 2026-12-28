@@ -5,7 +5,10 @@
     'diagram'
     'bottom';
   grid-template-rows: auto 1fr auto;
+  grid-template-columns: minmax(0, 1fr);
   height: 100vh;
+  /* Without the part a phone browser's own bars cover (D212). */
+  height: 100dvh;
 }
 
 .top {

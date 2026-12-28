@@ -1561,3 +1561,25 @@ Status: Proposed. Follows D130 and D131: requests now wait and time out, but the
 - **LLM proposal: tied to its work, not random.** Each request in flight or waiting holds a little memory (its request and response buffers, a few hundred KB _(unverified)_), so a full line shows as rising memory, and a very long line can push a small VM toward the OOM killer (D107), as a real backlog does.
 - **With a language later (I-134):** a JVM-like app grows its heap with allocations and drops at each garbage collection, a sawtooth, as Elasticsearch already does (D119); a Go or Node app rises and falls more smoothly.
 - **Random noise:** rejected by the LLM as the first choice: it moves without a cause, so a player can't learn from it.
+
+### I-176: Playable on a phone, landscape first (owner question, 2026-12-28)
+
+Status: Proposed (the opening zoom is done, D212)
+
+The diagram flows left to right, so a phone on its side suits it. The simulation doesn't change.
+
+1. **Room:** one slim top row with the money, tabs, speed and settings, and no bottom bar. The palette becomes a strip on the left or a "+" button. Cards open as a full-height panel on the right. Upright, a message suggests turning the phone.
+2. **Touch:** tap a tile, then the diagram, to place a component (browser drag and drop is unreliable on touch). Pinch to zoom the tech tree.
+3. **No hover:** the reason a button is disabled shows as text, and graphs are read by sliding a finger.
+4. **Real phones:** test iOS Safari and Android Chrome, above all the packets' frame rate on a large infrastructure.
+
+### I-177: Tap to connect (LLM idea, asked for by the owner, 2026-12-28)
+
+Status: Proposed
+
+Ports are too small for a finger, and the replication diamond only shows on hover.
+
+- A component's card has a **Connect** button. The components it can connect to light up, and the others dim.
+- Tapping anywhere on a lit component makes the wire. Its type decides which port is used; between two Postgres, two MySQL or two Elasticsearch nodes, it's the replication or cluster link.
+- The mode stays on for several wires, until **Done** or a tap on empty space. Tapping a dimmed component says why it can't connect.
+- Dragging from a port still works, and the wire can be dropped anywhere on the target, on desktop too.

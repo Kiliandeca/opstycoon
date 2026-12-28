@@ -17,6 +17,7 @@ import { useSimRevision, useSimulation } from '../simulation/hooks';
 import styles from './DiagramView.module.css';
 import { CHIP_ATTRIBUTE, InfraNodeSelectionContext } from './infraSelection';
 import { CardLayer, type AnchorRect } from './SelectionCard';
+import { useFitOnRotate } from './useFitOnRotate';
 import { usePinnedScroll } from './usePinnedScroll';
 import { VmNode } from './VmNode';
 import { syncVmNodes, type VmFlowNode } from './vmFlowMapping';
@@ -64,6 +65,7 @@ function Infra({
   const containerRef = useRef<HTMLDivElement>(null);
   // Back where the player left this view, after a reload or a tab switch (D141).
   const [viewport] = useState(() => (showcase ? SHOWCASE_VIEWPORT : viewportProps('infrastructure')));
+  useFitOnRotate();
   usePinnedScroll(containerRef, '.react-flow');
   // A VM opened from elsewhere (a CPU pressure notice, D152) starts selected, so React Flow's first
   // selection report keeps it.

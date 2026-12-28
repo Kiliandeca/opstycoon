@@ -17,3 +17,11 @@
 .spacer {
   flex: 1;
 }
+
+/* One row on a phone (D212). */
+@media (max-width: 640px), (max-height: 500px) {
+  .bar {
+    gap: 6px;
+    padding: 4px 8px;
+  }
+}

@@ -12,6 +12,7 @@ import { techEntry } from '../../sim';
 import { cx } from '../classNames';
 import { setTechOnlyNext, useDebugActions, useTechOnlyNext } from '../displaySettings';
 import {
+  fitTechTree,
   presentTechTree,
   techCardTransform,
   TECH_THEME_COLOR,
@@ -23,6 +24,7 @@ import {
 } from '../presenters/techPresenter';
 import { pointsText, presentTechPoints } from '../presenters/techPointsPresenter';
 import { readViewport, writeViewport } from '../diagram/viewportMemory';
+import { isSmallScreen } from '../smallScreen';
 import { useSimRevision, useSimulation } from '../simulation/hooks';
 import styles from './TechView.module.css';
 
@@ -40,12 +42,13 @@ interface Camera {
 }
 
 const HOME: Camera = { x: 0, y: 0, zoom: 1 };
-const clampZoom = (zoom: number) => Math.min(ZOOM.max, Math.max(ZOOM.min, zoom));
+const clampZoom = (zoom: number, min: number = ZOOM.min) => Math.min(ZOOM.max, Math.max(min, zoom));
 
 /** Where the player left the tree (D141), or its center at full size. */
 function keptCamera(): Camera {
   const kept = readViewport('tech');
-  return kept ? { ...kept, zoom: clampZoom(kept.zoom) } : HOME;
+  // On a phone the whole tree can be further out than the buttons go on a big screen (D212).
+  return kept ? { ...kept, zoom: clampZoom(kept.zoom, isSmallScreen() ? kept.zoom : ZOOM.min) } : HOME;
 }
 
 /**
@@ -63,8 +66,21 @@ export function TechView() {
   const byId = new Map(tree.nodes.map((node) => [node.id, node]));
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [camera, setCamera] = useState<Camera>(keptCamera);
+  const [nothingKept] = useState(() => readViewport('tech') === null);
   const viewRef = useRef<HTMLDivElement>(null);
   const pane = useSize(viewRef);
+  // On a phone the tree opens whole, and fits again when the screen turns (D212).
+  const home = pane && isSmallScreen() ? fitTechTree(tree.nodes, pane) : HOME;
+  const homeRef = useRef(home);
+  homeRef.current = home;
+  const paneWidth = pane?.width ?? 0;
+  const fittedWidth = useRef(0);
+  useLayoutEffect(() => {
+    if (paneWidth === 0) return;
+    const fit = fittedWidth.current === 0 ? nothingKept : fittedWidth.current !== paneWidth;
+    fittedWidth.current = paneWidth;
+    if (fit && isSmallScreen()) setCamera(homeRef.current);
+  }, [paneWidth, nothingKept]);
   const drag = useRef<{ x: number; y: number; camera: Camera; moved: boolean; techId: string | null } | null>(
     null,
   );
@@ -76,7 +92,7 @@ export function TechView() {
 
   const zoomAt = (factor: number, px = 0, py = 0) =>
     setCamera((cam) => {
-      const zoom = clampZoom(cam.zoom * factor);
+      const zoom = clampZoom(cam.zoom * factor, Math.min(ZOOM.min, home.zoom));
       // Keep the point under the cursor where it is.
       const k = zoom / cam.zoom;
       return { zoom, x: px - (px - cam.x) * k, y: py - (py - cam.y) * k };
@@ -183,7 +199,7 @@ export function TechView() {
           <button type="button" onClick={() => zoomAt(ZOOM.step)} aria-label="Zoom in" title="Zoom in">
             +
           </button>
-          <button type="button" onClick={() => setCamera(HOME)} title="Back to the center, at full size">
+          <button type="button" onClick={() => setCamera(home)} title="Back to the center">
             Center
           </button>
         </div>

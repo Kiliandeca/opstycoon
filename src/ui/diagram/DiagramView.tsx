@@ -72,6 +72,7 @@ import { CardLayer } from './SelectionCard';
 import { WirePopup } from './WirePopup';
 import { WireEdge } from './WireEdge';
 import { usePinnedScroll } from './usePinnedScroll';
+import { useFitOnRotate } from './useFitOnRotate';
 import { SHOWCASE_VIEWPORT, viewportProps } from './viewportMemory';
 
 const nodeTypes = { infra: InfraNode, groupStack: GroupNode, groupFrame: GroupFrame };
@@ -111,6 +112,7 @@ function Diagram({
   const containerRef = useRef<HTMLDivElement>(null);
   // Back where the player left this view, after a reload or a tab switch (D141).
   const [viewport] = useState(() => (showcase ? SHOWCASE_VIEWPORT : viewportProps('logical')));
+  useFitOnRotate();
   usePinnedScroll(containerRef, '.react-flow');
   const [nodes, setNodes] = useState<DiagramFlowNode[]>(() => syncFlowNodes([], simulation.getState()));
   const [edges, setEdges] = useState<Edge[]>(() => syncFlowEdges([], simulation.getState()));

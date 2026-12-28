@@ -60,3 +60,30 @@
   font-variant-numeric: tabular-nums;
   text-align: center;
 }
+
+/* On a phone the four tabs share the width, so the page is never wider than the screen (D212). */
+@media (max-width: 640px), (max-height: 500px) {
+  .strip {
+    padding: 2px 4px 0;
+  }
+
+  .tab {
+    flex: 1 1 auto;
+    justify-content: center;
+    gap: 5px;
+    min-width: 0;
+    padding: 7px 4px 8px;
+    font-size: 12px;
+  }
+
+  .tab svg {
+    width: 16px;
+    height: 16px;
+  }
+}
+
+@media (max-width: 640px) {
+  .tab svg {
+    display: none;
+  }
+}

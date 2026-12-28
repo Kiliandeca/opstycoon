@@ -158,3 +158,13 @@
   pointer-events: none;
   z-index: 2;
 }
+
+/* Shorter tiles on a phone on its side, so they cover less of the diagram (D212). */
+@media (max-height: 500px) {
+  .tile {
+    gap: 2px;
+    height: 56px;
+    padding: 4px;
+    line-height: 1.1;
+  }
+}

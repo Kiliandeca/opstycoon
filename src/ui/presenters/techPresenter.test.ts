@@ -6,6 +6,7 @@ import {
   TECH_BOX,
   TECH_CARD,
   TECH_RINGS,
+  fitTechTree,
   techCardTransform,
   techLinkPath,
 } from './techPresenter';
@@ -129,5 +130,27 @@ describe('an entry’s card (D018)', () => {
     expect(techCardTransform({ x: 0, y: 350 }, home, pane)).toBe(
       `translate(${500 + halfWidth + gap}px, ${750 + halfHeight}px) translate(0, -100%)`,
     );
+  });
+});
+
+describe('fitting the tech tree on a phone (D212)', () => {
+  it('shows every entry inside the pane', () => {
+    const { nodes } = presentTechTree(starterSim().getState(), { onlyNext: false });
+    for (const pane of [
+      { width: 375, height: 660 },
+      { width: 812, height: 270 },
+    ]) {
+      const camera = fitTechTree(nodes, pane);
+      for (const node of nodes) {
+        const x = Math.abs(camera.x + node.x * camera.zoom) + (TECH_BOX.width / 2) * camera.zoom;
+        const y = Math.abs(camera.y + node.y * camera.zoom) + (TECH_BOX.height / 2) * camera.zoom;
+        expect(x).toBeLessThanOrEqual(pane.width / 2);
+        expect(y).toBeLessThanOrEqual(pane.height / 2);
+      }
+    }
+  });
+
+  it('never magnifies a small tree', () => {
+    expect(fitTechTree([{ x: 0, y: 0 }], { width: 800, height: 600 }).zoom).toBe(1);
   });
 });

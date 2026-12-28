@@ -122,3 +122,4 @@ These weren't explicitly decided by the owner. Keep or change them:
 - Added a manual deploy to GitHub Pages (D209). The first deploy is still to be run.
 - The project is licensed under AGPL-3.0 (D210).
 - "How to play" is split into six pages, with Previous and Next buttons (D211).
+- On a phone, the diagrams and the tech tree open fitted to the screen, and the page is no longer wider than it (D212). The rest of mobile support is proposed (I-176, I-177).

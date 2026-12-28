@@ -1795,3 +1795,15 @@ _(The Move entries became Rollout I to III: D189.)_
   - Six pages, in this order: How the game works, Build, Money and upgrades, When something fails, Replicas and groups, Updates.
   - The card keeps the height of its longest page, so the buttons don't move. A page count ("1 / 6") sits between them.
   - A reload starts again at the first page.
+
+## D212: On a phone, the views open fitted to the screen (2026-12-28)
+
+- **Decision:** on a phone, the Logical and Infrastructure diagrams and the tech tree open zoomed out to show everything, instead of too close.
+- **Why:** the owner found the game too zoomed in by default on mobile, and asked that it at least try to fit the screen.
+- **Settled during implementation (to review):**
+  - A phone is a screen at most 640 px wide or 500 px high. Bigger screens don't change.
+  - The page itself was wider than the screen (590 px on a 375 px phone), so the top bar and the tabs are more compact there, without tab icons when upright. On its side, the palette tiles are shorter.
+  - A small diagram isn't magnified past full size.
+  - Pan and zoom are still kept (D141), but turning the phone fits the view again.
+  - The tech tree's Center button shows the whole tree on a phone.
+- **Not covered:** the rest of mobile support (I-176, I-177).
