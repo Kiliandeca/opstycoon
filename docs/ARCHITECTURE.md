@@ -12,6 +12,7 @@ Approved choices and the structure of the code as implemented. Proposals are in 
 | Diagram      | React Flow (`@xyflow/react`) + a canvas layer for packets | [D010](DECISIONS.md)                       |
 | Engine ↔ UI | `useSyncExternalStore`, no state library                  | [D013](DECISIONS.md)                       |
 | Tooling      | Vite, Vitest, ESLint, Prettier, npm                       | [D011](DECISIONS.md)                       |
+| Hosting      | GitHub Pages, static files only, deployed by hand         | [D209](DECISIONS.md)                       |
 | Styling      | CSS Modules + design tokens in `src/ui/theme.css`         | (implementation choice)                    |
 
 ## Layout
@@ -70,6 +71,12 @@ scripts/
 
 - `revision` is bumped only on visible changes (topology, health, roles, metrics once per second), so React doesn't re-render at 60 Hz.
 - Each node has its own `rev`, so the diagram only re-renders the nodes that changed.
+
+## Deployment (D209)
+
+The game is served by GitHub Pages at https://kiliandeca.github.io/opstycoon/. To deploy, open the repo's **Actions** tab, pick **Deploy to GitHub Pages** and click **Run workflow**. `.github/workflows/deploy.yml` runs `npm run check`, builds, and publishes `dist/`. Pushing to `main` deploys nothing.
+
+The repo's **Settings → Pages → Source** must be set to **GitHub Actions**.
 
 ## Rendering boundary (D010)
 

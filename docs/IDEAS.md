@@ -1169,7 +1169,7 @@ The UI sends commands. The engine applies them at the next tick and publishes sn
 
 ### I-083: Saves and hosting
 
-Status: Saves **accepted (D028)**: versioned JSON in localStorage, plus clipboard and file. Hosting is still Proposed
+Status: Saves **accepted (D028)**: versioned JSON in localStorage, plus clipboard and file. Hosting **accepted (D209)**: GitHub Pages, deployed by hand.
 Versioned JSON saves in localStorage or IndexedDB, with migrations. Static hosting (GitHub Pages or Netlify), no backend.
 
 ### I-084: Development rules

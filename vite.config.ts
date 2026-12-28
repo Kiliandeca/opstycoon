@@ -19,6 +19,8 @@ function reloadOnEngineChange(): Plugin {
 }
 
 export default defineConfig({
+  // Relative asset paths: GitHub Pages serves the game from /opstycoon/, not from the root (D209).
+  base: './',
   plugins: [react(), reloadOnEngineChange()],
   server: {
     watch: {

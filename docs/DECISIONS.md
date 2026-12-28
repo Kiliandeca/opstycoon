@@ -1771,3 +1771,10 @@ _(The Move entries became Rollout I to III: D189.)_
   - Every **5 s** of game time, all boxes together. The box's amber and red follow the bars, so they can come up to 5 s late, but a short spike stays visible.
   - The bars stay live while a VM boots or stops, and until its first 5 s at a new size are over.
   - The VM's card stays live: it's where the exact numbers and the graphs are.
+
+## D209: The game is hosted on GitHub Pages, deployed by hand (2026-12-28)
+
+- **Decision:** the game is served as static files by **GitHub Pages** (I-083). A deploy only happens when the owner starts it from the repo's Actions tab. The checks (`npm run check`) must pass first.
+- **Why:** the owner asked for GitHub Pages, and picked manual deploys. The game needs no backend, and pushes to `main` stay separate from what players get.
+- **Alternatives:** deploying on every push to `main`.
+- **Side effect:** saves are kept per address, so games played on localhost don't show up on the hosted version. Exporting a save to a file moves it (D028).

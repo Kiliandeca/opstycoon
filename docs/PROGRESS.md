@@ -119,3 +119,4 @@ These weren't explicitly decided by the owner. Keep or change them:
 - At the debt limit with every VM stopped, the game is over (D206).
 - Availability counts the last 5 minutes for the income, which goes up to ×1.25 (D207).
 - The bars of a VM box change every 5 s, to the highest value (D208).
+- Added a manual deploy to GitHub Pages (D209). The first deploy is still to be run.
