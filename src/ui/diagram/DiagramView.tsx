@@ -72,7 +72,7 @@ import { CardLayer } from './SelectionCard';
 import { WirePopup } from './WirePopup';
 import { WireEdge } from './WireEdge';
 import { usePinnedScroll } from './usePinnedScroll';
-import { viewportProps } from './viewportMemory';
+import { SHOWCASE_VIEWPORT, viewportProps } from './viewportMemory';
 
 const nodeTypes = { infra: InfraNode, groupStack: GroupNode, groupFrame: GroupFrame };
 const edgeTypes = { wire: WireEdge, link: LinkEdge, stale: StaleEdge };
@@ -86,6 +86,8 @@ export interface DiagramViewProps {
   readonly pinnedNodeIds: readonly NodeId[];
   /** Card shown just right of a selected or pinned node, following pan and zoom (D018). */
   readonly renderCard: (nodeId: NodeId) => ReactNode;
+  /** Behind the main menu (D205): the whole diagram, no controls, and the player's own view is left alone. */
+  readonly showcase?: boolean;
 }
 
 export function DiagramView(props: DiagramViewProps) {
@@ -96,13 +98,19 @@ export function DiagramView(props: DiagramViewProps) {
   );
 }
 
-function Diagram({ selectedNodeId, onSelectNode, pinnedNodeIds, renderCard }: DiagramViewProps) {
+function Diagram({
+  selectedNodeId,
+  onSelectNode,
+  pinnedNodeIds,
+  renderCard,
+  showcase = false,
+}: DiagramViewProps) {
   const simulation = useSimulation();
   const revision = useSimRevision();
   const { screenToFlowPosition } = useReactFlow();
   const containerRef = useRef<HTMLDivElement>(null);
   // Back where the player left this view, after a reload or a tab switch (D141).
-  const [viewport] = useState(() => viewportProps('logical'));
+  const [viewport] = useState(() => (showcase ? SHOWCASE_VIEWPORT : viewportProps('logical')));
   usePinnedScroll(containerRef, '.react-flow');
   const [nodes, setNodes] = useState<DiagramFlowNode[]>(() => syncFlowNodes([], simulation.getState()));
   const [edges, setEdges] = useState<Edge[]>(() => syncFlowEdges([], simulation.getState()));
@@ -445,7 +453,7 @@ function Diagram({ selectedNodeId, onSelectNode, pinnedNodeIds, renderCard }: Di
         proOptions={{ hideAttribution: true }}
       >
         <Background variant={BackgroundVariant.Dots} gap={24} color="var(--color-grid)" />
-        <Controls position="top-left" showInteractive={false} />
+        {!showcase && <Controls position="top-left" showInteractive={false} />}
       </ReactFlow>
       <PacketLayer />
       {dropHint && <DropHint intent={dropHint} />}

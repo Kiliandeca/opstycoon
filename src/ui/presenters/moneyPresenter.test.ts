@@ -37,6 +37,8 @@ describe('money (D171, D179)', () => {
     giveMoney(sim, -SIM_CONFIG.money.debtLimit);
     run(sim, 3);
     expect(presentMoney(sim.getState()).notice).toMatch(/^Debt limit: the provider stops vm-2 in \ds$/);
+    run(sim, SIM_CONFIG.money.providerStopSeconds);
+    expect(presentMoney(sim.getState()).notice).toMatch(/vm-1 in \d+s, your last VM: game over$/);
   });
 
   it('explains a website income', () => {
@@ -44,7 +46,7 @@ describe('money (D171, D179)', () => {
     runUntilStarted(sim);
     run(sim, 60);
     expect(presentIncome(sim.getState(), { id: 'website' }).reason).toBe(
-      '100% served in the last 2 minutes: ×1.5',
+      '100% served in the last 5 minutes: ×1.25',
     );
   });
 

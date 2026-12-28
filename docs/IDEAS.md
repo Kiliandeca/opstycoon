@@ -483,7 +483,7 @@ Proposal, all numbers _(unverified, orders of magnitude)_:
 
 ### I-011: Failure condition
 
-Status: **Accepted (D170)**: option A, no game over but losses that hurt. Being fired (B, C) stays a later idea for a hard mode or scenarios.
+Status: **Accepted (D170)**: option A, no game over but losses that hurt. Since D206, running out of money does end the game. Being fired (B, C) stays a later idea for a hard mode or scenarios.
 A hard game over (bankrupt, or reputation at zero) or an endless soft fail with recovery?
 
 **Owner question (2026-12-22):** with no soft lock (D169), there is no real way to lose. Is that an issue, and is a game less fun without risk?
@@ -696,6 +696,27 @@ So MySQL is simpler for one website, and Postgres costs more setup but gets chea
 - The rate, and whether 3 VMs is the right start.
 - Whether repairing one pays **tech points** now. D174 already says solved incidents pay, less each time, and was waiting for this. The amounts are open; the example in I-163 is 5, 3, 2, 1, then nothing.
 - Whether the balance report should include failures. LLM recommendation: no, keep its runs free of them so its targets stay stable, and test failures apart.
+
+### I-175: Main menu over a live game (owner idea, 2026-12-28)
+
+**Status:** **Accepted (D205)**, with layout B and a simpler background: only the two whole views. The close-up scenes (3 and 4) stay proposed. The owner wants a menu as the first screen, with **New game** and **Load game**, and the actual game running behind it like Factorio's: packets flowing, things repaired automatically, maybe a moving view that sometimes switches to the infrastructure view, so players see what the mid and late game look like. The layout and the background's details are theirs to choose.
+
+**Precedent:** Factorio's menu background is a real animated simulation of the game, not a video ([FFF #362](https://factorio.com/blog/post/fff-362)); its scenes rotate at random, and a graphics setting turns it off (from search summaries, not a full read).
+
+**Layouts drawn for the owner:**
+
+- **A. Left column:** title and entries in a panel on the left, the game bright and unobstructed on the rest. _LLM recommendation:_ it shows the game best, and leaves room for the list of saves.
+- **B. Centered:** a big title and buttons in the middle, the game dimmed behind. The classic, but it hides the middle of the scene.
+- **C. The menu is a diagram:** the title is a website node, wired to entries that are components, with requests flowing to them. The most original, but the game behind must be very dim, and a save list doesn't fit as well.
+
+**Background (LLM proposal):** the real engine runs a prebuilt late-game world, with a scripted player that clicks as a player would. The camera drifts slowly and cuts every 15 to 20 s between scenes:
+
+1. The whole logical view, with traffic flowing.
+2. The infrastructure view: a VM fails and Auto reboot brings it back.
+3. Close on a database cluster: the primary dies, a replica is promoted.
+4. A new release rolls out one app server at a time.
+
+It has no sound, stands still for players who ask their system for less motion, and can be turned off in Settings.
 
 ### I-012: Request types with dependencies
 

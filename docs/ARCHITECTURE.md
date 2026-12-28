@@ -39,14 +39,15 @@ src/
 │   ├── types.ts / state.ts / rng.ts / changes.ts
 │   ├── components/           # One file per component type + registry
 │   ├── systems/              # Behaviors over time: traffic, waiting lines, health checks, metrics
-│   └── scenarios/            # Starting topologies, and the scaling ladder's stages (ladder.ts, D126)
+│   └── scenarios/            # Starting topologies, a new game's and the menu's (D205), and the scaling ladder's stages (ladder.ts, D126)
 └── ui/
     ├── App.tsx               # Layout
     ├── simulation/           # Provider, game loop and hooks connecting React to the engine
     ├── diagram/              # The ONLY place that imports React Flow (D010): logical view (DiagramView), infrastructure view (InfraView, D033); groupLayout.ts places stacks and frames (D066, D067)
+    ├── menu/                 # Main menu (D205): its live background, the scripted player, opening and creating games
     ├── panels/               # Control bar, palette, inspector, VM card, host picker, frame rate counter
     ├── presenters/           # Pure functions turning sim state into display text and colors
-    └── saves.ts              # Autosave, graph history and named saves in localStorage (D028, D147)
+    └── saves.ts              # One autosave per game, graph history and named saves in localStorage (D028, D147, D205)
 scripts/
 └── balance.ts                # `npm run balance`: prints the balance report as Markdown (D125)
 ```

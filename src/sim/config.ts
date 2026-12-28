@@ -37,6 +37,8 @@ export const SIM_CONFIG = {
   history: {
     /** The graphs keep one point per second for this long (D146)... */
     fineSeconds: 120,
+    /** The same for requests served and failed, which a website's availability counts exactly (D207). */
+    requestsFineSeconds: 300,
     /** ...then one point per this many seconds, the peak of each. */
     coarseSeconds: 5,
   },
@@ -366,13 +368,12 @@ export const SIM_CONFIG = {
   money: {
     /** What a new world starts with. */
     start: 1000,
-    /** What a served request pays: 1,000 users (10 requests/s) earn $40 a minute. */
-    perServedRequest: 40 / 600,
-    /** Seconds of a website's requests its availability counts: at most `history.fineSeconds`. */
-    availabilityWindowSeconds: 120,
-    /** Income by availability, by the nines like SLA tiers (D172), best first. */
+    /** What a served request pays: 1,000 users (10 requests/s) earn $45 a minute (D207). */
+    perServedRequest: 45 / 600,
+    /** Seconds of a website's requests its availability counts: at most `history.requestsFineSeconds`. */
+    availabilityWindowSeconds: 300,
+    /** Income by availability, by the nines like SLA tiers (D172, D207), best first. */
     availabilityTiers: [
-      { from: 0.9999, factor: 1.5 },
       { from: 0.999, factor: 1.25 },
       { from: 0.99, factor: 1 },
       { from: 0, factor: 0.5 },

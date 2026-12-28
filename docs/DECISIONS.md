@@ -1294,6 +1294,7 @@ _(The Move entries became Rollout I to III: D189.)_
 
 ## D170: No game over, but losses that hurt (2026-12-22)
 
+- **Changed by D206 (2026-12-28):** running out of money ends the game. The other losses stay.
 - **Decision:** the main game never ends on a failure. The risk is losing what the player built:
   - Users leave much faster than they come back.
   - ~~The team shrinks, so tech points come slower (D169).~~ _(No team: D175.)_
@@ -1390,15 +1391,15 @@ _(The Move entries became Rollout I to III: D189.)_
 - **Decision:** money (D171, D172) comes into the sandbox, with the owner's two answers:
   - **Servers have a running cost only**, nothing upfront, like a pay-as-you-go cloud. The "first purchase" of D172 is therefore a bigger running cost.
   - **At zero, debt, then VMs shut down.** Below $0 the player can't add a server or make one bigger. They can still shrink, delete, restart and repair. At a debt limit, the cloud provider stops the most expensive VMs one by one until the income covers the bill.
-  - **Never stuck** (D169): one VM of the smallest size is always allowed.
+  - **Never stuck** (D169): one VM of the smallest size is always allowed _(until the game is over, D206)_.
 - **Why:** The owner's choices (2026-12-27), over a purchase price on top of the running cost, and over debt without shutdowns or a balance that stops at zero.
 - **To watch:** a shutdown cuts income, so a bad stretch can spiral. The owner was told and chose it.
 - **Settled during implementation (to review)**, numbers in `SIM_CONFIG.money`:
   - **Currency:** dollars, shown whole. The owner found the first amounts too small and had them all multiplied by 10 (2026-12-27); the ones here are the new ones. A new world starts with $1,000, and so does a save from before money.
-  - **Income:** about $40 a minute per 1,000 users, paid per served request, times the availability of the website's last 2 minutes: ×0.5 under 99%, ×1 from 99%, ×1.25 from 99.9%, ×1.5 from 99.99%.
+  - **Income:** about $40 a minute per 1,000 users, paid per served request, times the availability of the website's last 2 minutes: ×0.5 under 99%, ×1 from 99%, ×1.25 from 99.9%, ×1.5 from 99.99%. _(Changed by D207: $45, over 5 minutes, no ×1.5.)_
   - **Milestone bonuses**, with the tech points of D176: 750 users $150, 2,000 $400, 5,000 $1,000, 10,000 $2,000, 20,000 $4,000 (about 5 minutes of that income).
   - **Server cost:** $10 a minute per vCPU, ×1.3 for memory optimized and ×0.9 for compute optimized, as Azure's prices compare ([research/vm-sizes.md](research/vm-sizes.md)). A VM that is down still costs, as in a real cloud. One the provider stopped doesn't.
-  - **Debt limit:** $1,000. The debt stops growing there. The provider warns 10 s ahead, stops one VM, and waits 10 s before the next. Among VMs of the same price it takes an empty one first, then the newest. The last VM of the smallest size is never stopped.
+  - **Debt limit:** $1,000. The debt stops growing there. The provider warns 10 s ahead, stops one VM, and waits 10 s before the next. Among VMs of the same price it takes an empty one first, then the newest. ~~The last VM of the smallest size is never stopped.~~ _(It is, and the game ends: D206.)_
   - **A VM stopped for debt** starts again only when the player starts it, once back at $0 or above. Auto reboot leaves it alone.
   - **Where it shows:** balance and rate in the top bar in every view, with a red notice in debt; a VM's cost in its card, on each size and on New VM; a website's income and the reason for its rate in its card.
 - **Not built:** users who grow and leave on their own. Until then the users slider sets the income, so money can be made just by moving it on an infrastructure that holds.
@@ -1433,6 +1434,7 @@ _(The Move entries became Rollout I to III: D189.)_
   - The safe setup is two load balancers on the smallest VM, three apps, and Postgres with a replica.
   - The ladder's VMs name their size, 2 vCPU and 8 GB: they had followed the default down to 1 vCPU (D164), which put stage 1 off its target (D127).
   - Income is counted at the average traffic, and the ceiling against the requests really served, so the random traffic (D133) barely moves the result: 2 points at most across 8 seeds when well filled.
+- **Since D207:** 54% and 61% kept when well filled, 30% for the safe setup, 14%, 19% and -3% when overloaded.
 - **First reading:** 57% and 64% kept when well filled, 34% for the safe setup, 3%, 9% and -16% when overloaded. All within range, so no price or income changed.
 
 ## D182: Users come and go on their own (2026-12-27)
@@ -1572,7 +1574,7 @@ _(The Move entries became Rollout I to III: D189.)_
 
 - **Decision:** in the infrastructure view, a component that is draining, stopping, installing or starting shows the same filling bar and countdown as in the logical view (D095, D157), small, on its row, in place of a word.
 - **Why:** The owner's request (2026-12-27), after pressing D190's buttons.
-- **Settled during implementation (to review):** during a move that keeps the old copy serving, the bar is on the new VM's ghost row; the old row says where it goes ("→ app-2").
+- **Settled during implementation (to review):** during a move that keeps the old copy serving, the bar is on the new VM's ghost row; the old row says where it goes ("→ app-2"). While the old copy then drains and stops, the bar is on the old row and the ghost stays, reading "installed".
 
 ## D192: A setting for the debug actions (2026-12-27)
 
@@ -1716,3 +1718,56 @@ _(The Move entries became Rollout I to III: D189.)_
   - A world saved before this starts counting at its first moment with 3 running VMs. Clearing the world starts over.
   - The balance report runs without failures, so its targets stay stable.
 - **Not decided yet:** tech points for repairing one (D174), dead hosts that take longer to come back, whole zones failing.
+
+## D205: The game opens on a centered main menu, over a live game (2026-12-28)
+
+- **Decision:** the first screen is a main menu (I-175).
+  - **Layout:** the title and the buttons are **centered**, over the actual game running dimmed behind them.
+  - **Entries:** Continue (the last game played), New game, Load game.
+  - **Each game has its own save.** New game asks for a name and creates a separate game with its own automatic save; Load game lists them all. This amends D028, where all worlds shared one autosave.
+  - **A new game starts with one small website:** 500 users, its app server and its database already wired, together on one VM of the smallest size.
+  - **Behind the menu**, the real engine runs a late-game world and the view alternates between the **whole logical view and the whole infrastructure view**, drifting slowly, with failures and repairs happening by themselves. No close-ups for now.
+- **Why:** the owner's idea, after Factorio's menu: players see what the game looks like in the mid and late game. They picked the centered layout over a left column and a menu drawn as a diagram, and two views over four scripted scenes, which can be added later.
+- **Settled during implementation (to review):**
+  - A **Settings** entry opens the Display page, with a new option to turn the game behind the menu off. Load game and Continue only show once there is a game.
+  - **Reloading the page** goes straight back to the game this tab was playing (D028, D140). The menu shows on a new visit, or from Settings → Main menu, which saves first.
+  - The world played before this change is listed as a game, named after its first website, and stays stored where it was.
+  - Deleting a game asks for a second click. Names can't be changed yet.
+  - The graphs' history (D147) is kept only for the last game played, since it is large and the browser's storage is small.
+  - Opening another game forgets the pan, zoom and tab of the previous one. Each new game draws its own website name.
+  - The world behind the menu is the starter's three websites on 4 vCPU VMs, every database with a replica elsewhere, everything unlocked. Every 12 s a VM goes down or a website releases a version; a scripted player promotes replicas and restarts what's down, and Auto reboot and Continuous deployment do the rest. The view changes every 18 s.
+  - It stands still for players who ask their system for less motion.
+  - Reset and Clear still load the three-website world and the empty one, inside the current game.
+
+## D206: Out of money with every VM stopped, the game is over (2026-12-28)
+
+- **Decision:** at the debt limit (−$1,000) with all VMs stopped, the game is over. An overlay says so, with a joke and a button back to the main menu. This changes D170 (no game over) and D179.
+- **The jokes**, one at random each time, chosen by the owner from a longer list:
+  - "The cloud provider is going to repossess your house."
+  - "The postmortem is blameless, but we all know it was you."
+  - "Your children will have to work for the cloud provider to pay off your debt."
+  - "Root cause analysis: you."
+- **Why:** the owner: "When you are at -1000$ and all VM are stopped it's game over."
+- **Settled during implementation (to review):**
+  - The provider now **stops the last VM too**, even of the smallest size, 10 s after the one before, when the income doesn't cover its cost. D179 spared it, so the game could never have ended. A last VM that pays for itself is never stopped, so climbing out stays possible.
+  - The notice in the top bar warns that it's the last VM.
+  - A VM that is down but not stopped, such as a crashed one, still counts as running, so the game isn't over yet. With no VM left at all, it is.
+  - The game stands still behind the overlay. It stays in Load game and opens on the overlay again; deleting it is up to the player.
+
+## D207: Availability counts the last 5 minutes, and the ×1.5 income is gone (2026-12-28)
+
+- **Decision:** a website's availability, which multiplies its income (D172, D179), is measured over its **last 5 minutes** instead of 2, and the **×1.5 tier is removed**. What's left: ×0.5 under 99%, ×1 from 99%, ×1.25 from 99.9%.
+- **Why:** the owner found the multiplier too harsh.
+- **Side effect:** a short failure weighs less in 5 minutes than in 2, but it also counts for 5 minutes. At steady traffic, a full outage of up to 3 s keeps the site at 99%, against 1.2 s before.
+- **Settled during implementation (to review):**
+  - Income per request goes up, from $40 to **$45 a minute per 1,000 users**. Without the ×1.5, ladder stage 1 kept about 48% of its income, under D181's 50% minimum, and D181 names this value as the one to tune. A website at 99.99% earns 6% less than before, one from 99.9% to 99.99% 12.5% more, and so does any other.
+  - Request and latency histories keep one point a second for 5 minutes instead of 2, so failures are counted exactly.
+
+## D208: A VM box's bars change every 5 seconds, to the highest value (2026-12-28)
+
+- **Decision:** in the infrastructure view, the CPU and memory bars of a VM box (D103) refresh less often and show the **highest** value since the last refresh.
+- **Why:** the owner: they "change too frequently. Can we limit the refresh and keep the highest".
+- **Settled during implementation (to review):**
+  - Every **5 s** of game time, all boxes together. The box's amber and red follow the bars, so they can come up to 5 s late, but a short spike stays visible.
+  - The bars stay live while a VM boots or stops, and until its first 5 s at a new size are over.
+  - The VM's card stays live: it's where the exact numbers and the graphs are.

@@ -52,6 +52,22 @@ export function useTechOnlyNext(): boolean {
   return useSyncExternalStore(subscribe, () => techOnlyNext);
 }
 
+const MENU_BACKGROUND_KEY = 'ops-tycoon:menu-background';
+
+/** Whether a live game plays behind the main menu (D205). Per browser. */
+let menuBackground = readFlag(MENU_BACKGROUND_KEY, true);
+
+export function setMenuBackground(value: boolean): void {
+  if (value === menuBackground) return;
+  menuBackground = value;
+  writeFlag(MENU_BACKGROUND_KEY, value);
+  for (const listener of listeners) listener();
+}
+
+export function useMenuBackground(): boolean {
+  return useSyncExternalStore(subscribe, () => menuBackground);
+}
+
 const DEBUG_ACTIONS_KEY = 'ops-tycoon:debug-actions';
 
 /** Debug actions exist only on the development server, never in production builds. */

@@ -144,6 +144,10 @@ export const ROUND_TRIP_SECONDS = 8 * SIM_CONFIG.hopSeconds;
  * Points in a full graph history (D146): one per second for `history.fineSeconds`, then one per
  * `history.coarseSeconds` up to `historySeconds`.
  */
-export const HISTORY_POINTS =
-  SIM_CONFIG.history.fineSeconds +
-  (SIM_CONFIG.historySeconds - SIM_CONFIG.history.fineSeconds) / SIM_CONFIG.history.coarseSeconds;
+export const HISTORY_POINTS = historyPoints(SIM_CONFIG.history.fineSeconds);
+/** The same for requests and latency, one per second for `history.requestsFineSeconds` (D207). */
+export const REQUEST_HISTORY_POINTS = historyPoints(SIM_CONFIG.history.requestsFineSeconds);
+
+function historyPoints(fineSeconds: number): number {
+  return fineSeconds + (SIM_CONFIG.historySeconds - fineSeconds) / SIM_CONFIG.history.coarseSeconds;
+}

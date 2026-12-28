@@ -9,11 +9,13 @@ import type { LatencySample, SimState, VmSizeId } from '../types';
 import {
   incomePerMinute,
   incomeTier,
+  isGameOver,
   nextProviderStop,
   serverCostPerMinute,
   vmCostPerMinute,
   websiteIncomePerMinute,
 } from './money';
+import { websiteTraffic } from './websiteTraffic';
 
 const { money: config, tech } = SIM_CONFIG;
 const world = (scenario = ladderStage1) => new Simulation({ seed: 1, scenario });
@@ -69,13 +71,13 @@ describe('what servers cost (D179)', () => {
 });
 
 describe('what websites earn (D172)', () => {
-  it('about $40 a minute per 1,000 users, times the availability tier', () => {
+  it('about $45 a minute per 1,000 users, times the availability tier', () => {
     const sim = world();
     runUntilStarted(sim);
     run(sim, 60);
     const users = [...sim.getState().nodes.values()].find((node) => node.type === 'website');
-    const expected = ((users?.type === 'website' ? users.users : 0) / 1000) * 40 * 1.5;
-    expect(incomeTier(sim.getState(), 'website').factor).toBe(1.5);
+    const expected = ((users?.type === 'website' ? users.users : 0) / 1000) * 45 * 1.25;
+    expect(incomeTier(sim.getState(), 'website').factor).toBe(1.25);
     expect(websiteIncomePerMinute(sim.getState(), { id: 'website' })).toBeGreaterThan(expected * 0.7);
     expect(websiteIncomePerMinute(sim.getState(), { id: 'website' })).toBeLessThan(expected * 1.3);
   });
@@ -101,7 +103,7 @@ describe('what websites earn (D172)', () => {
     expect(incomePerMinute(sim.getState())).toBe(0);
   });
 
-  it('by the nines of its last 2 minutes', () => {
+  it('by the nines of its last 5 minutes (D207)', () => {
     const tierAt = (failedOf10000: number) => {
       const sample: LatencySample = {
         time: 0,
@@ -114,10 +116,34 @@ describe('what websites earn (D172)', () => {
       const state = { ...live(world()), latencyHistory: new Map([['website', [sample]]]) };
       return incomeTier(state, 'website').factor;
     };
-    expect(tierAt(0)).toBe(1.5);
+    expect(tierAt(0)).toBe(1.25);
     expect(tierAt(5)).toBe(1.25);
     expect(tierAt(50)).toBe(1);
     expect(tierAt(200)).toBe(0.5);
+  });
+
+  it('counts every failure of the last 5 minutes once, and none before (D207)', () => {
+    const sim = world();
+    runUntilStarted(sim);
+    run(sim, 60);
+    sim.dispatch({ type: 'setNodeUp', nodeId: 'app-1', up: false });
+    run(sim, 4);
+    sim.dispatch({ type: 'setNodeUp', nodeId: 'app-1', up: true });
+    runUntilStarted(sim);
+    run(sim, 5);
+    const failures = () => {
+      const { total, served } = websiteTraffic(sim.getState(), 'website', config.availabilityWindowSeconds);
+      return total - served;
+    };
+    const before = failures();
+    expect(before).toBeGreaterThan(5);
+    // Past the graphs' 2 minutes of fine points, still exact.
+    run(sim, 200);
+    expect(failures()).toBeCloseTo(before, 5);
+    expect(incomeTier(sim.getState(), 'website').factor).toBeLessThan(1.25);
+    run(sim, 100);
+    expect(failures()).toBe(0);
+    expect(incomeTier(sim.getState(), 'website').factor).toBe(1.25);
   });
 
   it('a bonus at each user milestone, once', () => {
@@ -153,7 +179,7 @@ describe('debt (D179)', () => {
     expect(sim.dispatch({ type: 'createVm' }).ok).toBe(true);
   });
 
-  it('always allows one smallest VM, so the player is never stuck (D169)', () => {
+  it('always allows one smallest VM below the limit, so the player can recover (D169)', () => {
     const sim = world(emptyScenario);
     giveMoney(sim, -50);
     expect(sim.dispatch({ type: 'createVm' }).ok).toBe(true);
@@ -174,12 +200,12 @@ describe('debt (D179)', () => {
     giveMoney(sim, -config.debtLimit);
     run(sim, 2);
     expect(nextProviderStop(sim.getState())?.id).toBe('vm-3');
-    run(sim, 60);
+    run(sim, 11);
     expect(sim.getState().vms.get('vm-2')).toMatchObject({ stopped: true });
     expect(sim.getState().vms.get('vm-2')?.suspended).toBeUndefined();
   });
 
-  it('at the limit, the provider stops the most expensive VMs one by one, down to one smallest', () => {
+  it('at the limit, the provider stops the most expensive VMs one by one', () => {
     const sim = vmsOnly(['1c-2g', '4c-16g', '2c-8g']);
     giveMoney(sim, -config.debtLimit);
     const suspended = () => [...sim.getState().vms.values()].filter((vm) => vm.suspended).map((vm) => vm.id);
@@ -188,12 +214,45 @@ describe('debt (D179)', () => {
     expect(suspended()).toEqual([]);
     run(sim, config.providerStopSeconds + 1);
     expect(suspended()).toEqual(['vm-2']);
-    run(sim, 60);
+    run(sim, config.providerStopSeconds);
     expect(suspended()).toEqual(['vm-2', 'vm-3']);
     expect(sim.getState().vms.get('vm-1')?.up).toBe(true);
     // The debt stops growing at the limit.
     expect(money(sim)).toBe(-config.debtLimit);
     expect(serverCostPerMinute(sim.getState())).toBe(10);
+  });
+
+  it('then the last one, and the game is over: the world stands still (D206)', () => {
+    const sim = vmsOnly(['1c-2g', '1c-2g']);
+    giveMoney(sim, -config.debtLimit);
+    run(sim, config.providerStopSeconds + 2);
+    expect(isGameOver(sim.getState())).toBe(false);
+    run(sim, config.providerStopSeconds + 2);
+    expect([...sim.getState().vms.values()].every((vm) => vm.suspended)).toBe(true);
+    expect(isGameOver(sim.getState())).toBe(true);
+    const { time } = sim.getState();
+    run(sim, 30);
+    expect(sim.getState().time).toBe(time);
+    // It comes back lost from a save, and another world plays on.
+    const parsed = parseSave(JSON.stringify(sim.save()));
+    const other = world(emptyScenario);
+    if (parsed.ok) other.dispatch({ type: 'loadSave', save: parsed.save });
+    expect(isGameOver(other.getState())).toBe(true);
+    other.dispatch({ type: 'loadSave', save: world().save() });
+    expect(isGameOver(other.getState())).toBe(false);
+    run(other, 1);
+    expect(other.getState().time).toBeGreaterThan(0.9);
+  });
+
+  it('is over neither with every VM stopped before the limit, nor at the limit with one that crashed (D206)', () => {
+    const sim = vmsOnly(['1c-2g']);
+    giveMoney(sim, -config.debtLimit);
+    sim.dispatch({ type: 'setVmUp', vmId: 'vm-1', up: false });
+    expect(isGameOver(sim.getState())).toBe(false);
+    giveMoney(sim, -config.debtLimit + 1);
+    sim.dispatch({ type: 'stopVm', vmId: 'vm-1' });
+    run(sim, 5);
+    expect(isGameOver(sim.getState())).toBe(false);
   });
 
   it('stops nothing while the income covers the bill', () => {

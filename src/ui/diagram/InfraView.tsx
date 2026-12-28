@@ -20,7 +20,7 @@ import { CardLayer, type AnchorRect } from './SelectionCard';
 import { usePinnedScroll } from './usePinnedScroll';
 import { VmNode } from './VmNode';
 import { syncVmNodes, type VmFlowNode } from './vmFlowMapping';
-import { viewportProps } from './viewportMemory';
+import { SHOWCASE_VIEWPORT, viewportProps } from './viewportMemory';
 
 const nodeTypes = { vm: VmNode };
 
@@ -36,6 +36,8 @@ export interface InfraViewProps {
   readonly onSelectNode: (nodeId: NodeId | null) => void;
   readonly pinnedNodeIds: readonly NodeId[];
   readonly renderNodeCard: (nodeId: NodeId) => ReactNode;
+  /** Behind the main menu (D205): the whole diagram, no controls, and the player's own view is left alone. */
+  readonly showcase?: boolean;
 }
 
 export function InfraView(props: InfraViewProps) {
@@ -55,12 +57,13 @@ function Infra({
   onSelectNode,
   pinnedNodeIds,
   renderNodeCard,
+  showcase = false,
 }: InfraViewProps) {
   const simulation = useSimulation();
   const revision = useSimRevision();
   const containerRef = useRef<HTMLDivElement>(null);
   // Back where the player left this view, after a reload or a tab switch (D141).
-  const [viewport] = useState(() => viewportProps('infrastructure'));
+  const [viewport] = useState(() => (showcase ? SHOWCASE_VIEWPORT : viewportProps('infrastructure')));
   usePinnedScroll(containerRef, '.react-flow');
   // A VM opened from elsewhere (a CPU pressure notice, D152) starts selected, so React Flow's first
   // selection report keeps it.
@@ -157,7 +160,7 @@ function Infra({
           proOptions={{ hideAttribution: true }}
         >
           <Background variant={BackgroundVariant.Dots} gap={24} color="var(--color-grid)" />
-          <Controls position="top-left" showInteractive={false} />
+          {!showcase && <Controls position="top-left" showInteractive={false} />}
         </ReactFlow>
         <CardLayer selectedId={selectedVmId} pinnedIds={pinnedVmIds} renderCard={renderCard} />
         <CardLayer

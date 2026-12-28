@@ -5,7 +5,13 @@ import { cx } from '../classNames';
 import { isHostDrag, readHostDrag, startHostDrag } from '../dragAndDrop';
 import { COMPONENT_STYLE } from '../presenters/componentStyle';
 import { presentNode } from '../presenters/nodePresenter';
-import { nodesOnVm, presentVmUsage, type VmLoadLevel } from '../presenters/vmPresenter';
+import {
+  arrivingOnVm,
+  isInstalledOn,
+  nodesOnVm,
+  presentVmBars,
+  type VmLoadLevel,
+} from '../presenters/vmPresenter';
 import { useFlashWhenDone, useSimulation } from '../simulation/hooks';
 import { VM_BOX_WIDTH } from './geometry';
 import { CHIP_ATTRIBUTE, useInfraNodeSelection } from './infraSelection';
@@ -35,11 +41,9 @@ function VmNodeView({ data, selected }: NodeProps<VmFlowNode>) {
   const planned = vm.stopped || vm.stopping !== undefined || vm.booting?.afterStop !== undefined;
   const nodes = nodesOnVm(state, vm.id);
   // Components moving here while they still serve from their old VM (D155's upgrades, D163).
-  const incoming = [...state.nodes.values()].filter(
-    (node) => node.up && node.relocating?.to === vm.id && node.vmId !== vm.id,
-  );
+  const incoming = arrivingOnVm(state, vm.id);
   // A booting VM shows its OS starting (D122).
-  const usage = vm.up || vm.booting || vm.stopping ? presentVmUsage(state, vm.id) : null;
+  const usage = vm.up || vm.booting || vm.stopping ? presentVmBars(state, vm.id) : null;
 
   const onDragOver = (event: DragEvent) => {
     if (!isHostDrag(event)) return;
@@ -202,7 +206,12 @@ function VmNodeView({ data, selected }: NodeProps<VmFlowNode>) {
                     {view.subtitle}
                   </span>
                 )}
-                <StartingButton nodeId={node.id} compact />
+                {isInstalledOn(node, vm.id) ? (
+                  // Its old copy drains and stops first: that progress is on the old VM.
+                  <span className={styles.chipStarting}>installed</span>
+                ) : (
+                  <StartingButton nodeId={node.id} compact />
+                )}
               </li>
             );
           })}

@@ -24,7 +24,7 @@ These weren't explicitly decided by the owner. Keep or change them:
 2. **Double-click** a node to kill or restart it (quick shortcut).
 3. ~~Palette on the left~~ → decided by the owner: floating tiles at the bottom, drag and drop (D015).
 4. **Delete/Backspace** removes the selected node or wire.
-5. **Clear** (in the Settings menu, D139) empties the world, and **Reset** reloads the starter topology: three websites, to check everything still works (D091).
+5. _(A new game starts smaller since D205.)_ **Clear** (in the Settings menu, D139) empties the world, and **Reset** reloads the starter topology: three websites, to check everything still works (D091).
 6. There is no status bar (D137): the top bar ends with the frame rate counter.
 7. Every session starts from the same fixed seed (reproducible).
 8. The visual style: a dark theme, a colored tag per component type (WEB, LB, APP, RDS, PG, MY).
@@ -51,7 +51,7 @@ These weren't explicitly decided by the owner. Keep or change them:
 3. The owner tries the VM version (D033 to D039) and reviews the "settled during implementation" list in D039. Still open in I-118: VM events, sizes and capacity, Kubernetes.
 4. Data per website is implemented (D052 to D060); the owner reviews the "settled during implementation" notes in D052, D055, D058 and D060. Redis as a data store is still open in I-125; data loss, lost writes and migration are proposals (I-126 to I-128)., then implement. Data loss, lost writes and migration follow (I-126 to I-128).
 5. Groups in the logical view (I-129): a group is a view only (D063) and holds identical members only (D064); wiring a group wires every member (D065); a collapsed group is a stack of offset cards (D066) that expands in place (D067), created by dragging onto an identical node or selecting and grouping (D068); an unwired node joins by adopting the group's wires (D069); Ungroup and dragging out (D070); an editable name (D071); not shown in the infrastructure view (D072); any kind but websites and SQL nodes (D073); no nesting (D074); expanded state saved (D075). **Implemented**; the owner reviews the "settled during implementation" list in D063. Postgres, MySQL and Elasticsearch nodes group within their cluster (D096), **implemented**; the owner reviews D096's list.
-6. Design the economy, one question at a time: users earn money that pays for the servers (D171, D172), tech points are engineering time (D169), no game over but lasting losses (D170). Tech points are built (D176), except those for incidents, and so is money (D179). So is how users grow and leave (D182), and the releases they follow (D185). Open: whether slow answers drive users away, how developer time is paid for (I-160), failures that happen on their own (I-040, I-137).
+6. Design the economy, one question at a time: users earn money that pays for the servers (D171, D172), tech points are engineering time (D169), lasting losses (D170), and a game over only when out of money (D206). Tech points are built (D176), except those for incidents, and so is money (D179). So is how users grow and leave (D182), and the releases they follow (D185). Open: whether slow answers drive users away, how developer time is paid for (I-160), failures that happen on their own (I-040, I-137).
 7. Keep reviewing `IDEAS.md` as needed.
 
 ---
@@ -115,3 +115,7 @@ These weren't explicitly decided by the owner. Keep or change them:
 - A SQL replica shows a Promote button when its primary is down, and a promotion takes 2 s (D202).
 - Databases, Redis, Elasticsearch and load balancers have versions and updates, about every 10 minutes each; two versions behind, they start to crash (D203).
 - VMs fail on their own, about once an hour each, from the third running VM on (D204).
+- The game opens on a main menu over a live late-game world. Each game has its own save, and a new one starts with one small website (D205).
+- At the debt limit with every VM stopped, the game is over (D206).
+- Availability counts the last 5 minutes for the income, which goes up to ×1.25 (D207).
+- The bars of a VM box change every 5 s, to the highest value (D208).

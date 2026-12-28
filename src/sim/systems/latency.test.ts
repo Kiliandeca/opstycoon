@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { SIM_CONFIG } from '../config';
 import { ladderStage1, ladderStage2 } from '../scenarios/ladder';
 import { Simulation } from '../simulation';
-import { HISTORY_POINTS, run, TEST_SEED, testSimulation } from '../testing';
+import { REQUEST_HISTORY_POINTS, run, TEST_SEED, testSimulation } from '../testing';
 import type { LatencySample } from '../types';
 import { percentile } from './metrics';
 
@@ -62,7 +62,7 @@ describe('latency (D101)', () => {
     const sim = stage1(SIM_CONFIG.website.defaultUsers);
     run(sim, SIM_CONFIG.historySeconds + 10);
     const history = sim.getState().latencyHistory.get('website') ?? [];
-    expect(Math.abs(history.length - HISTORY_POINTS)).toBeLessThanOrEqual(1);
+    expect(Math.abs(history.length - REQUEST_HISTORY_POINTS)).toBeLessThanOrEqual(1);
   });
 
   it('takes percentiles by nearest rank', () => {

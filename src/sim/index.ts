@@ -67,6 +67,8 @@ export {
 } from './selectors';
 export type { DatabaseClusterStatus, NamedClusterStatus } from './selectors';
 export type { Scenario, ScenarioNode } from './scenarios/scenario';
+export { menuScenario } from './scenarios/menu';
+export { newGameScenario } from './scenarios/newGame';
 export { basicScenario, emptyScenario, starterScenario } from './scenarios/starter';
 export { SAVE_VERSION, parseSave, type ParseResult, type SaveFile } from './save';
 export { encodeHistory, parseHistory, type HistorySave } from './historySave';
@@ -102,6 +104,7 @@ export {
   incomePerMinute,
   incomeTier,
   isBilled,
+  isGameOver,
   nextProviderStop,
   serverCostPerMinute,
   vmCostPerMinute,

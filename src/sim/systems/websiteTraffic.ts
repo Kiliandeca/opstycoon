@@ -8,7 +8,7 @@ export interface WebsiteTraffic {
 }
 
 /**
- * Exact up to `history.fineSeconds` back: older samples are merged into peaks (D146), which would
+ * Exact up to `history.requestsFineSeconds` back: older samples are merged into peaks (D146), which would
  * count failures too high.
  */
 export function websiteTraffic(

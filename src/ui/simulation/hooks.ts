@@ -53,6 +53,11 @@ export function useGameSpeed(): [GameSpeed, (speed: GameSpeed) => void] {
   return [speed, setSpeed];
 }
 
+/** Save the game and go back to the main menu (D205). */
+export function useExitToMenu(): () => void {
+  return useSimulationContext().exitToMenu;
+}
+
 /** Run `callback` on every animation frame, after the simulation advanced. */
 export function useFrame(callback: () => void): void {
   const { loop } = useSimulationContext();

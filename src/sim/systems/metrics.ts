@@ -151,7 +151,10 @@ function sampleLatencies(state: SimState, seconds: number): void {
       failedPerSecond: (counters?.failed ?? 0) / seconds,
       users: node.type === 'website' ? node.users : null,
     };
-    history.set(node.id, appendKept(state.latencyHistory.get(node.id), sample));
+    history.set(
+      node.id,
+      appendKept(state.latencyHistory.get(node.id), sample, SIM_CONFIG.history.requestsFineSeconds),
+    );
   }
   state.responseTimes = responseTimes;
   state.latencyHistory = history;
@@ -167,14 +170,18 @@ export function percentile(sorted: readonly number[], share: number): number | n
 
 /**
  * Add a sample to a history in place (D146): one point per second for the last
- * `history.fineSeconds`, then one per `history.coarseSeconds`, each the peak of its seconds, so a
+ * `fineSeconds`, then one per `history.coarseSeconds`, each the peak of its seconds, so a
  * short spike stays visible; nothing older than `historySeconds`. A second down within a coarse
  * point leaves a gap. Copying 30 minutes of each history every second would churn memory.
  */
-export function appendKept<T extends { readonly time: number }>(list: T[] | undefined, sample: T): T[] {
+export function appendKept<T extends { readonly time: number }>(
+  list: T[] | undefined,
+  sample: T,
+  fineSeconds: number = SIM_CONFIG.history.fineSeconds,
+): T[] {
   if (!list) return [sample];
   list.push(sample);
-  const { fineSeconds, coarseSeconds } = SIM_CONFIG.history;
+  const { coarseSeconds } = SIM_CONFIG.history;
   // The sample that just left the fine part merges with the one before it if they share a period.
   const boundary = sample.time - fineSeconds;
   let index = -1;

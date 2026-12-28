@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { emptyScenario, starterScenario } from '../../sim';
 import { HAS_DEBUG_ACTIONS, setDebugActions, useDebugActions } from '../displaySettings';
-import { useSimulation } from '../simulation/hooks';
+import { useExitToMenu, useSimulation } from '../simulation/hooks';
 import { DisplaySettings } from './DisplaySettings';
 import { Dropdown } from './Dropdown';
 import { ExportPanel, ImportPanel } from './SavePanels';
@@ -17,7 +17,7 @@ const PAGES: readonly { page: Exclude<Page, 'menu'>; label: string }[] = [
 
 /**
  * The top bar's single Settings menu (D139): display preferences (D078), export and import (D028),
- * and starting over with the starter world (Reset) or an empty one (Clear).
+ * starting over with the starter world (Reset) or an empty one (Clear), and the main menu (D205).
  */
 export function SettingsMenu() {
   return (
@@ -31,6 +31,7 @@ function SettingsPages({ close }: { close: () => void }) {
   const simulation = useSimulation();
   const [page, setPage] = useState<Page>('menu');
   const debug = useDebugActions();
+  const exitToMenu = useExitToMenu();
 
   if (page !== 'menu') {
     return (
@@ -96,6 +97,18 @@ function SettingsPages({ close }: { close: () => void }) {
           onClick={() => load(emptyScenario)}
         >
           Clear to an empty world
+        </button>
+      </li>
+      <li className={styles.separator} role="separator" />
+      <li>
+        <button
+          type="button"
+          role="menuitem"
+          className={styles.item}
+          title="Save this game and go back to the main menu"
+          onClick={exitToMenu}
+        >
+          Main menu
         </button>
       </li>
     </ul>

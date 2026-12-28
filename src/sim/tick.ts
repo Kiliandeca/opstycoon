@@ -4,6 +4,7 @@ import type { Rng } from './rng';
 import { expireDnsCaches } from './systems/dns';
 import { runHealthChecks } from './systems/healthChecks';
 import { updateMetrics } from './systems/metrics';
+import { isGameOver } from './systems/money';
 import { runOomKiller } from './resources';
 import { advanceDrains } from './rollouts';
 import { advanceRemovals } from './replicas';
@@ -17,6 +18,8 @@ import type { SimState } from './types';
 
 /** Advance the world by exactly one fixed step. Systems run in a fixed order for determinism. */
 export function tick(state: SimState, rng: Rng): void {
+  // A lost game stands still (D206).
+  if (isGameOver(state)) return;
   const dt = SIM_CONFIG.tickSeconds;
   // A component that just started and doesn't fit is killed in the same tick: it never answers.
   advanceBoots(state, dt);

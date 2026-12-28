@@ -1,8 +1,8 @@
 import type { Node } from '@xyflow/react';
 import type { ReadonlySimState, VmId } from '../../sim';
-import { presentVmUsage } from '../presenters/vmPresenter';
+import { arrivingOnVm, presentVmBars } from '../presenters/vmPresenter';
 
-/** `rev` changes whenever the VM or anything running on it changes, so the box re-renders. */
+/** `rev` changes whenever the VM or anything running on it or moving to it changes, so the box re-renders. */
 export type VmNodeData = { vmId: VmId; rev: string };
 export type VmFlowNode = Node<VmNodeData, 'vm'>;
 
@@ -10,9 +10,10 @@ function revOf(state: ReadonlySimState, vmId: VmId): string {
   const vm = state.vms.get(vmId);
   let rev = `${vm?.rev ?? 0}`;
   for (const node of state.nodes.values()) if (node.vmId === vmId) rev += `|${node.id}:${node.rev}`;
-  // CPU changes every metrics window (D103): redraw the box when its bars move.
-  const usage = presentVmUsage(state, vmId);
-  if (usage) rev += `|${usage.cpuPercent}:${usage.cpuLevel}:${usage.memoryPercent}`;
+  for (const node of arrivingOnVm(state, vmId)) rev += `|+${node.id}:${node.rev}`;
+  // Redraw the box when its bars move (D103, D208).
+  const usage = presentVmBars(state, vmId);
+  if (usage) rev += `|${usage.cpuPercent}:${usage.cpuLevel}:${usage.memoryPercent}:${usage.memoryLevel}`;
   return rev;
 }
 

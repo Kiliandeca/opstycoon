@@ -31,6 +31,18 @@ export function writeViewport(view: ViewportKey, viewport: Viewport): void {
   }
 }
 
+/** Forget where the diagrams were left: another game is opened, with other places to look at (D205). */
+export function forgetViewports(): void {
+  try {
+    for (const view of ['logical', 'infrastructure'] as const) localStorage.removeItem(storageKey(view));
+  } catch {
+    // Nothing kept.
+  }
+}
+
+/** The React Flow props behind the main menu (D205): the whole diagram, and nothing kept. */
+export const SHOWCASE_VIEWPORT = { fitView: true, fitViewOptions: { padding: 0.14 } } as const;
+
 /**
  * The React Flow props that restore a view's kept viewport, or fit the diagram when there is none,
  * and keep it each time the player stops panning or zooming.

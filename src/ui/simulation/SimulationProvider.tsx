@@ -1,67 +1,61 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Simulation, starterScenario, type Scenario } from '../../sim';
-import { readAutosave, readHistory, writeAutosave, writeHistory } from '../saves';
+import { Simulation } from '../../sim';
+import type { OpenGame } from '../menu/openGame';
+import { readHistory, writeGame, writeHistory } from '../saves';
 import { GameLoop, type GameSpeed } from './gameLoop';
 import { SimulationContext } from './SimulationContext';
 
-/** Fixed default seed: every session starts identically, which makes bugs reproducible. */
-const DEFAULT_SEED = 2026;
+/** Until the game's save replaces it. */
+const SEED = 2026;
 /** How often the world is autosaved (D028); it's also saved when the page is hidden or closed. */
 const AUTOSAVE_INTERVAL_MS = 5000;
 
 interface Props {
   readonly children: ReactNode;
-  readonly seed?: number;
-  readonly scenario?: Scenario;
-  /** Restore the autosave on start and keep saving (D028). */
-  readonly autosave?: boolean;
+  /** The game to play, saved as it goes (D028, D205). */
+  readonly game: OpenGame;
+  readonly onExit: () => void;
 }
 
-/** Owns the simulation and its game loop for the lifetime of the app. */
-export function SimulationProvider({
-  children,
-  seed = DEFAULT_SEED,
-  scenario = starterScenario,
-  autosave = true,
-}: Props) {
+/** Owns the simulation of one game and its loop, for as long as it's played. */
+export function SimulationProvider({ children, game, onExit }: Props) {
   const [runtime] = useState(() => {
-    const simulation = new Simulation({ seed, scenario });
-    // Resume silently where the player left off (D028).
-    const saved = autosave ? readAutosave() : null;
-    if (saved) {
-      simulation.dispatch({ type: 'loadSave', save: saved });
-      // The graphs come back too, if stored with this very autosave (D147).
-      const history = readHistory();
-      if (history) simulation.dispatch({ type: 'restoreHistory', history });
-    }
+    const simulation = new Simulation({ seed: SEED });
+    simulation.dispatch({ type: 'loadSave', save: game.save });
+    // The graphs come back too, if stored with this very autosave (D147).
+    const history = readHistory(game.id);
+    if (history) simulation.dispatch({ type: 'restoreHistory', history });
     return { simulation, loop: new GameLoop(simulation) };
   });
+  const { id, name } = game;
+
+  const save = useCallback(() => {
+    writeGame({ id, name }, runtime.simulation.save());
+    writeHistory(id, runtime.simulation.getState());
+  }, [runtime, id, name]);
 
   useEffect(() => {
-    if (!autosave) return;
-    // All tabs share one autosave. Only a tab the player has actually looked at writes it, so a
-    // forgotten background tab can't overwrite the world they're playing in another tab.
+    // Tabs playing the same game share its autosave. Only a tab the player has actually looked at
+    // writes it, so a forgotten background tab can't overwrite the world they're playing in another.
     let seenByPlayer = document.visibilityState === 'visible';
-    const save = () => {
-      if (!seenByPlayer) return;
-      writeAutosave(runtime.simulation.save());
-      writeHistory(runtime.simulation.getState());
+    const saveIfSeen = () => {
+      if (seenByPlayer) save();
     };
     const onVisibilityChange = () => {
       if (document.visibilityState === 'visible') seenByPlayer = true;
-      else save();
+      else saveIfSeen();
     };
     const interval = window.setInterval(() => {
-      if (document.visibilityState === 'visible') save();
+      if (document.visibilityState === 'visible') saveIfSeen();
     }, AUTOSAVE_INTERVAL_MS);
-    window.addEventListener('pagehide', save);
+    window.addEventListener('pagehide', saveIfSeen);
     document.addEventListener('visibilitychange', onVisibilityChange);
     return () => {
       window.clearInterval(interval);
-      window.removeEventListener('pagehide', save);
+      window.removeEventListener('pagehide', saveIfSeen);
       document.removeEventListener('visibilitychange', onVisibilityChange);
     };
-  }, [runtime, autosave]);
+  }, [save]);
   const [speed, setSpeedState] = useState<GameSpeed>(runtime.loop.getSpeed());
 
   useEffect(() => {
@@ -76,7 +70,14 @@ export function SimulationProvider({
     },
     [runtime],
   );
+  const exitToMenu = useCallback(() => {
+    save();
+    onExit();
+  }, [save, onExit]);
 
-  const value = useMemo(() => ({ ...runtime, speed, setSpeed }), [runtime, speed, setSpeed]);
+  const value = useMemo(
+    () => ({ ...runtime, speed, setSpeed, exitToMenu }),
+    [runtime, speed, setSpeed, exitToMenu],
+  );
   return <SimulationContext.Provider value={value}>{children}</SimulationContext.Provider>;
 }

@@ -1,6 +1,7 @@
 import {
   canAffordVm,
   incomePerMinute,
+  isBilled,
   incomeTier,
   nextProviderStop,
   serverCostPerMinute,
@@ -55,12 +56,15 @@ export function presentMoney(state: ReadonlySimState): MoneyView {
 
 function debtNotice(state: ReadonlySimState): string {
   const next = nextProviderStop(state);
-  if (next && state.providerStopIn !== null)
-    return `Debt limit: the provider stops ${next.name} in ${Math.max(1, Math.ceil(state.providerStopIn))}s`;
-  return `In debt: no new or bigger servers. At ${formatMoney(-SIM_CONFIG.money.debtLimit)}, the provider stops VMs`;
+  if (next && state.providerStopIn !== null) {
+    const last = [...state.vms.values()].filter(isBilled).length === 1;
+    const seconds = Math.max(1, Math.ceil(state.providerStopIn));
+    return `Debt limit: the provider stops ${next.name} in ${seconds}s${last ? ', your last VM: game over' : ''}`;
+  }
+  return `In debt: no new or bigger servers. At ${formatMoney(-SIM_CONFIG.money.debtLimit)}, the provider stops VMs, and with none left it's game over`;
 }
 
-/** What a website earns: "+$80 a minute", and why: "99.95% served in the last 2 minutes: ×1.25". */
+/** What a website earns: "+$80 a minute", and why: "99.95% served in the last 5 minutes: ×1.25". */
 export function presentIncome(
   state: ReadonlySimState,
   website: { readonly id: string },

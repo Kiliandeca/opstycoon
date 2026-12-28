@@ -69,7 +69,7 @@ export function incomeTier(
 /** The tier of a share of requests served. */
 export function tierOf(share: number): (typeof SIM_CONFIG.money.availabilityTiers)[number] {
   const { availabilityTiers } = SIM_CONFIG.money;
-  return availabilityTiers.find((tier) => share >= tier.from) ?? availabilityTiers[3];
+  return availabilityTiers.find((tier) => share >= tier.from) ?? availabilityTiers[2];
 }
 
 /** What a website earns a minute, from its traffic of the last seconds. */
@@ -89,7 +89,7 @@ export function incomePerMinute(state: MoneyView): number {
 
 /**
  * Whether the player may have a VM of this size running, on top of the others (D179). Always with
- * money; in debt only as the one smallest VM, so the player can never be stuck (D169). A VM the player
+ * money; in debt only as the one smallest VM, so the player can still recover until the game is over (D206). A VM the player
  * stopped counts as one of the others: stopping one doesn't make room for a new one (D188).
  */
 export function canAffordVm(state: Pick<MoneyView, 'vms' | 'money'>, size: VmSizeId, vmId?: string): Result {
@@ -110,15 +110,13 @@ const IN_DEBT = 'You are in debt: get back above $0 first';
 
 /**
  * The VM the provider stops next (D179): the most expensive one, an empty one first when several cost
- * the same, then the newest. Null when the income covers the bill, or when only one VM of the
- * smallest size is left: that one is never stopped, so some income can always come back.
+ * the same, then the newest. Null when the income covers the bill. The last one can go too, which
+ * ends the game (D206).
  */
 export function nextProviderStop(state: MoneyView): DeepReadonly<Vm> | null {
   if (state.money > -SIM_CONFIG.money.debtLimit + 1e-9) return null;
   const running = [...state.vms.values()].filter(isBilled);
-  const smallest = vmCostPerMinute(SIM_CONFIG.resources.defaultVmSize);
   if (running.length === 0) return null;
-  if (running.length === 1 && running.every((vm) => vmCostPerMinute(vm.size) <= smallest)) return null;
   if (incomePerMinute(state) >= serverCostPerMinute(state)) return null;
   const used = new Set([...state.nodes.values()].map((node) => node.vmId));
   let pick: DeepReadonly<Vm> | null = null;
@@ -127,6 +125,11 @@ export function nextProviderStop(state: MoneyView): DeepReadonly<Vm> | null {
     if (more > 0 || (more === 0 && pick && (!used.has(vm.id) || used.has(pick.id)))) pick = vm;
   }
   return pick;
+}
+
+/** The game is lost (D206): at the debt limit, with every VM stopped, nothing can earn money again. */
+export function isGameOver(state: Pick<MoneyView, 'money' | 'vms'>): boolean {
+  return state.money <= -SIM_CONFIG.money.debtLimit + 1e-9 && ![...state.vms.values()].some(isBilled);
 }
 
 /** At the debt limit the debt stops growing, and the provider stops a VM every few seconds. */

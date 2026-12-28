@@ -1,18 +1,21 @@
-import { useState } from 'react';
-import type { NodeId, VmId } from '../sim';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { isGameOver, type NodeId, type VmId } from '../sim';
 import styles from './App.module.css';
 import { BillingView } from './billing/BillingView';
 import { DiagramView } from './diagram/DiagramView';
 import { InfraView } from './diagram/InfraView';
 import { ControlBar } from './panels/ControlBar';
+import { GameOver } from './panels/GameOver';
 import { HelpPopup } from './panels/HelpPopup';
+import { MainMenu } from './menu/MainMenu';
+import { openedGame, rememberOpened, type OpenGame } from './menu/openGame';
 import { Inspector } from './panels/Inspector';
 import { Palette } from './panels/Palette';
 import { NewVmButton } from './panels/NewVmButton';
 import { SpeedControls } from './panels/SpeedControls';
 import { ViewTabs } from './panels/ViewTabs';
 import { VmCard } from './panels/VmCard';
-import { useOnWorldLoaded } from './simulation/hooks';
+import { useOnWorldLoaded, useSimulation } from './simulation/hooks';
 import { SimulationProvider } from './simulation/SimulationProvider';
 import { TechView } from './tech/TechView';
 import { readView, writeView } from './viewMemory';
@@ -23,12 +26,49 @@ import { readView, writeView } from './viewMemory';
  */
 export type WorldView = 'logical' | 'infrastructure' | 'tech' | 'billing';
 
+/**
+ * The game opens on the main menu (D205). A reload goes straight back to the game this tab was
+ * playing, on the view that was open (D028, D140).
+ */
 export function App() {
+  const [game, setGame] = useState<OpenGame | null>(openedGame);
+  const open = useCallback((next: OpenGame) => {
+    rememberOpened(next.id);
+    setGame(next);
+  }, []);
+  const exit = useCallback(() => {
+    rememberOpened(null);
+    setGame(null);
+  }, []);
+  if (!game) return <MainMenu onOpen={open} />;
   return (
-    <SimulationProvider>
-      <Game />
+    <SimulationProvider key={game.id} game={game} onExit={exit}>
+      <Playing />
     </SimulationProvider>
   );
+}
+
+/** The game, and over it the end of it (D206), which leaves nothing behind it to click or type in. */
+function Playing() {
+  const over = useGameOver();
+  const gameRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    gameRef.current?.toggleAttribute('inert', over);
+  }, [over]);
+  return (
+    <>
+      <div ref={gameRef}>
+        <Game />
+      </div>
+      {over && <GameOver />}
+    </>
+  );
+}
+
+/** Re-renders only when the game ends or a world is loaded, not on every change. */
+function useGameOver(): boolean {
+  const simulation = useSimulation();
+  return useSyncExternalStore(simulation.subscribe, () => isGameOver(simulation.getState()));
 }
 
 function Game() {
