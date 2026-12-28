@@ -47,6 +47,8 @@ export interface CreateVmOptions {
   readonly name?: string;
   readonly position?: Position;
   readonly size?: VmSizeId;
+  /** It's provisioned, then boots, before it's up (D201). Omitted: up at once, as in a scenario or a save. */
+  readonly boot?: boolean;
 }
 
 export function createVm(state: SimState, options: CreateVmOptions = {}): Vm {
@@ -57,13 +59,27 @@ export function createVm(state: SimState, options: CreateVmOptions = {}): Vm {
     id,
     name: options.name ?? uniqueName(state, `vm-${index}`),
     position: options.position ?? freeSlot(state),
-    up: true,
+    up: !options.boot,
     size: options.size ?? SIM_CONFIG.resources.defaultVmSize,
     rev: 0,
   };
+  if (options.boot) {
+    const { vmBootSeconds: seconds, vmProvisionSeconds: provisioning } = SIM_CONFIG.resources;
+    vm.booting = { remaining: seconds, total: seconds, afterStop: provisioning, provisioning };
+  }
   state.vms.set(id, vm);
   markTopologyChanged(state);
   return vm;
+}
+
+/**
+ * The VMs "Random" draws from (D050): the running ones, or when none runs, those that will be up
+ * shortly (D201), so a second component doesn't get a second new VM. Empty: it takes a new one.
+ */
+export function randomHosts(state: DeepReadonly<Pick<SimState, 'vms'>>): DeepReadonly<Vm>[] {
+  const vms = [...state.vms.values()];
+  const running = vms.filter((vm) => vm.up);
+  return running.length > 0 ? running : vms.filter((vm) => vm.booting || vm.stopping);
 }
 
 function uniqueName(state: SimState, candidate: string): string {
@@ -123,6 +139,11 @@ export function setVmSize(state: SimState, vmId: VmId, size: VmSizeId): Result {
 
 function resize(state: SimState, vm: Vm, size: VmSizeId): void {
   vm.size = size;
+  // Not there yet (D201): it is provisioned with the new size.
+  if (vm.booting?.provisioning !== undefined) {
+    markVmChanged(state, vm);
+    return;
+  }
   // A running VM stops, then boots with its new size (D118, D123); a booting one starts its boot
   // over; a stopping one boots with the new size once stopped.
   if (vm.up) {
@@ -162,6 +183,7 @@ export function stopVm(state: SimState, vmId: VmId): Result {
   const vm = state.vms.get(vmId);
   if (vm && !vm.up && !vm.booting && !vm.stopping) return error('It is already down');
   if (vm?.draining?.then.kind === 'stop') return error('It is already stopping');
+  if (vm?.booting?.provisioning !== undefined) return error('It is still being provisioned');
   if (vm && drainVm(state, vm, { kind: 'stop' })) return OK;
   const result = setVmUp(state, vmId, false);
   if (vm && result.ok) vm.stopped = true;
@@ -227,6 +249,13 @@ export function advanceBoots(state: SimState, dt: number): void {
     const booting = vm.booting;
     if (!booting) {
       if (!vm.up && !vm.suspended && !vm.stopped) advanceAutoReboot(state, vm, dt);
+      continue;
+    }
+    if (booting.provisioning !== undefined) {
+      booting.provisioning -= dt;
+      if (booting.provisioning > 1e-9) continue;
+      delete booting.provisioning;
+      markVmChanged(state, vm);
       continue;
     }
     booting.remaining -= dt;

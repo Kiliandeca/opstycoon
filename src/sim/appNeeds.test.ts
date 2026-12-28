@@ -163,7 +163,7 @@ describe('MySQL clusters (D051)', () => {
     run(sim, ROUND_TRIP_SECONDS);
     expect(runAndCollect(sim, 3).every((o) => o.result === 'failed')).toBe(true);
     expect(sim.dispatch({ type: 'promote', nodeId: replica }).ok).toBe(true);
-    run(sim, ROUND_TRIP_SECONDS);
+    run(sim, SIM_CONFIG.resources.promoteSeconds + ROUND_TRIP_SECONDS);
     const outcomes = runAndCollect(sim, 5);
     expect(outcomes.length).toBeGreaterThan(0);
     expect(outcomes.every((o) => o.result === 'served' && handledBy(o) === replica)).toBe(true);

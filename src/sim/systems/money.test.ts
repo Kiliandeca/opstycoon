@@ -28,7 +28,11 @@ const vmsOnly = (sizes: readonly VmSizeId[]) => {
   sizes.forEach((size, i) => {
     sim.dispatch({ type: 'createVm' });
     const vm = live(sim).vms.get(`vm-${i + 1}`);
-    if (vm) vm.size = size;
+    if (!vm) return;
+    vm.size = size;
+    // Up at once: these tests aren't about its boot (D201).
+    delete vm.booting;
+    vm.up = true;
   });
   return sim;
 };

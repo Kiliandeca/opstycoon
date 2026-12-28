@@ -104,6 +104,7 @@ function whyKept(state: WorldView, node: NodeView): string | null {
     const name = node.type === 'mysql' ? 'source' : 'primary';
     return `${node.label} is the ${name}: promote another one to remove it`;
   }
+  if (isSql(node) && node.promoting) return `${node.label} is being promoted`;
   if (!isElasticsearch(node)) return null;
   if (state.searchClusters.get(node.cluster)?.master === node.id) return `${node.label} is the master`;
   const index = onlyCopyOn(state, node);

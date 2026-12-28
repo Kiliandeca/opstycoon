@@ -66,6 +66,8 @@ Facts worth knowing:
 
 Core Postgres has no automatic failover. A standby is promoted with `pg_ctl promote` or `SELECT pg_promote()`. Something outside must decide when.
 
+What a promotion does (researched 2026-12-28): the standby replays the WAL it already has, switches to a new timeline, and opens for writes ([failover](https://www.postgresql.org/docs/current/warm-standby-failover.html)). It doesn't restart, so read-only sessions stay connected _(unverified)_. The default "fast" promotion opens first and runs its checkpoint afterwards _(secondary source)_. It takes about a second when there's little WAL left to replay _(unverified)_, and much longer when there's a lot. Most of a real failover's downtime is noticing the dead primary and deciding, not promoting. The old primary must not come back as a primary: `pg_rewind` turns it into a standby of the new one ([pg_rewind](https://www.postgresql.org/docs/current/app-pgrewind.html)). The game takes 2 s (D202).
+
 - **Patroni** (most common today): one agent per node; leader election through a **DCS** (etcd, Consul, ZooKeeper or Kubernetes). The leader holds a lock key with a TTL and renews it.
   - Defaults: `ttl: 30`, `loop_wait: 10`, `retry_timeout: 10` (seconds). So a crashed primary is typically replaced in **~30 s**, not instantly.
   - If the primary can't reach the DCS, it **demotes itself** (protection against split-brain).

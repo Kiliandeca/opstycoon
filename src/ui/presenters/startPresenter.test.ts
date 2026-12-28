@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { SIM_CONFIG } from '../../sim';
 import { run, starterSim } from '../../sim/testing';
+import { presentNode } from './nodePresenter';
 import {
   autoRebootSeconds,
   bootProgressOf,
@@ -30,6 +31,33 @@ describe('start button and phases (D155 to D157)', () => {
     expect(startProgressOf(node)?.label).toBe('Starting');
     expect(startProgressOf(node)?.remaining).toBeCloseTo(startSeconds.app - 1, 1);
     expect(startProgressOf(node)?.total).toBe(total);
+  });
+
+  it('fills one bar from a new VM’s provisioning to its component’s start (D201)', () => {
+    const sim = starterSim();
+    sim.dispatch({ type: 'addNode', componentType: 'redis', position: { x: 0, y: 0 }, host: 'new' });
+    const node = [...sim.getState().nodes.values()].at(-1);
+    const vm = sim.getState().vms.get(node?.vmId ?? '');
+    if (!node || !vm) throw new Error('nothing placed');
+    const provision = SIM_CONFIG.resources.vmProvisionSeconds;
+    const total = provision + vmBootSeconds + installSeconds + startSeconds.redis;
+    expect(startProgressOf(node, vm)).toEqual({ label: 'Provisioning', remaining: total, total });
+    expect(bootProgressOf(vm)).toMatchObject({ label: 'Provisioning', remaining: provision + vmBootSeconds });
+    expect(presentNode(sim.getState(), node)).toMatchObject({ tone: 'starting', starting: 'provisioning' });
+    let elapsed = provision + 0.5;
+    run(sim, elapsed);
+    expect(bootProgressOf(vm)).toMatchObject({ label: 'Booting', total: provision + vmBootSeconds });
+    for (const [label, seconds] of [
+      ['Booting', vmBootSeconds],
+      ['Installing', installSeconds],
+      ['Starting', 0],
+    ] as const) {
+      const progress = startProgressOf(node, vm);
+      expect(progress).toMatchObject({ label, total });
+      expect(progress?.remaining).toBeCloseTo(total - elapsed, 0);
+      run(sim, seconds);
+      elapsed += seconds;
+    }
   });
 
   it('fills one bar over an install first move, while it still serves (D163)', () => {

@@ -2,6 +2,7 @@ import {
   movePhaseOf,
   startPhaseOf,
   startProgressOf,
+  vmTransition,
   type MovePhase,
   type StartPhase,
   type StartProgress,
@@ -83,8 +84,9 @@ export function presentNode(state: ReadonlySimState, node: ReadonlySimNode): Nod
     running,
     host,
     hostDown,
-    starting: hostDown ? null : startPhaseOf(node),
-    startLabel: hostDown || !node.starting ? null : (startProgressOf(node)?.label ?? null),
+    starting: hostDown && !host.booting ? null : startPhaseOf(node, host),
+    startLabel:
+      (hostDown && !host.booting) || !node.starting ? null : (startProgressOf(node, host)?.label ?? null),
     moving: movePhaseOf(node),
     movingTo: movingToOf(state, node),
     clusterHealth: node.type === 'elasticsearch' ? (searchClusterView(state, node.id)?.health ?? null) : null,
@@ -252,9 +254,7 @@ function badgesOf(
 ): string[] {
   const badges: string[] = [];
   if (downHost)
-    badges.push(
-      `${downHost.name} ${downHost.stopping ? 'stopping' : downHost.booting ? 'booting' : downHost.stopped ? 'stopped' : 'down'}`,
-    );
+    badges.push(`${downHost.name} ${vmTransition(downHost) ?? (downHost.stopped ? 'stopped' : 'down')}`);
   else if (isLaunching(node)) {
     badges.push((startProgressOf(node)?.label ?? 'Starting').toLowerCase());
   } else if (!running) badges.push(node.oomKilled ? 'OOM killed' : node.stopped ? 'stopped' : 'down');
@@ -265,7 +265,7 @@ function badgesOf(
     badges.push('draining');
   }
   if (node.type === 'website' && node.dnsOutageRemaining > 0) badges.push('DNS down');
-  if (isSql(node)) badges.push(sqlRoleName(node.type, node.role));
+  if (isSql(node)) badges.push(running && node.promoting ? 'promoting' : sqlRoleName(node.type, node.role));
   if (node.type === 'appServer' && node.websiteId === null) badges.push('no app');
   if (node.type === 'elasticsearch') {
     const role = searchNodeRole(state, node.id);

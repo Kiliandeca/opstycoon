@@ -10,7 +10,9 @@ import { useFlashWhenDone, useSimulation } from '../simulation/hooks';
 import { VM_BOX_WIDTH } from './geometry';
 import { CHIP_ATTRIBUTE, useInfraNodeSelection } from './infraSelection';
 import { ActionButton } from './ActionButton';
+import { NodePromoteButton } from './NodePromoteButton';
 import { NodeUpdateButton } from './NodeUpdateButton';
+import { vmTransition } from '../presenters/startPresenter';
 import { BootingButton, RestartButton, StartingButton } from './RestartButton';
 import styles from './VmNode.module.css';
 import type { VmFlowNode } from './vmFlowMapping';
@@ -29,6 +31,8 @@ function VmNodeView({ data, selected }: NodeProps<VmFlowNode>) {
   // It flashes green once booted (D116).
   const justBooted = useFlashWhenDone(vm?.booting !== undefined);
   if (!vm) return null;
+  // Down as the player asked: stopped, resized or new (D201), not in the color of a failure.
+  const planned = vm.stopped || vm.stopping !== undefined || vm.booting?.afterStop !== undefined;
   const nodes = nodesOnVm(state, vm.id);
   // Components moving here while they still serve from their old VM (D155's upgrades, D163).
   const incoming = [...state.nodes.values()].filter(
@@ -55,7 +59,7 @@ function VmNodeView({ data, selected }: NodeProps<VmFlowNode>) {
     <div
       className={cx(
         styles.vm,
-        !vm.up && (vm.stopped ? styles.stopped : styles.down),
+        !vm.up && (planned ? styles.stopped : styles.down),
         selected && styles.selected,
         dropping && styles.dropping,
         justBooted && styles.repaired,
@@ -80,13 +84,7 @@ function VmNodeView({ data, selected }: NodeProps<VmFlowNode>) {
             ? 'draining'
             : vm.up
               ? 'running'
-              : vm.stopping
-                ? 'stopping'
-                : vm.booting
-                  ? 'booting'
-                  : vm.suspended || vm.stopped
-                    ? 'stopped'
-                    : 'down'}
+              : (vmTransition(vm) ?? (vm.suspended || vm.stopped ? 'stopped' : 'down'))}
         </span>
         {vm.up && vm.draining?.then.kind !== 'stop' && (
           <ActionButton
@@ -125,7 +123,7 @@ function VmNodeView({ data, selected }: NodeProps<VmFlowNode>) {
                   styles.chip,
                   !view.running && !view.starting && view.tone !== 'stopped' && styles.chipDown,
                   // A component installing on this VM is not there yet: a dashed ghost (D155, D156).
-                  view.starting === 'installing' && styles.chipGhost,
+                  (view.starting === 'installing' || (view.starting && !vm.up)) && styles.chipGhost,
                   chipSelection.selectedNodeId === node.id && styles.chipSelected,
                   'nodrag',
                   'nopan',
@@ -151,7 +149,7 @@ function VmNodeView({ data, selected }: NodeProps<VmFlowNode>) {
                 {view.movingTo && node.relocating ? (
                   // Still serving here while it moves (D155's upgrades): where it goes, with its progress there.
                   <span className={styles.chipStarting}>→ {view.movingTo.name}</span>
-                ) : view.starting || view.moving ? (
+                ) : (view.starting && vm.up) || view.moving ? (
                   <StartingButton nodeId={node.id} compact />
                 ) : (
                   // Its button says it's down when it can be brought back from here (D190).
@@ -162,6 +160,7 @@ function VmNodeView({ data, selected }: NodeProps<VmFlowNode>) {
                   )
                 )}
                 <NodeUpdateButton nodes={[node]} />
+                <NodePromoteButton nodes={[node]} />
                 {vm.up && !node.up && (
                   <ActionButton
                     command={{ type: 'setNodeUp', nodeId: node.id, up: true }}

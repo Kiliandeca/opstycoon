@@ -2,7 +2,7 @@ import type { CSSProperties } from 'react';
 
 /** Matches HostPicker.module.css (width) and a generous height, to keep the popover on screen. */
 const PICKER_WIDTH = 240;
-const PICKER_MAX_HEIGHT = 340;
+const PICKER_MAX_HEIGHT = 390;
 
 /** Where the host picker opens for a click or a drop at `point`, inside an area of this size. */
 export function pickerPosition(

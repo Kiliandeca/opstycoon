@@ -1,8 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { replicationLinks } from './clusters';
+import { SIM_CONFIG } from './config';
 import { databaseClusterStatus, databaseClusters } from './selectors';
 import { ROUND_TRIP_SECONDS, run, runAndCollect, runUntilStarted, starterSim } from './testing';
 import type { PostgresNode } from './types';
+import { isRunning } from './vms';
+
+/** Long enough for a promotion to be done (D202). */
+const PROMOTED = SIM_CONFIG.resources.promoteSeconds + 0.1;
 
 const origin = { x: 0, y: 0 };
 
@@ -54,6 +59,7 @@ describe('Postgres clusters by linking (D031)', () => {
     const db = addPostgres(sim);
     sim.dispatch({ type: 'link', source: 'pg-1', target: db.id });
     sim.dispatch({ type: 'promote', nodeId: 'pg-2' });
+    run(sim, PROMOTED);
     expect(replicationLinks(sim.getState()).map((l) => [l.upstream, l.replica])).toEqual([
       ['pg-2', 'pg-1'],
       ['pg-2', db.id],
@@ -128,6 +134,7 @@ describe('manual failover (D031)', () => {
     expect(databaseClusterStatus(sim.getState(), 'main')).toEqual({ status: 'noPrimary', canPromote: true });
 
     expect(sim.dispatch({ type: 'promote', nodeId: 'pg-2' }).ok).toBe(true);
+    run(sim, PROMOTED);
     expect(pg(sim, 'pg-2').role).toBe('primary');
     expect(pg(sim, 'pg-1').role).toBe('replica');
     run(sim, 1.5); // let in-flight writes to the dead node drain (3 hops of 0.45 s)
@@ -139,6 +146,7 @@ describe('manual failover (D031)', () => {
     const sim = starterSim();
     sim.dispatch({ type: 'setNodeUp', nodeId: 'pg-1', up: false });
     sim.dispatch({ type: 'promote', nodeId: 'pg-2' });
+    run(sim, PROMOTED);
     sim.dispatch({ type: 'setNodeUp', nodeId: 'pg-1', up: true });
     expect(pg(sim, 'pg-1').role).toBe('replica');
     expect(pg(sim, 'pg-2').role).toBe('primary');
@@ -147,8 +155,40 @@ describe('manual failover (D031)', () => {
   it('turns a promote with a running primary into a switchover', () => {
     const sim = starterSim();
     expect(sim.dispatch({ type: 'promote', nodeId: 'pg-2' }).ok).toBe(true);
+    // The old primary keeps taking writes until the replica takes over.
+    expect(pg(sim, 'pg-1').role).toBe('primary');
+    run(sim, PROMOTED);
     expect(pg(sim, 'pg-1').role).toBe('replica');
     expect(pg(sim, 'pg-2').role).toBe('primary');
+  });
+
+  it('takes a moment to promote, less than restarting the primary, and serves reads meanwhile (D202)', () => {
+    const { promoteSeconds, startSeconds } = SIM_CONFIG.resources;
+    expect(promoteSeconds).toBeLessThan(startSeconds.postgres);
+    const sim = starterSim();
+    const third = addPostgres(sim);
+    sim.dispatch({ type: 'link', source: 'pg-1', target: third.id });
+    sim.dispatch({ type: 'setNodeUp', nodeId: 'pg-1', up: false });
+    sim.dispatch({ type: 'promote', nodeId: 'pg-2' });
+    run(sim, promoteSeconds - 0.5);
+    expect(pg(sim, 'pg-2').role).toBe('replica');
+    expect(isRunning(sim.getState(), pg(sim, 'pg-2'))).toBe(true);
+    // One at a time per cluster.
+    expect(sim.dispatch({ type: 'promote', nodeId: third.id }).ok).toBe(false);
+    run(sim, 1);
+    expect(pg(sim, 'pg-2').role).toBe('primary');
+    expect(pg(sim, 'pg-2').promoting).toBeUndefined();
+  });
+
+  it('gives up the promotion of a replica that dies meanwhile (D202)', () => {
+    const sim = starterSim();
+    sim.dispatch({ type: 'setNodeUp', nodeId: 'pg-1', up: false });
+    sim.dispatch({ type: 'promote', nodeId: 'pg-2' });
+    run(sim, 1);
+    sim.dispatch({ type: 'setNodeUp', nodeId: 'pg-2', up: false });
+    run(sim, PROMOTED);
+    expect(pg(sim, 'pg-2')).toMatchObject({ role: 'replica' });
+    expect(pg(sim, 'pg-2').promoting).toBeUndefined();
   });
 
   it('refuses to promote a primary or a node that is down', () => {
@@ -165,6 +205,7 @@ describe('manual failover (D031)', () => {
     sim.dispatch({ type: 'link', source: 'pg-1', target: db.id });
     sim.dispatch({ type: 'setNodeUp', nodeId: 'pg-1', up: false });
     sim.dispatch({ type: 'promote', nodeId: db.id });
+    run(sim, PROMOTED);
     // Let the responses pg-1 sent before it died reach the website (I-130).
     run(sim, ROUND_TRIP_SECONDS);
     const outcomes = runAndCollect(sim, 5);

@@ -12,6 +12,14 @@ describe('port geometry (D023)', () => {
     expect(outputOffset(['http'], 'http')).toBe(0.5);
   });
 
+  it('keeps the direction of a request going out over a wire deleted since (D197)', () => {
+    const sim = testSimulation({ seed: 1, scenario: basicScenario });
+    const before = hopEndpoints(sim.getState(), 'lb', 'app-1');
+    expect(sim.dispatch({ type: 'disconnect', edgeId: 'lb->app-1' })).toEqual({ ok: true });
+    expect(hopEndpoints(sim.getState(), 'lb', 'app-1')).toEqual(before);
+    expect(hopEndpoints(sim.getState(), 'app-1', 'lb')?.reversed).toBe(true);
+  });
+
   it('starts packets at the output of the wire protocol, and cache misses back at it', () => {
     const state = testSimulation({ seed: 1, scenario: basicScenario }).getState();
     const app = state.nodes.get('app-1');

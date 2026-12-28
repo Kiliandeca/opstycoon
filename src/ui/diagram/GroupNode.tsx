@@ -11,6 +11,7 @@ import { STACK_BACK_CARDS, STACK_OFFSET } from './groupLayout';
 import { LinkAnchors, LinkStarter, Port } from './InfraNode';
 import { ReplicaStepper } from './ReplicaStepper';
 import { STACK_HEIGHT, STACK_WIDTH } from './nodeSize';
+import { NodePromoteButton } from './NodePromoteButton';
 import { NodeUpdateButton } from './NodeUpdateButton';
 import nodeStyles from './InfraNode.module.css';
 import styles from './GroupNode.module.css';
@@ -91,6 +92,7 @@ function GroupNodeView({ data, selected }: NodeProps<GroupFlowNode>) {
             {view.stats}
           </span>
           <NodeUpdateButton nodes={view.members.map((member) => member.node)} />
+          <NodePromoteButton nodes={view.members.map((member) => member.node)} />
         </div>
         <div className={cx(nodeStyles.footer, styles.members)}>
           <Health

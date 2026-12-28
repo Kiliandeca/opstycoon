@@ -10,6 +10,7 @@ import {
   searchNodeRole,
   shardCopiesOn,
   websiteRequestRate,
+  canPromote,
   type IndexHealth,
   type NodeId,
   type ReadonlySimNode,
@@ -25,7 +26,7 @@ import { latencySummary, latestLatencySample } from '../presenters/latencyPresen
 import { formatLine, LINE_LABEL } from '../presenters/linePresenter';
 import { presentIncome } from '../presenters/moneyPresenter';
 import { milestoneText, websitePointsText } from '../presenters/techPointsPresenter';
-import { formatVersion, presentReleases } from '../presenters/releasePresenter';
+import { formatVersion, presentCd, presentReleases } from '../presenters/releasePresenter';
 import { presentUserTrend } from '../presenters/usersPresenter';
 import { appProfile, appRequirements, presentNode, showsForwarded } from '../presenters/nodePresenter';
 import { useDebugActions } from '../displaySettings';
@@ -35,7 +36,7 @@ import { ComponentUsage } from './ComponentUsage';
 import { UpdateButton } from './UpdateButton';
 import { CpuPressureNotice } from './CpuPressureNotice';
 import { GroupCard } from './GroupCard';
-import { autoRebootSeconds } from '../presenters/startPresenter';
+import { autoRebootSeconds, vmTransition } from '../presenters/startPresenter';
 import styles from './Inspector.module.css';
 import { PinButton } from './PinButton';
 import { DRAG_HANDLE } from './useDraggableCard';
@@ -125,6 +126,7 @@ const COMPONENT_TABS: readonly CardTab<ComponentTab>[] = [
 function NodeDetails({ state, node, onClose, pinned, onTogglePin, onOpenVm }: DetailsProps) {
   const simulation = useSimulation();
   const view = presentNode(state, node);
+  const promotion = canPromote(state, node.id);
   const [websiteTab, setWebsiteTab] = useState<WebsiteTab>('overview');
   const [searchTab, setSearchTab] = useState<SearchTab>('node');
   const [componentTab, setComponentTab] = useState<ComponentTab>('overview');
@@ -254,10 +256,10 @@ function NodeDetails({ state, node, onClose, pinned, onTogglePin, onOpenVm }: De
           <button
             type="button"
             className={styles.button}
-            disabled={!view.running}
+            disabled={!promotion.ok}
             title={
-              !view.running
-                ? 'It must be running first'
+              !promotion.ok
+                ? promotion.error
                 : node.type === 'mysql'
                   ? 'Make this replica the source (STOP REPLICA; RESET REPLICA ALL)'
                   : 'Make this replica the primary (pg_ctl promote)'
@@ -340,8 +342,8 @@ function HostControl({
       </select>
       {host.booting || host.stopping ? (
         <p className={styles.muted}>
-          {host.name} is {host.stopping ? 'stopping for a resize' : 'booting'}: {node.label} starts once it's
-          up.
+          {host.name} is {host.stopping ? 'stopping for a resize' : vmTransition(host)}: {node.label} starts
+          once it's up.
         </p>
       ) : !host.up ? (
         <p className={styles.danger}>
@@ -380,6 +382,7 @@ function ProfileSection({ node }: { node: WebsiteView }) {
 function ReleasesSection({ state, node }: { state: ReadonlySimState; node: WebsiteView }) {
   const simulation = useSimulation();
   const releases = presentReleases(state, node);
+  const cd = presentCd(state, node);
   const debug = useDebugActions();
   return (
     <section className={styles.section}>
@@ -389,6 +392,28 @@ function ReleasesSection({ state, node }: { state: ReadonlySimState; node: Websi
       </p>
       <p className={styles.muted}>{releases.running}</p>
       {releases.warning && <p className={styles.warningText}>{releases.warning}</p>}
+      {cd && (
+        <>
+          <label className={styles.switchRow} title="Update its app servers one at a time at each release">
+            <input
+              type="checkbox"
+              role="switch"
+              className={styles.switch}
+              checked={cd.on}
+              onChange={(event) =>
+                simulation.dispatch({
+                  type: 'setAutoUpdate',
+                  nodeId: node.id,
+                  on: event.currentTarget.checked,
+                })
+              }
+            />
+            Continuous deployment
+          </label>
+          {cd.status && <p className={cd.paused ? styles.warningText : styles.muted}>{cd.status}</p>}
+          {cd.outage && <p className={styles.warningText}>{cd.outage}</p>}
+        </>
+      )}
       {/* A debug aid (D187), not in production builds. */}
       {debug && (
         <button
@@ -527,7 +552,8 @@ function AppSection({ state, node }: { state: ReadonlySimState; node: AppServerV
       {website?.type === 'website' ? (
         <>
           <p className={styles.status}>
-            {website.label} <span className={styles.version}>{formatVersion(node.release)}</span>
+            {website.label}{' '}
+            <span className={styles.version}>{formatVersion(node.websiteId, node.release)}</span>
           </p>
           <h3 className={styles.heading}>Requirements</h3>
           <ul className={styles.requirements}>

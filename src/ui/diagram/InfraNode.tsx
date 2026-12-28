@@ -39,6 +39,7 @@ import {
 } from './geometry';
 import { setLinkDrag, useLinkDragSource } from './linkDrag';
 import { ActionButton } from './ActionButton';
+import { NodePromoteButton } from './NodePromoteButton';
 import { NodeUpdateButton } from './NodeUpdateButton';
 import { RestartButton, StartingButton } from './RestartButton';
 import styles from './InfraNode.module.css';
@@ -124,6 +125,7 @@ function InfraNodeView({ data, selected }: NodeProps<InfraFlowNode>) {
           ))}
         <span className={styles.stats}>{view.stats}</span>
         <NodeUpdateButton nodes={[node]} />
+        <NodePromoteButton nodes={[node]} />
         {/* A debug aid (D187), not in production builds. */}
         {debug && node.type === 'website' && (
           <ActionButton

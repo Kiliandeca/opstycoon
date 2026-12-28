@@ -29,7 +29,7 @@
   background: var(--color-danger-surface);
 }
 
-/* Stopped by the player (D187): nothing is wrong. */
+/* Stopped, resized or created by the player (D187, D201): nothing is wrong. */
 .stopped {
   border-color: var(--color-handle);
   background: var(--color-bg);

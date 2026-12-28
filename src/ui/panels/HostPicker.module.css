@@ -9,16 +9,83 @@
   padding: 2px 4px 6px;
 }
 
+.choices {
+  outline: none;
+}
+
+/* Random and New, unlike the VMs' rows so they don't read as VM names (D200). */
+.tiles {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 8px 4px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-small);
+  background: var(--color-surface);
+  cursor: pointer;
+}
+
+.tileName {
+  font-weight: 600;
+}
+
+.icon {
+  width: 20px;
+  height: 20px;
+  margin-bottom: 2px;
+  fill: none;
+  stroke: var(--color-focus);
+  stroke-linecap: round;
+  stroke-width: 1.6;
+}
+
+.refused {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.refusal {
+  margin: 6px 4px 0;
+  color: var(--color-danger);
+  font-size: 11px;
+}
+
+.subheading {
+  margin: 10px 4px 4px;
+  color: var(--color-muted);
+  font-size: 11px;
+}
+
 .list {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  max-height: 260px;
-  margin: 0;
-  padding: 0;
+  max-height: 210px;
   overflow-y: auto;
-  list-style: none;
-  outline: none;
+}
+
+.sizeHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.back {
+  composes: button from '../controls.module.css';
+  padding: 1px 8px;
+  font-size: 11px;
+}
+
+.sizes {
+  max-height: 300px;
+  padding: 0 4px 4px;
+  overflow-y: auto;
 }
 
 .option {
@@ -58,6 +125,12 @@
   padding: 0 4px;
   border-radius: 3px;
   background: var(--color-danger-surface);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.bootingTag {
+  color: var(--color-warning);
   font-size: 10px;
   font-weight: 700;
 }

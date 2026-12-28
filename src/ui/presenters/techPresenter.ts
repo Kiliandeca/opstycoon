@@ -53,7 +53,7 @@ export interface TechTreeOptions {
 /** Ring radius per tier (D165): wide enough for the usual spacing; the force layout does the rest. */
 export const TECH_RINGS = [0, 280, 440, 590, 730, 870, 1010] as const;
 /** A tech box's size at full zoom. */
-export const TECH_BOX = { width: 156, height: 46 } as const;
+export const TECH_BOX = { width: 172, height: 46 } as const;
 /** The least share of the circle a theme gets, in leaves, so a small theme keeps room. */
 const MIN_THEME_WEIGHT = 2.2;
 /** The force layout (D165): a fixed number of steps, so the result never changes. */

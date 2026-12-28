@@ -50,6 +50,8 @@ export interface SavedWorld {
   readonly rng: number;
   readonly nodes: readonly SimNode[];
   readonly edges: readonly Edge[];
+  /** Deleted wires still in use (D197). Saves from before have none. */
+  readonly closingEdges?: readonly Edge[];
   readonly vms: readonly Vm[];
   /** Groups of the logical view, with whether each is expanded (D063, D075). */
   readonly groups: readonly Group[];
@@ -87,6 +89,7 @@ export function createSave(state: SimState): SaveFile {
     // `rev` is a UI redraw counter, not game state: saved as 0 so equal worlds give equal saves.
     nodes: [...state.nodes.values()].map((node) => ({ ...node, rev: 0 })),
     edges: [...state.edges.values()],
+    closingEdges: [...state.closingEdges.values()],
     vms: [...state.vms.values()].map((vm) => ({ ...vm, rev: 0 })),
     groups: [...state.groups.values()].map((group) => ({ ...group, rev: 0 })),
     packets: state.packets,
@@ -399,6 +402,7 @@ export function restoreSave(state: SimState, save: SaveFile): void {
   state.rng.value = world.rng;
   state.nodes = new Map(world.nodes.map((node) => [node.id, node]));
   state.edges = new Map(world.edges.map((edge) => [edge.id, edge]));
+  state.closingEdges = new Map((world.closingEdges ?? []).map((edge) => [edge.id, edge]));
   state.vms = new Map(world.vms.map((vm) => [vm.id, vm]));
   state.groups = new Map(world.groups.map((group) => [group.id, group]));
   state.outgoing = new Map();

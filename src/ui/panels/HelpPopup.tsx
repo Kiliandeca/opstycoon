@@ -66,7 +66,7 @@ export function HelpPopup() {
         <li>
           A website&apos;s developers release a new version every few minutes. Update each app server with the
           button on it: a website that falls behind stops gaining users, and one that runs mixed versions for
-          more than a minute fails some requests.
+          more than a minute fails some requests. The Continuous deployment upgrade does it for you.
         </li>
         <li>
           Each website has its own app server tile. Its app needs Postgres or MySQL, and maybe Redis as a
@@ -84,7 +84,7 @@ export function HelpPopup() {
         </li>
         <li>
           Stop an app server and watch the load balancer route around it. Stop a database primary: queries
-          fail until you click a replica and Promote it.
+          fail until you click Promote on a replica, faster than restarting the primary.
         </li>
         <li>
           Served requests earn money, more when a website is reliable. Every VM costs money each minute. In

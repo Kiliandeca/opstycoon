@@ -23,6 +23,11 @@ export function secondsToNextRelease(websiteId: NodeId, release: number): number
   return everySeconds * (1 + spreadShare * smoothNoise(`${websiteId}/release`, release, 1));
 }
 
+/** Whether a release brings features; most only bring fixes (D199). Hashed, like the time between two. */
+export function isFeatureRelease(websiteId: NodeId, release: number): boolean {
+  return (smoothNoise(`${websiteId}/feature`, release, 1) + 1) / 2 < SIM_CONFIG.releases.featureShare;
+}
+
 /** Once per metrics window: publish what's due, and time how long versions have been mixed. */
 export function advanceReleases(state: SimState, seconds: number): void {
   for (const node of state.nodes.values()) {
@@ -51,7 +56,14 @@ export function publishNow(state: SimState, websiteId: NodeId): Result {
 
 /** The release of each app server that answers this website's users: running, and wired to it. */
 export function servingReleases(state: WorldView, websiteId: NodeId): number[] {
-  const releases: number[] = [];
+  return wiredApps(state, websiteId)
+    .filter((app) => isRunning(state, app))
+    .map((app) => app.release);
+}
+
+/** The app servers this website's requests can reach, running or not. */
+export function wiredApps(state: WorldView, websiteId: NodeId): DeepReadonly<AppServerNode>[] {
+  const apps: DeepReadonly<AppServerNode>[] = [];
   const seen = new Set<NodeId>([websiteId]);
   const queue: NodeId[] = [websiteId];
   for (let id = queue.pop(); id !== undefined; id = queue.pop()) {
@@ -60,11 +72,10 @@ export function servingReleases(state: WorldView, websiteId: NodeId): number[] {
       seen.add(next);
       const node = state.nodes.get(next);
       if (node?.type === 'loadBalancer') queue.push(next);
-      else if (node?.type === 'appServer' && node.websiteId === websiteId && isRunning(state, node))
-        releases.push(node.release);
+      else if (node?.type === 'appServer' && node.websiteId === websiteId) apps.push(node);
     }
   }
-  return releases;
+  return apps;
 }
 
 const isMixed = (releases: readonly number[]): boolean => releases.some((release) => release !== releases[0]);

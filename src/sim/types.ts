@@ -304,6 +304,8 @@ export type WebsiteNode = NodeBase<'website'> & {
   nextReleaseIn: number;
   /** Game seconds its app servers have been running different releases, without a break. */
   mixedSeconds: number;
+  /** Its app servers update on their own, one at a time (D198). Missing: off. */
+  autoUpdate?: boolean;
 };
 
 /**
@@ -353,6 +355,8 @@ interface SqlFields {
    * the cluster's data when it joins one (D060). Built-in system databases aren't stored (D055).
    */
   databases: SqlDatabase[];
+  /** Set while this replica is being promoted (D202), in game seconds; it still serves reads. */
+  promoting?: { remaining: number; readonly total: number };
 }
 
 /** One logical database on a SQL node (D053). */
@@ -513,10 +517,17 @@ export interface Vm {
   /** Its CPU and memory (D105). */
   size: VmSizeId;
   /**
-   * Set while it boots after a reboot (D116): still down until `remaining` game seconds pass.
-   * `afterStop`: the stop before it (D123), in game seconds, so its button fills over both (D160).
+   * Set while it boots, new (D201) or rebooted (D116): still down until `remaining` game seconds pass.
+   * `provisioning`: game seconds left before a new VM's boot begins; unset once provisioned.
+   * `afterStop`: what came before the boot, a stop (D123) or the provisioning, in game seconds, so
+   * its button fills over both (D160).
    */
-  booting?: { remaining: number; readonly total: number; readonly afterStop?: number };
+  booting?: {
+    remaining: number;
+    readonly total: number;
+    readonly afterStop?: number;
+    provisioning?: number;
+  };
   /**
    * Set while it stops before a resize's boot (D123): already down, it boots once `remaining` game
    * seconds pass.
@@ -714,6 +725,8 @@ export interface SimState {
   rng: RngState;
   nodes: Map<NodeId, SimNode>;
   edges: Map<EdgeId, Edge>;
+  /** Deleted wires that requests sent before still come back over (D197, closingEdges.ts). */
+  closingEdges: Map<EdgeId, Edge>;
   vms: Map<VmId, Vm>;
   /** Groups of the logical view (D063). */
   groups: Map<GroupId, Group>;

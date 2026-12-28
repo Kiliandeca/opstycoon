@@ -597,6 +597,22 @@ LLM proposal: yes, one line of three, **Maintenance I to III**, for everything t
 
 The owner removed autoscaling from the tech tree on 2026-12-22 (D163); steps 3 and 4 would bring it back as designed upgrades. Real behaviors and numbers to research before steps 2 to 4.
 
+### I-171: Continuous deployment (CD), updates that deploy themselves (owner idea, 2026-12-28)
+
+**Status:** Accepted (D198), except the last point (CD II). **Owner's idea:** an upgrade, "CD", that deploys new updates of the application automatically, one server at a time. Only for apps, not databases.
+
+LLM proposal:
+
+- **What it does:** when a website's developers release (D185), its app servers update one after the other. The next one starts only once the last one answers again.
+- **A switch per website,** off by default, on the website's card. Manual Update stays.
+- **Each server updates as the player's Rollout level says** (D189): CD decides when, Rollout decides how.
+- **Needs Rollout II.** With hard stops, updating one at a time loses requests at every release (measured in I-168).
+- **It pauses instead of making things worse:** if an updated server doesn't come back, or another one is down, it waits and says so, like a Kubernetes rolling update that stops progressing.
+- **A website with one server** has a short outage at each release until Rollout III, so the switch warns about it.
+- **Price:** about 25 points, between Rollout II (10) and III (80).
+- **Databases stay manual:** their versions come from the vendor, and updating one means replicas first, then a switchover.
+- **Risk, later:** with bad releases (I-020), CD would ship them too. Checking the first server before going on, and automatic rollback, could be CD II.
+
 ### I-012: Request types with dependencies
 
 Status: Proposed

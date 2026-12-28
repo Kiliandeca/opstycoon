@@ -3,7 +3,12 @@ import type { NodeId, VmId } from '../../sim';
 import { cx } from '../classNames';
 import { useSimulation } from '../simulation/hooks';
 import { restartCommand, type RestartTarget } from '../simulation/restart';
-import { autoRebootSeconds, bootProgressOf, startProgressOf } from '../presenters/startPresenter';
+import {
+  autoRebootSeconds,
+  bootProgressOf,
+  movePhaseOf,
+  startProgressOf,
+} from '../presenters/startPresenter';
 import styles from './RestartButton.module.css';
 
 interface Props {
@@ -52,10 +57,12 @@ export function RestartButton({ target, label, title, calm = false }: Props) {
  */
 export function StartingButton({ nodeId, compact = false }: { nodeId: NodeId; compact?: boolean }) {
   const simulation = useSimulation();
-  const node = simulation.getState().nodes.get(nodeId);
-  useTicking(node?.starting !== undefined || node?.relocating !== undefined || node?.draining !== undefined);
+  const state = simulation.getState();
+  const node = state.nodes.get(nodeId);
+  const host = node?.vmId ? state.vms.get(node.vmId) : null;
+  useTicking(node !== undefined && (node.starting !== undefined || movePhaseOf(node) !== null));
   // Waiting to be launched again after the OOM killer (D114): the node shows OOM killed meanwhile.
-  const progress = node && startProgressOf(node);
+  const progress = node && startProgressOf(node, host);
   if (!progress) return null;
   return (
     <Progress

@@ -1,6 +1,6 @@
 import { useCallback, useState, type MouseEvent, type SyntheticEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { canAddReplica, replicaToRemove, type GroupId } from '../../sim';
+import { canAddReplica, replicaToRemove, type GroupId, type VmSizeId } from '../../sim';
 import { cx } from '../classNames';
 import { HostPicker } from '../panels/HostPicker';
 import { pickerPosition } from '../panels/hostPickerPosition';
@@ -36,8 +36,14 @@ export function ReplicaStepper({ groupId }: Props) {
     event.stopPropagation();
     action(event);
   };
-  const place = (host: string) => {
-    simulation.dispatch({ type: 'addReplica', groupId, host, position: freeSlot(state, group.members) });
+  const place = (host: string, size?: VmSizeId) => {
+    simulation.dispatch({
+      type: 'addReplica',
+      groupId,
+      host,
+      size,
+      position: freeSlot(state, group.members),
+    });
     // A cluster group is laid out again, so its cluster lines show when expanded (D097).
     arrangeClusterGroupOf(simulation, groupId);
     setPicking(null);

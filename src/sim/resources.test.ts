@@ -392,7 +392,7 @@ describe('VM history for the graphs (D120)', () => {
 
     // A resize shows as a step in the limit; the VM reboots meanwhile (D118), and its boot shows (D122).
     sim.dispatch({ type: 'setVmSize', vmId, size: '4c-8g' });
-    run(sim, 1);
+    run(sim, 2);
     expect(history().at(-1)).toMatchObject({ cpuCores: 1, vcpus: 4, memoryLimitMb: 8192 });
 
     sim.dispatch({ type: 'setVmUp', vmId, up: false });

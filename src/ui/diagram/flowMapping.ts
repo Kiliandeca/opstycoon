@@ -217,6 +217,34 @@ export function syncFlowEdges(previous: Edge[], state: ReadonlySimState): Edge[]
           },
     );
   }
+  // Other deleted wires, until the responses still due over them are back (D197).
+  const closingIds = new Set<string>();
+  for (const edge of state.closingEdges.values()) {
+    const source = displayIdOf(state, edge.source);
+    const target = displayIdOf(state, edge.target);
+    const id = `closing:${source}:${target}`;
+    // Another member of a collapsed group may still be wired, or its DNS record cached.
+    if (source === target || closingIds.has(id) || wires.has(`${source}->${target}`)) continue;
+    if (staleIds.has(`stale:${source}:${target}`)) continue;
+    const node = state.nodes.get(edge.target);
+    if (!node) continue;
+    closingIds.add(id);
+    const protocol = getDefinition(node.type).input ?? undefined;
+    next.push(
+      byId.get(id) ?? {
+        id,
+        source,
+        target,
+        sourceHandle: protocol,
+        targetHandle: protocol,
+        type: 'stale',
+        data: { remaining: null } satisfies StaleEdgeData,
+        selectable: false,
+        deletable: false,
+        focusable: false,
+      },
+    );
+  }
   const unchanged = next.length === previous.length && next.every((edge, index) => edge === previous[index]);
   return unchanged ? previous : next;
 }

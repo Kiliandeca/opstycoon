@@ -392,7 +392,7 @@ Append-only. Each entry: date, decision, why, and alternatives considered. To re
 
 ## D050: "Auto" host: the picker's first option places on a random running VM (2026-12-06)
 
-- **Decision:** The host picker's first option is **Auto**, and it is preselected. It places the component on a random VM that is up, or on a new VM if none is up. The other VMs follow, then "New VM" last.
+- **Decision:** The host picker's first option is **Auto**, and it is preselected. It places the component on a random VM that is up, or on a new VM if none is up. The other VMs follow, then "New VM" last. _Since D200, it is called Random, and New sits beside it._
 - **Why:** The owner's request and choices (2026-12-06): a quick default that doesn't make the player think about hosts, while still putting components on existing machines.
 - **Supersedes:** D036's "preselect the VM used last". The UI no longer remembers the last used VM.
 - **Implementation details:** the draw happens in the engine (`host: 'auto'` in `addNode`) with the world's seeded RNG, so it stays deterministic.
@@ -1482,7 +1482,7 @@ _(The Move entries became Rollout I to III: D189.)_
   - **Words:** developers _release_, the player _deploys_: the button read "Deploy v1.3.0", then "Update" (D186).
   - **Penalty:** after **60 s** of mixed versions, a request fails 10% of the time that two requests would land on different versions: about 5% with two versions half and half, 4.4% with one server in three. That also stops the growth and halves the income. The idea is real (a page from one version calls a server on another); the numbers are picked for gameplay.
   - Only running app servers wired to the website count, for its version and for the mix.
-  - Every release is a new minor version, from `v1.0.0`. The time between two varies by up to 25%, different per website.
+  - Every release is a new minor version, from `v1.0.0` _(most are fixes since D199)_. The time between two varies by up to 25%, different per website.
   - A server that is down, starting or moving can't be deployed to. The new version is fetched before the stop, so there's no install time.
   - A group's card shows each member's version and its own button: no "update all" yet.
   - The website's card has a Latest release section: how many servers run it, and a warning while versions are mixed.
@@ -1619,3 +1619,69 @@ _(The Move entries became Rollout I to III: D189.)_
   - **Load balancers:** a new one enters the websites' DNS records once it answers. From Rollout II (D189), a removed one leaves the records first and keeps serving until the last cached record expires (D041), so its removal takes up to the TTL and fails nothing. Without Rollout II it goes at once, and users with the old record fail until then. The same goes for app servers wired straight to a website.
   - **Redis:** apps only use the first Redis they're wired to, so the others are spares that serve nothing for now. − keeps the one in use.
   - The count keeps its roles where a cluster has them (`1 primary + 2 replicas`, `3 nodes`). A cluster group shows up to 4 health dots, then "5/5 up", to leave room for it.
+
+## D197: A deleted wire stays dashed until its last response is back (2026-12-28)
+
+- **Decision:** deleting a wire stops new requests at once, but requests already sent over it finish, and their responses come back the same way. Until the last one is back, the wire stays as a faded dashed line, like a deleted DNS record's (D041).
+- **Why:** The owner's request (2026-12-28): responses were travelling where there was no line any more.
+- **Settled during implementation (to review):**
+  - Requests that were on the wire itself when it was deleted now finish too. They used to vanish, counted neither as served nor as failed.
+  - The line has no label (the owner removed "finishing", 2026-12-28). It can't be clicked or deleted; wiring the two again makes it a normal wire.
+  - A website's wire keeps its "cached" countdown first, then stays without a label for the last responses.
+  - Deleting a component still removes its lines at once.
+
+## D198: Continuous deployment, updates that deploy themselves (2026-12-28)
+
+- **Decision:** a tech upgrade, **Continuous deployment** (25 points, after Rollout II), lets a website update its app servers on its own when its developers release (I-171).
+  - **One server at a time**, the way the Rollout level says (D189). The next one starts once the last one answers again.
+  - **A switch per website**, off by default, on its card. The Update button stays.
+  - **It pauses** while one of its app servers is in trouble, and the card says which one and why.
+  - The card **warns** when an update still loses requests: a single app server, without Rollout III.
+  - **App servers only:** databases stay manual.
+  - **Its name** is written in full, not "CD" (the owner's choice, 2026-12-28).
+- **Why:** The owner's idea (2026-12-28). Clicking Update every few minutes for each website gets repetitive as the player grows, so automating it is a reward. Rollout II comes first because hard stops would lose requests at every release.
+- **Settled during implementation (to review):**
+  - Trouble means down, out of memory, or failing a load balancer's health checks. One the player stopped is skipped instead, and updated once started again.
+  - The server with the oldest version goes first. Only app servers wired to the website count, as for its version (D185).
+  - The warning also shows when an app server has no load balancer in front, since its users fail while it restarts.
+  - Taking the upgrade back (debug, D168) stops the updates; the switch is remembered.
+- **Measured** (one seed, 2 vCPU VMs): about 10 s per server on Rollout II, 5 s on Rollout III. From about 7 servers on Rollout II, versions stay mixed past the 60 s grace (D185), so a few requests fail near the end.
+
+## D199: Most releases are fixes (2026-12-28)
+
+- **Decision:** most of a website's releases are fixes, a new patch version (`v1.2.0` → `v1.2.1`); only some bring features, a new minor version (`v1.3.0`). This amends D185, where every release was a minor version.
+- **Why:** The owner's request (2026-12-28).
+- **Settled during implementation (to review):** 1 release in 5 on average brings features, different per website. Only the version number changes: a fix counts like any release for the users' growth. Versions shown in an existing save change with it.
+
+## D200: Random and New in the VM picker (2026-12-28)
+
+- **Decision:** in the picker that asks which VM a component runs on (D035), "Auto" is now called **Random**, and "New VM" becomes **New**, "A new VM", which then asks for the VM's size. Both are buttons with an icon at the top; the VMs are listed below them. This amends D036 ("New VM" last) and D050 (the name).
+- **Why:** The owner's request (2026-12-28): they must not read as VMs named "auto" or "new". The owner picked the two buttons among four looks.
+- **Settled during implementation (to review):**
+  - The size step shows the same cards as resizing a VM (D121), with costs, locked sizes greyed. A click on a size creates the VM and places the component. Back or Escape returns to the picker.
+  - Random still creates a VM of the smallest size when none is running; its button then says "A new VM".
+  - Arrow keys move between the buttons, the VMs and the sizes. In debt, the reason New is refused shows under the buttons.
+  - The same picker opens for a group's + (D194). The infrastructure view's New VM tile is unchanged: it creates the smallest size at once.
+
+## D201: A new VM is provisioned, then boots (2026-12-28)
+
+- **Decision:** a VM the player creates is no longer up at once. It is **provisioned for 5 s**, then **boots for 10 s** like a rebooted one (D116); only then do its components install (D156) and start.
+- **Why:** The owner's requests (2026-12-28). A real cloud allocates the machine and its disk before it boots, so a new VM takes longer than a reboot, and adding capacity has to be planned a little ahead.
+- **Settled during implementation (to review):**
+  - One bar over the whole wait (D157): a component on a new VM reads "Provisioning", "Booting", "Installing", then "Starting", its countdown running to when it answers. The VM shows its own bar in the infrastructure view.
+  - While provisioned, a VM can be resized without starting over, but not stopped or killed: it doesn't exist yet. It uses no CPU or memory.
+  - A VM costs its price from its creation. Real clouds only bill once it boots or runs; the difference is under $1 for the smallest size.
+  - A new VM isn't shown in red in the infrastructure view: nothing failed. The same now goes for a VM rebooting for a resize; one rebooting after a crash stays red until it's up.
+  - Random (D050, D200) still prefers running VMs. When none runs, it uses one that is on its way up rather than creating another.
+  - A new game's VMs, and those of an existing save, are already up.
+
+## D202: A Promote button on the replica, and a promotion that takes 2 s (2026-12-28)
+
+- **Decision:** when a SQL cluster has no running primary, its running replicas show a **Promote** button on the diagram, without opening their card. Promoting is **faster than bringing the primary back**.
+- **Why:** The owner's request (2026-12-28). A failover is something to do quickly, and being faster than a repair is what makes a replica worth paying for.
+- **Settled during implementation (to review):**
+  - A promotion takes **2 s** ("Promoting"), where it was instant (D031). Restarting a dead primary takes 5 s, rebooting its VM 15 s in all. The replica serves reads meanwhile; writes fail until it's done.
+  - MySQL works the same way. Both views have the button, and a collapsed cluster has one that promotes its first running replica.
+  - With a healthy primary, Promote stays in the card only: a switchover, where the old primary takes writes until the replica takes over.
+  - One promotion at a time per cluster. A replica that dies meanwhile isn't promoted.
+  - Nothing is lost yet: in reality, an async replica misses the last writes (I-127).

@@ -300,7 +300,7 @@ export interface VmUsage {
 }
 
 /**
- * CPU and memory of a VM and of each component on it. A down VM uses nothing; a booting one uses
+ * CPU and memory of a VM and of each component on it. A down VM, or one being provisioned (D201), uses nothing; a booting one uses
  * CPU for its OS, and the OS's memory rises with the boot's progress (D122).
  */
 export function vmUsage(state: DeepReadonly<SimState>, vmId: VmId): VmUsage | null {
@@ -317,7 +317,7 @@ export function vmUsage(state: DeepReadonly<SimState>, vmId: VmId): VmUsage | nu
   const os =
     vm.up || vm.stopping
       ? { cpuCores: 0, memoryMb: osMb }
-      : booting
+      : booting && booting.provisioning === undefined
         ? {
             cpuCores: Math.min(SIM_CONFIG.resources.bootCpuCores, size.vcpus),
             memoryMb: osMb * Math.min(1, Math.max(0, 1 - booting.remaining / booting.total)),

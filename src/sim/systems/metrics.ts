@@ -15,6 +15,7 @@ import { isRunning, nodesOnVm } from '../vms';
 import { lineDetails, type LineDetails } from './queues';
 import { advanceMoney } from './money';
 import { advanceTechPoints } from './techPoints';
+import { advanceCd } from './cd';
 import { advanceReleases } from './releases';
 import { advanceUsers } from './users';
 
@@ -66,6 +67,7 @@ export function updateMetrics(state: SimState, dt: number): void {
   advanceTechPoints(state, seconds);
   advanceMoney(state, seconds);
   advanceReleases(state, seconds);
+  advanceCd(state);
   advanceUsers(state, seconds);
 
   state.metrics = { servedPerSecond: window.served / seconds, failedPerSecond: window.failed / seconds };

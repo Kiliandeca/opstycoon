@@ -105,5 +105,11 @@ These weren't explicitly decided by the owner. Keep or change them:
 - Grouping in the logical view is now an upgrade, Groups, for 5 tech points (D193).
 - A collapsed group's card is bigger: its traffic, then its dots and count on their own row (D195).
 - Every group has + and − buttons to add or remove a replica, each kind in its own way (D194, D196). Next steps, not designed yet: placement by label, node groups, autoscaling (I-170).
+- A deleted wire stays dashed until the responses still due over it are back (D197).
+- Continuous deployment, an upgrade after Rollout II: a website's app servers update on their own, one at a time (D198). Next step, not designed yet: bad releases, then checks and rollback.
+- Most releases are fixes, a patch version (D199).
 - Move I to III became Rollout I to III (D189): graceful stops, then start first, for updates, moves and stops. Updating one server at a time now pays from Rollout II.
 - Services (I-167) and requests between the player and the developers are proposals, after deploys.
+- The VM picker has two buttons on top: Random (was Auto) and New, which asks for the new VM's size (D200).
+- A new VM is provisioned for 5 s, then boots for 10 s, before its components install (D201).
+- A SQL replica shows a Promote button when its primary is down, and a promotion takes 2 s (D202).

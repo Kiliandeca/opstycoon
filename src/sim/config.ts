@@ -229,7 +229,9 @@ export const SIM_CONFIG = {
       jvm: 1.5,
       app: 0.1,
     },
-    /** Game seconds a VM takes to boot after a reboot, before its components start (D116). */
+    /** Game seconds the cloud takes to provision a new VM, before its first boot (D201). */
+    vmProvisionSeconds: 5,
+    /** Game seconds a VM takes to boot, new or rebooted, before its components start (D116, D201). */
     vmBootSeconds: 10,
     /** Game seconds a dead VM stays down before Auto reboot, once unlocked, boots it (D167). */
     vmAutoRebootSeconds: 5,
@@ -237,6 +239,10 @@ export const SIM_CONFIG = {
     vmStopSeconds: 1,
     /** Game seconds a component takes to install on a VM, before its first start (D155, D156). */
     installSeconds: 5,
+    /**
+     * Game seconds a SQL replica takes to become the primary (D202): less than restarting the dead one.
+     */
+    promoteSeconds: 2,
     /** Game seconds a moving component takes to stop on its old VM, before its install (D155). */
     moveStopSeconds: 1,
     /**
@@ -331,6 +337,8 @@ export const SIM_CONFIG = {
     everySeconds: 240,
     /** ...each time up to this share shorter or longer. */
     spreadShare: 0.25,
+    /** Share of releases that bring features, a new minor version; the others are fixes (D199). */
+    featureShare: 0.2,
     /** How long a website's app servers may run different versions before requests fail. */
     mixGraceSeconds: 60,
     /**
@@ -406,6 +414,6 @@ export const SIM_CONFIG = {
       compute: [20, 60, 150, 400],
     },
     /** Prices of the other upgrades. */
-    prices: { groups: 5, vmAutoReboot: 15, rolloutGraceful: 10, rolloutStartFirst: 80 },
+    prices: { groups: 5, vmAutoReboot: 15, rolloutGraceful: 10, cd: 25, rolloutStartFirst: 80 },
   },
 } as const;

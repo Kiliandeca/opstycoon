@@ -61,8 +61,11 @@ export function beginStart(
   const unfinished = node.starting?.installing;
   const install = options.install ? SIM_CONFIG.resources.installSeconds : (unfinished ?? 0);
   const startKind = unfinished !== undefined && node.starting ? node.starting.kind : kind;
+  // On a VM still booting (D201), it waits for the boot first: one bar over all of it (D157).
+  const hostBoot = node.vmId === null ? undefined : state.vms.get(node.vmId)?.booting;
+  const boot = (hostBoot?.provisioning ?? 0) + (hostBoot?.remaining ?? 0);
   const beforeStart = options.install
-    ? install
+    ? boot + install
     : unfinished !== undefined
       ? node.starting?.beforeStart
       : undefined;

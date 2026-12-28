@@ -44,7 +44,7 @@ describe('adding a replica (D194)', () => {
     const targets = (from: string) => [...(live(sim).outgoing.get(from) ?? [])].sort();
     expect(targets(id)).toEqual(targets('app-1'));
     expect(targets('lb')).toContain(id);
-    expect(failures(sim, 40)).toBe(0);
+    expect(failures(sim, 60)).toBe(0);
     expect(app(sim, id).metrics.servedPerSecond).toBeGreaterThan(0);
   });
 
@@ -52,11 +52,11 @@ describe('adding a replica (D194)', () => {
     const { sim, groupId } = world();
     (live(sim).nodes.get('website') as WebsiteNode).release = 2;
     app(sim, 'app-1').release = 1;
-    add(sim, groupId, 'auto');
+    add(sim, groupId, 'random');
     expect(app(sim, members(sim)?.[3] as string).release).toBe(0);
     // A tie: two on 0, two on 1.
     app(sim, 'app-2').release = 1;
-    add(sim, groupId, 'auto');
+    add(sim, groupId, 'random');
     expect(app(sim, members(sim)?.[4] as string).release).toBe(1);
   });
 
@@ -162,7 +162,7 @@ describe('replicas of the other kinds (D196)', () => {
     const { sim, groupId } = grouped(['es-1', 'es-2', 'es-3']);
     expect(add(sim, groupId)).toEqual({ ok: true });
     const id = members(sim)?.[3] as string;
-    run(sim, 40);
+    run(sim, 60);
     const cluster = [...live(sim).searchClusters.values()][0];
     expect(cluster?.members).toContain(id);
     expect(next(sim, groupId)).not.toBe(cluster?.master);

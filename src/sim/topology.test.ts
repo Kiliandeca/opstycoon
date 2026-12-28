@@ -8,12 +8,12 @@ import {
   disconnect,
   edgeIdOf,
   link,
-  promote,
   removeNode,
   setNodeUp,
   setWebsiteUsers,
   stopNode,
 } from './topology';
+import { advancePromotions, promote } from './promotion';
 
 const origin = { x: 0, y: 0 };
 
@@ -88,6 +88,7 @@ describe('node lifecycle', () => {
     link(state, db.id, second.id);
     setNodeUp(state, db.id, false);
     promote(state, second.id);
+    advancePromotions(state, 10);
     setNodeUp(state, db.id, true);
     expect(db.role).toBe('replica');
   });

@@ -62,7 +62,9 @@ export function VmCard({ selectedVmId, onClose, pinned, onTogglePin }: Props) {
             : vm.stopping
               ? 'Stopping: it boots with its new size once stopped'
               : vm.booting
-                ? 'Booting: everything on it starts once it is up'
+                ? vm.booting.provisioning !== undefined
+                  ? 'Provisioning: the cloud prepares it, then it boots'
+                  : 'Booting: everything on it starts once it is up'
                 : vm.suspended
                   ? 'Stopped by the cloud provider for debt. It costs nothing, and you can start it once you are above $0'
                   : vm.stopped
@@ -118,7 +120,7 @@ export function VmCard({ selectedVmId, onClose, pinned, onTogglePin }: Props) {
                         <span>
                           {view.running
                             ? view.typeName
-                            : view.starting
+                            : view.starting && vm.up
                               ? view.starting
                               : node.oomKilled
                                 ? 'OOM killed'
@@ -145,7 +147,7 @@ export function VmCard({ selectedVmId, onClose, pinned, onTogglePin }: Props) {
           <button
             type="button"
             className={styles.button}
-            disabled={vm.draining?.then.kind === 'stop'}
+            disabled={vm.draining?.then.kind === 'stop' || vm.booting?.provisioning !== undefined}
             title="Everything on it stops, and it stays down until you start it. It costs nothing meanwhile"
             onClick={() => simulation.dispatch({ type: 'stopVm', vmId: vm.id })}
           >
@@ -169,7 +171,7 @@ export function VmCard({ selectedVmId, onClose, pinned, onTogglePin }: Props) {
         >
           Delete
         </button>
-        {(vm.up || vm.booting || vm.stopping) && (
+        {(vm.up || vm.booting || vm.stopping) && vm.booting?.provisioning === undefined && (
           <KillButton command={{ type: 'setVmUp', vmId: vm.id, up: false }} />
         )}
       </div>

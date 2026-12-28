@@ -33,6 +33,7 @@ import {
   type EdgeId,
   type NodeId,
   type ReadonlySimState,
+  type VmSizeId,
 } from '../../sim';
 import { isComponentDrag, readComponentDrag, type ComponentDrag } from '../dragAndDrop';
 import { HostPicker } from '../panels/HostPicker';
@@ -402,9 +403,10 @@ function Diagram({ selectedNodeId, onSelectNode, pinnedNodeIds, renderCard }: Di
   );
 
   const placePending = useCallback(
-    (host: string) => {
+    (host: string, size?: VmSizeId) => {
       if (!pendingDrop) return;
-      simulation.dispatch({ type: 'addNode', ...pendingDrop.drag, position: pendingDrop.position, host });
+      const { drag, position } = pendingDrop;
+      simulation.dispatch({ type: 'addNode', ...drag, position, host, size });
       setPendingDrop(null);
     },
     [simulation, pendingDrop],

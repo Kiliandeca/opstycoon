@@ -5,7 +5,7 @@ import { formatRate } from '../presenters/format';
 import { presentGroup } from '../presenters/groupPresenter';
 import { formatVersion, pendingVersion } from '../presenters/releasePresenter';
 import { sqlRoleName } from '../presenters/nodePresenter';
-import { startProgressOf } from '../presenters/startPresenter';
+import { startProgressOf, vmTransition } from '../presenters/startPresenter';
 import { useSimulation } from '../simulation/hooks';
 import { ReplicaStepper } from '../diagram/ReplicaStepper';
 import { UpdateButton } from './UpdateButton';
@@ -103,7 +103,7 @@ export function GroupCard({ state, group, onClose, pinned, onTogglePin }: Props)
                 )
               ) : member.hostDown && (member.host?.booting || member.host?.stopping) ? (
                 <span className={styles.muted}>
-                  {member.host.name} {member.host.stopping ? 'stopping' : 'booting'}
+                  {member.host.name} {vmTransition(member.host)}
                 </span>
               ) : (
                 <RestartActionButton
@@ -161,7 +161,7 @@ export function GroupCard({ state, group, onClose, pinned, onTogglePin }: Props)
 /** A cluster member's role (D096), or an app server's version (D185), followed by " · "; empty for other kinds. */
 function memberRole(state: ReadonlySimState, node: ReadonlySimNode): string {
   if (isSql(node)) return `${sqlRoleName(node.type, node.role)} · `;
-  if (node.type === 'appServer') return `${formatVersion(node.release)} · `;
+  if (node.type === 'appServer') return `${formatVersion(node.websiteId, node.release)} · `;
   if (node.type === 'elasticsearch') return searchNodeRole(state, node.id)?.master ? 'master · ' : '';
   return '';
 }

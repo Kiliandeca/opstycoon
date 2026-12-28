@@ -37,6 +37,8 @@ How long the process takes from launch until it accepts requests, on a small VM 
 
 A cloud VM takes tens of seconds from a start or reboot until its OS is up, then its services start _(unverified)_. The game boots a VM in 10 s (D116).
 
+A new VM is first provisioned: the cloud allocates it on a host and creates its disk and network card, then it boots. Azure shows this as the provisioning state "Creating", apart from the power state, and doesn't bill compute for it; the "Starting" power state is billed ([Azure: states and billing](https://learn.microsoft.com/azure/virtual-machines/states-billing)). AWS shows "pending", not billed, until the instance is running ([AWS: instance lifecycle](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-instance-lifecycle.html)). Typical durations: tens of seconds _(unverified)_. The game takes 5 s (D201).
+
 During a boot the kernel, systemd and cloud-init keep the CPU busy, and memory climbs to the OS's idle footprint _(unverified: no measured figure found)_. Where a graph sees it depends on the source: the cloud's own CPU metric (AWS CloudWatch `CPUUtilization`) is measured by the hypervisor, so it covers the boot, while an agent on the VM (node*exporter, the CloudWatch agent) only reports once it has started, leaving a gap. The game shows the boot (D122), at 1 vCPU for the OS *(unverified)\_.
 
 The game caps Elasticsearch at 15 s (owner, 2026-12-19: 30 s felt slow). Apps start in 5 s until apps have a language (I-134).

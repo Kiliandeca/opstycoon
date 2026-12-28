@@ -1,22 +1,39 @@
 import {
+  cdOutage,
+  cdStatus,
+  isFeatureRelease,
+  isUnlocked,
   mismatchFailShare,
   pendingRelease,
   rolloutMode,
   servingReleases,
   SIM_CONFIG,
   type ReadonlySimNode,
+  type CdTrouble,
+  type NodeId,
   type ReadonlySimState,
 } from '../../sim';
 
 type WebsiteView = Extract<ReadonlySimNode, { type: 'website' }>;
 
-/** A release as a semantic version (D185): each one brings features, so it's a new minor version. */
-export const formatVersion = (release: number): string => `v1.${release}.0`;
+/** A website's release as a semantic version (D185): features make a new minor version, fixes a patch (D199). */
+export function formatVersion(websiteId: NodeId | null, release: number): string {
+  let minor = 0;
+  let patch = 0;
+  for (let n = 1; n <= release; n++) {
+    if (isFeatureRelease(websiteId ?? '', n)) {
+      minor++;
+      patch = 0;
+    } else patch++;
+  }
+  return `v1.${minor}.${patch}`;
+}
 
 /** The version an app server can be updated to, or null when it runs the latest. */
 export function pendingVersion(state: ReadonlySimState, node: ReadonlySimNode): string | null {
-  const release = node.type === 'appServer' ? pendingRelease(state, node) : null;
-  return release === null ? null : formatVersion(release);
+  if (node.type !== 'appServer') return null;
+  const release = pendingRelease(state, node);
+  return release === null ? null : formatVersion(node.websiteId, release);
 }
 
 /** What an update does to the server meanwhile, by the best rollout unlocked (D189). */
@@ -44,9 +61,9 @@ export function presentReleases(state: ReadonlySimState, website: WebsiteView): 
   const releases = servingReleases(state, website.id);
   const upToDate = releases.filter((release) => release === website.release).length;
   const older = [...new Set(releases)].filter((release) => release < website.release).sort((a, b) => a - b);
-  const versions = older.map(formatVersion).join(', ');
+  const versions = older.map((release) => formatVersion(website.id, release)).join(', ');
   return {
-    latest: formatVersion(website.release),
+    latest: formatVersion(website.id, website.release),
     running:
       releases.length === 0
         ? 'No app server answers'
@@ -66,4 +83,48 @@ function mixWarning(state: ReadonlySimState, website: WebsiteView): string {
   }
   const left = Math.max(1, Math.ceil(SIM_CONFIG.releases.mixGraceSeconds - website.mixedSeconds));
   return `Mixed versions: some requests will fail in ${left}s`;
+}
+
+const CD_TROUBLE: Readonly<Record<CdTrouble, string>> = {
+  down: 'is down',
+  outOfMemory: 'ran out of memory',
+  unhealthy: 'fails its health checks',
+};
+
+export interface CdView {
+  readonly on: boolean;
+  /** What it's doing, or null when off. */
+  readonly status: string | null;
+  /** It waits for the player to fix something. */
+  readonly paused: boolean;
+  /** Why each update still loses requests, or null. */
+  readonly outage: string | null;
+}
+
+/** A website's automatic updates (D198), or null without the CD upgrade. */
+export function presentCd(state: ReadonlySimState, website: WebsiteView): CdView | null {
+  if (!isUnlocked(state, 'cd')) return null;
+  const status = cdStatus(state, website.id);
+  const label = 'nodeId' in status ? (state.nodes.get(status.nodeId)?.label ?? '') : '';
+  const outage = cdOutage(state, website.id);
+  return {
+    on: website.autoUpdate === true,
+    paused: status.kind === 'paused',
+    status:
+      status.kind === 'off'
+        ? null
+        : status.kind === 'upToDate'
+          ? 'Waiting for the next release'
+          : status.kind === 'paused'
+            ? `Paused: ${label} ${CD_TROUBLE[status.reason]}`
+            : status.kind === 'waiting'
+              ? `Waiting for ${label} to answer again`
+              : `Next: ${label}`,
+    outage:
+      outage === 'oneServer'
+        ? 'With a single app server, the website is down for a few seconds at each update'
+        : outage === 'noBalancer'
+          ? 'An app server has no load balancer in front: its requests fail while it updates'
+          : null,
+  };
 }

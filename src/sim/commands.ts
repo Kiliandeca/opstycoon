@@ -16,7 +16,6 @@ import {
 import {
   createNode,
   moveNode,
-  promote,
   removeNode,
   renameCluster,
   setIndexReplicas,
@@ -44,11 +43,23 @@ import { startDnsOutage } from './systems/dns';
 import { runOomKiller } from './resources';
 import { beginStart } from './starts';
 import { addReplica, canAddReplica, removeReplica } from './replicas';
-import { unlearnTech, unlockTech } from './techTree';
+import { isSizeUnlocked, unlearnTech, unlockTech } from './techTree';
+import { promote } from './promotion';
 import { deployRelease } from './systems/deploys';
+import { setAutoUpdate } from './systems/cd';
 import { publishNow } from './systems/releases';
 import { canAffordVm } from './systems/money';
-import { createVm, moveVm, removeVm, renameVm, setHost, setVmSize, setVmUp, stopVm } from './vms';
+import {
+  createVm,
+  moveVm,
+  randomHosts,
+  removeVm,
+  renameVm,
+  setHost,
+  setVmSize,
+  setVmUp,
+  stopVm,
+} from './vms';
 
 /**
  * Everything the player can do to the world. The UI never mutates state directly; it dispatches
@@ -66,11 +77,13 @@ export type Command =
       /** Website: what its application needs (D051). Omitted: drawn at random, as in the sandbox. */
       readonly app?: AppNeeds;
       /**
-       * VM to run on, picked in the host picker (D035), 'new' for a new VM, or 'auto' for a random
+       * VM to run on, picked in the host picker (D035), 'new' for a new VM, or 'random' for a random
        * running VM, or a new one if none is running (D050). Required for every
        * component but a website, which runs on no VM (D039).
        */
-      readonly host?: VmId | 'new' | 'auto';
+      readonly host?: VmId | 'new' | 'random';
+      /** The size of a 'new' VM (D200), the smallest by default. Ignored for another host. */
+      readonly size?: VmSizeId;
     }
   | { readonly type: 'removeNode'; readonly nodeId: NodeId }
   | { readonly type: 'moveNode'; readonly nodeId: NodeId; readonly position: Position }
@@ -92,6 +105,7 @@ export type Command =
       readonly type: 'addReplica';
       readonly groupId: GroupId;
       readonly host: string;
+      readonly size?: VmSizeId;
       readonly position: Position;
     }
   /** Remove a member of a group, the one `replicaToRemove` names (D194). */
@@ -108,6 +122,8 @@ export type Command =
   | { readonly type: 'setWebsiteUsers'; readonly nodeId: NodeId; readonly users: number }
   /** Deploy its website's latest release on an app server (D185). */
   | { readonly type: 'deployRelease'; readonly nodeId: NodeId }
+  /** A website's app servers update on their own, with the CD upgrade (D198). */
+  | { readonly type: 'setAutoUpdate'; readonly nodeId: NodeId; readonly on: boolean }
   /** Debug: a website's developers publish their next release now (D187). */
   | { readonly type: 'publishRelease'; readonly nodeId: NodeId }
   /** A website's DNS TTL, one of the presets (D044). */
@@ -166,7 +182,7 @@ function runCommand(state: SimState, command: Command): CommandResult {
       }
       let vmId: VmId | undefined;
       if (command.componentType !== 'website') {
-        const host = pickHost(state, command.host);
+        const host = pickHost(state, command.host, command.size);
         if (!host.ok) return host;
         vmId = host.vmId;
       }
@@ -198,7 +214,7 @@ function runCommand(state: SimState, command: Command): CommandResult {
     case 'addReplica': {
       const check = canAddReplica(state, command.groupId);
       if (!check.ok) return check;
-      const host = pickHost(state, command.host);
+      const host = pickHost(state, command.host, command.size);
       return host.ok ? addReplica(state, command.groupId, command.position, host.vmId) : host;
     }
     case 'removeReplica':
@@ -223,6 +239,8 @@ function runCommand(state: SimState, command: Command): CommandResult {
       return stopVm(state, command.vmId);
     case 'deployRelease':
       return deployRelease(state, command.nodeId);
+    case 'setAutoUpdate':
+      return setAutoUpdate(state, command.nodeId, command.on);
     case 'setWebsiteUsers':
       return setWebsiteUsers(state, command.nodeId, command.users);
     case 'setWebsiteTtl':
@@ -238,7 +256,7 @@ function runCommand(state: SimState, command: Command): CommandResult {
     case 'createVm': {
       const affordable = canAffordVm(state, SIM_CONFIG.resources.defaultVmSize);
       if (!affordable.ok) return affordable;
-      createVm(state, { position: command.position });
+      createVm(state, { position: command.position, boot: true });
       return { ok: true };
     }
     case 'renameVm':
@@ -246,6 +264,9 @@ function runCommand(state: SimState, command: Command): CommandResult {
     case 'moveVm':
       return moveVm(state, command.vmId, command.position);
     case 'setVmUp':
+      // Nothing to kill before it exists (D201).
+      if (!command.up && state.vms.get(command.vmId)?.booting?.provisioning !== undefined)
+        return { ok: false, error: 'It is still being provisioned' };
       return setVmUp(state, command.vmId, command.up);
     case 'setVmSize':
       return setVmSize(state, command.vmId, command.size);
@@ -269,22 +290,31 @@ function runCommand(state: SimState, command: Command): CommandResult {
   }
 }
 
-/** The VM a new component goes to (D035, D050); undefined for a new one, which can't be had in debt (D179). */
+/**
+ * The VM a new component goes to (D035, D050), created here when it's a new one, with the size picked
+ * (D200). In debt, a new one can't be had (D179). Call it last, once nothing else can refuse.
+ */
 function pickHost(
   state: SimState,
   host: string | undefined,
-): { readonly ok: true; readonly vmId: VmId | undefined } | { readonly ok: false; readonly error: string } {
+  size: VmSizeId | undefined,
+): { readonly ok: true; readonly vmId: VmId } | { readonly ok: false; readonly error: string } {
   if (host === undefined) return { ok: false, error: 'Pick a VM to run it on' };
-  const vmId = host === 'auto' ? randomRunningVm(state) : host === 'new' ? undefined : host;
+  const vmId = host === 'random' ? randomRunningVm(state) : host === 'new' ? undefined : host;
   if (vmId !== undefined)
     return state.vms.has(vmId) ? { ok: true, vmId } : { ok: false, error: 'Unknown VM' };
-  const affordable = canAffordVm(state, SIM_CONFIG.resources.defaultVmSize);
-  return affordable.ok ? { ok: true, vmId } : affordable;
+  // 'random' with no VM running gets the smallest one.
+  const newSize = (host === 'new' ? size : undefined) ?? SIM_CONFIG.resources.defaultVmSize;
+  if (!SIM_CONFIG.resources.vmSizes.some((known) => known.id === newSize))
+    return { ok: false, error: 'Unknown VM size' };
+  if (!isSizeUnlocked(state, newSize)) return { ok: false, error: 'Unlock this size in the Tech tab first' };
+  const affordable = canAffordVm(state, newSize);
+  return affordable.ok ? { ok: true, vmId: createVm(state, { size: newSize, boot: true }).id } : affordable;
 }
 
-/** A random running VM, drawn with the world's seeded RNG; undefined (a new VM) if none is up (D050). */
+/** A random VM of `randomHosts`, drawn with the world's seeded RNG; undefined (a new VM) without any (D050). */
 function randomRunningVm(state: SimState): VmId | undefined {
-  const running = [...state.vms.values()].filter((vm) => vm.up);
-  if (running.length === 0) return undefined;
-  return running[new Rng(state.rng).int(running.length)]?.id;
+  const hosts = randomHosts(state);
+  if (hosts.length === 0) return undefined;
+  return hosts[new Rng(state.rng).int(hosts.length)]?.id;
 }

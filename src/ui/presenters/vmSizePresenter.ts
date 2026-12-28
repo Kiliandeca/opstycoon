@@ -1,5 +1,6 @@
 import {
   canAffordResize,
+  canAffordVm,
   isSizeUnlocked,
   sizeTechId,
   techEntry,
@@ -37,8 +38,8 @@ const FAMILY_TITLE: Readonly<Record<VmFamily, string>> = {
   compute: 'Compute optimized',
 };
 
-/** The size cards (D121), one group per Azure family, locked sizes greyed (D164). */
-export function presentVmSizes(state: ReadonlySimState, current: VmSizeId): VmSizeGroup[] {
+/** The size cards (D121), one group per Azure family, locked sizes greyed (D164). `current` is null for a new VM (D200). */
+export function presentVmSizes(state: ReadonlySimState, current: VmSizeId | null): VmSizeGroup[] {
   return (['general', 'memory', 'compute'] as const).map((family) => ({
     family,
     title: FAMILY_TITLE[family],
@@ -55,7 +56,7 @@ export function presentVmSizes(state: ReadonlySimState, current: VmSizeId): VmSi
   }));
 }
 
-function refusalOf(state: ReadonlySimState, current: VmSizeId, size: VmSizeId): string | null {
-  const result = canAffordResize(state, current, size);
+function refusalOf(state: ReadonlySimState, current: VmSizeId | null, size: VmSizeId): string | null {
+  const result = current === null ? canAffordVm(state, size) : canAffordResize(state, current, size);
   return result.ok ? null : result.error;
 }

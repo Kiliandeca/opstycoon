@@ -27,6 +27,13 @@ describe('VM size cards (D121, D164)', () => {
     expect(unlocked.find((option) => option.id === '2c-8g')?.locked).toBe(false);
   });
 
+  it('offers the unlocked sizes for a new VM, none being current (D200)', () => {
+    const sim = new Simulation({ seed: 1, scenario: emptyScenario });
+    const options = presentVmSizes(sim.getState(), null).flatMap((group) => group.options);
+    expect(options.some((option) => option.current)).toBe(false);
+    expect(options.filter((option) => !option.locked).map((option) => option.id)).toEqual(['1c-2g']);
+  });
+
   it('never locks the size a VM already has', () => {
     const sim = new Simulation({ seed: 1, scenario: emptyScenario });
     const options = presentVmSizes(sim.getState(), '4c-8g').flatMap((group) => group.options);

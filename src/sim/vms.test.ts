@@ -3,8 +3,9 @@ import { SIM_CONFIG } from './config';
 import { emptyScenario } from './scenarios/starter';
 import { Simulation } from './simulation';
 import { createSave, parseSave } from './save';
-import { run, runAndCollect, runUntilStarted, starterSim, testSimulation } from './testing';
-import type { SimState } from './types';
+import { giveTechPoints, run, runAndCollect, runUntilStarted, starterSim, testSimulation } from './testing';
+import type { SimState, VmSizeId } from './types';
+import { vmUsage } from './resources';
 import { isRunning } from './vms';
 
 const origin = { x: 0, y: 0 };
@@ -37,6 +38,73 @@ describe('VMs (D033 to D039)', () => {
     ).toBe(false);
     // A website needs no host (D039).
     expect(sim.dispatch({ type: 'addNode', componentType: 'website', position: origin }).ok).toBe(true);
+  });
+
+  it('creates a new VM with the size picked, if it is unlocked (D200)', () => {
+    const sim = new Simulation({ seed: 1, scenario: emptyScenario });
+    const add = (size?: VmSizeId) =>
+      sim.dispatch({ type: 'addNode', componentType: 'redis', position: origin, host: 'new', size });
+    expect(add('2c-8g').ok).toBe(false);
+    // A refusal leaves nothing behind.
+    expect(sim.getState().vms.size).toBe(0);
+    expect(sim.getState().nodes.size).toBe(0);
+    giveTechPoints(sim);
+    sim.dispatch({ type: 'unlockTech', techId: 'vm2' });
+    expect(add('2c-8g').ok).toBe(true);
+    expect(add().ok).toBe(true);
+    expect([...sim.getState().vms.values()].map((vm) => vm.size)).toEqual([
+      '2c-8g',
+      SIM_CONFIG.resources.defaultVmSize,
+    ]);
+  });
+
+  describe('a new VM (D201)', () => {
+    const { vmProvisionSeconds, vmBootSeconds, installSeconds, startSeconds } = SIM_CONFIG.resources;
+    const placed = () => {
+      const sim = testSimulation({ seed: 1, scenario: emptyScenario });
+      sim.dispatch({ type: 'addNode', componentType: 'redis', position: origin, host: 'new' });
+      const [vm] = sim.getState().vms.values();
+      const [node] = sim.getState().nodes.values();
+      if (!vm || !node) throw new Error('nothing placed');
+      return { sim, vm, node };
+    };
+
+    it('is provisioned, then boots, before its component installs and starts', () => {
+      const { sim, vm, node } = placed();
+      expect(vm).toMatchObject({ up: false, booting: { provisioning: vmProvisionSeconds } });
+      // Nothing runs on it yet, not even its OS.
+      expect(vmUsage(sim.getState(), vm.id)).toMatchObject({ os: { cpuCores: 0, memoryMb: 0 } });
+      run(sim, vmProvisionSeconds + 1);
+      expect(vm.up).toBe(false);
+      expect(vm.booting?.provisioning).toBeUndefined();
+      expect(vmUsage(sim.getState(), vm.id)?.os.cpuCores).toBeGreaterThan(0);
+      expect(node.starting?.installing).toBe(installSeconds);
+      run(sim, vmBootSeconds);
+      expect(vm.up).toBe(true);
+      expect(node.starting?.installing).toBeLessThan(installSeconds);
+      expect(isRunning(sim.getState(), node)).toBe(false);
+      run(sim, installSeconds + startSeconds.redis + 0.5);
+      expect(isRunning(sim.getState(), node)).toBe(true);
+    });
+
+    it('can be resized while provisioned, without starting over, but not stopped or killed', () => {
+      const { sim, vm } = placed();
+      run(sim, 2);
+      const left = vm.booting?.provisioning;
+      expect(sim.dispatch({ type: 'stopVm', vmId: vm.id }).ok).toBe(false);
+      expect(sim.dispatch({ type: 'setVmUp', vmId: vm.id, up: false }).ok).toBe(false);
+      expect(sim.dispatch({ type: 'setVmSize', vmId: vm.id, size: '2c-8g' }).ok).toBe(true);
+      expect(vm.size).toBe('2c-8g');
+      expect(vm.booting?.provisioning).toBe(left);
+    });
+
+    it('is not provisioned again by a reboot', () => {
+      const { sim, vm } = placed();
+      runUntilStarted(sim);
+      sim.dispatch({ type: 'setVmUp', vmId: vm.id, up: false });
+      sim.dispatch({ type: 'setVmUp', vmId: vm.id, up: true });
+      expect(vm.booting).toEqual({ remaining: vmBootSeconds, total: vmBootSeconds });
+    });
   });
 
   it('takes down everything on a killed VM, and brings it back on reboot (shared fate, D038)', () => {
@@ -115,6 +183,7 @@ describe('VMs (D033 to D039)', () => {
     runUntilStarted(sim);
     sim.dispatch({ type: 'setVmUp', vmId: 'vm-db', up: false });
     sim.dispatch({ type: 'promote', nodeId: 'pg-2' });
+    run(sim, SIM_CONFIG.resources.promoteSeconds + 0.1);
     sim.dispatch({ type: 'setVmUp', vmId: 'vm-db', up: true });
     const pg1 = sim.getState().nodes.get('pg-1');
     expect(pg1?.type === 'postgres' && pg1.role).toBe('replica');
@@ -150,10 +219,10 @@ describe('VMs (D033 to D039)', () => {
     expect(new Set(positions).size).toBe(positions.length);
   });
 
-  describe('Auto host (D050)', () => {
+  describe('Random host (D050, D200)', () => {
     const addRedis = (sim: Simulation) => {
       expect(
-        sim.dispatch({ type: 'addNode', componentType: 'redis', position: origin, host: 'auto' }).ok,
+        sim.dispatch({ type: 'addNode', componentType: 'redis', position: origin, host: 'random' }).ok,
       ).toBe(true);
       return [...sim.getState().nodes.values()].at(-1) ?? never();
     };
@@ -175,7 +244,9 @@ describe('VMs (D033 to D039)', () => {
       const before = sim.getState().vms.size;
       const node = addRedis(sim);
       expect(sim.getState().vms.size).toBe(before + 1);
-      expect(sim.getState().vms.get(node.vmId ?? never())?.up).toBe(true);
+      expect(sim.getState().vms.get(node.vmId ?? never())?.booting).toBeDefined();
+      // The next one goes to that VM, on its way up, not to another new one (D201).
+      expect(addRedis(sim).vmId).toBe(node.vmId);
     });
 
     it('is deterministic for a given seed', () => {

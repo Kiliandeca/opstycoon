@@ -9,6 +9,7 @@ export function createEmptyState(seed: number): SimState {
     rng: createRngState(seed),
     nodes: new Map(),
     edges: new Map(),
+    closingEdges: new Map(),
     vms: new Map(),
     groups: new Map(),
     unlocked: new Set(),
@@ -66,6 +67,7 @@ export function createEmptyState(seed: number): SimState {
 export function clearWorld(state: SimState): void {
   state.nodes.clear();
   state.edges.clear();
+  state.closingEdges.clear();
   state.vms.clear();
   state.ids.nextVm = 0;
   state.groups.clear();

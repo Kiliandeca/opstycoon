@@ -47,10 +47,11 @@ export interface TechEntry {
 /** An entry as written: its tier comes from its parent's. */
 type Draft = Omit<TechEntry, 'tier' | 'price'> & { readonly sameRing?: boolean };
 
-/** The upgrades that change the engine today: the better rollouts (D189), the VM sizes (D164), auto reboot (D167) and groups (D193). */
+/** The upgrades that change the engine today: the better rollouts (D189), continuous deployment (D198), the VM sizes (D164), auto reboot (D167) and groups (D193). */
 export type UpgradeId =
   | 'rolloutGraceful'
   | 'rolloutStartFirst'
+  | 'cd'
   | 'vmAutoReboot'
   | 'groups'
   | `vm${2 | 3 | 4 | 5 | 6}`
@@ -100,6 +101,14 @@ export const TECH_TREE: readonly TechEntry[] = withTiers([
     'rollouts',
     'Rollout III',
     'An update or a move starts the new copy while the old one serves, then switches. No downtime, but it needs room for both.',
+    'upgrade',
+  ),
+  entry(
+    'cd',
+    'rolloutGraceful',
+    'rollouts',
+    'Continuous deployment',
+    'A website can update its app servers on its own, one at a time. Turn it on in its card.',
     'upgrade',
   ),
 

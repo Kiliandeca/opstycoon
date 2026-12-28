@@ -51,6 +51,8 @@ export function newClusterName(state: View): string {
 export function joinCluster(state: SimState, node: SqlNode, cluster: string): void {
   const hasPrimary = clusterMembers(state, cluster).some((db) => db.id !== node.id && db.role === 'primary');
   node.cluster = cluster;
+  // It follows another cluster now: a promotion in progress no longer makes sense.
+  delete node.promoting;
   if (hasPrimary) node.role = 'replica';
   markChanged(state, node);
 }

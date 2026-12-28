@@ -14,6 +14,23 @@ const links = (sim: Simulation) =>
       replica: (edge.data as { replica: string }).replica,
     }));
 
+describe('deleted wires (D197)', () => {
+  const dashed = (sim: Simulation) =>
+    syncFlowEdges([], sim.getState()).filter((edge) => edge.type === 'stale');
+
+  it('are drawn dashed while in use, once per collapsed group', () => {
+    const sim = testSimulation({ seed: 42, scenario: starterScenario });
+    for (let i = 0; i < 1200; i++) sim.step();
+    expect(sim.dispatch({ type: 'group', items: ['app-1', 'app-2'] })).toEqual({ ok: true });
+    const groupId = [...sim.getState().groups.keys()][0] as string;
+    // Deletes both members' wires (D065).
+    sim.dispatch({ type: 'disconnect', edgeId: 'lb->app-1' });
+    expect(dashed(sim).map(({ source, target }) => [source, target])).toEqual([['lb', groupId]]);
+    for (let i = 0; i < 1200; i++) sim.step();
+    expect(dashed(sim)).toHaveLength(0);
+  });
+});
+
 describe('cluster lines of collapsed groups (D096)', () => {
   it('hides lines inside a collapsed group and draws lines to the outside from the stack', () => {
     const sim = testSimulation({ seed: 42, scenario: starterScenario });

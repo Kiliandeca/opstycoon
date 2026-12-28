@@ -20,7 +20,7 @@ import type {
 import { copyClusterData } from './databases';
 import { isElasticsearch, newSearchClusterName } from './search';
 import { dropFromGroup } from './groupMembership';
-import { createVm, demoteIfOtherPrimary, isRunning } from './vms';
+import { createVm, demoteIfOtherPrimary } from './vms';
 
 export type Result = { readonly ok: true } | { readonly ok: false; readonly error: string };
 
@@ -166,6 +166,7 @@ export function connect(state: SimState, source: NodeId, target: NodeId): Result
   const from = state.nodes.get(source);
   const edge: Edge = { id: edgeIdOf(source, target), source, target };
   state.edges.set(edge.id, edge);
+  state.closingEdges.delete(edge.id);
   state.outgoing.set(source, [...(state.outgoing.get(source) ?? []), target]);
   if (from?.type === 'loadBalancer') {
     from.backends[target] = { healthy: true, consecutiveFailures: 0, consecutiveSuccesses: 0 };
@@ -321,6 +322,10 @@ export function setIndexReplicas(
   return OK;
 }
 
+/**
+ * Delete a wire. No new request takes it; those already sent over it finish, and it's drawn dashed
+ * until their responses are back (D197).
+ */
 export function disconnect(state: SimState, edgeId: EdgeId): Result {
   const edge = state.edges.get(edgeId);
   if (!edge) return error('Unknown wire');
@@ -334,11 +339,8 @@ export function disconnect(state: SimState, edgeId: EdgeId): Result {
     from.backends = Object.fromEntries(Object.entries(from.backends).filter(([id]) => id !== edge.target));
     markChanged(state, from);
   }
-  // Packets in flight on this wire (in either direction) are lost.
-  state.packets = state.packets.filter(
-    (p) =>
-      !((p.from === edge.source && p.to === edge.target) || (p.from === edge.target && p.to === edge.source)),
-  );
+  // Forgotten in the next step if nothing is using it.
+  state.closingEdges.set(edgeId, edge);
   markTopologyChanged(state);
   return OK;
 }
@@ -356,6 +358,8 @@ export function removeNode(
   state.packets = state.packets.filter((p) => p.from !== nodeId && p.to !== nodeId);
   state.searchPackets = state.searchPackets.filter((p) => p.from !== nodeId && p.to !== nodeId);
   state.outcomes = state.outcomes.filter((o) => o.nodeId !== nodeId);
+  for (const { id, source, target } of [...state.closingEdges.values()])
+    if (source === nodeId || target === nodeId) state.closingEdges.delete(id);
   state.nodes.delete(nodeId);
   dropFromGroup(state, nodeId, options.keepGroup);
   // A deleted website's app servers stay, with no application (D021).
@@ -451,27 +455,5 @@ export function renameCluster(state: SimState, nodeId: NodeId, name: string): Re
     db.cluster = clean;
     markChanged(state, db);
   }
-  return OK;
-}
-
-/**
- * Manual promotion (D031), like `pg_ctl promote` or MySQL's `STOP REPLICA; RESET REPLICA ALL` and
- * turning off `super_read_only` (D051): a running replica becomes its cluster's primary.
- * Any other primary of the cluster becomes a replica: if it's running, this is a switchover; if
- * it's down, it will come back as a replica when repaired.
- */
-export function promote(state: SimState, nodeId: NodeId): Result {
-  const node = state.nodes.get(nodeId);
-  if (!node) return error('Unknown node');
-  if (!isSql(node)) return error('Only a SQL replica can be promoted');
-  if (!isRunning(state, node)) return error(`${node.label} is down`);
-  if (node.role === 'primary') return error(`${node.label} is already the primary`);
-  for (const db of clusterMembers(state, node.cluster)) {
-    if (db.role !== 'primary') continue;
-    db.role = 'replica';
-    markChanged(state, db);
-  }
-  node.role = 'primary';
-  markChanged(state, node);
   return OK;
 }

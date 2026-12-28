@@ -115,8 +115,12 @@ export function hopEndpoints(
     const end = borderPoint(drawnAt(to), boxCenter(drawnAt(from)));
     return { start, end, protocol: 'elasticsearch', reversed: false, straight: true };
   }
-  // A website only sends forward, even along a deleted record's ghost path (D041).
-  if (from.type === 'website' || hasEdge(state, fromId, toId)) {
+  // A website only sends forward, even along a deleted record's ghost path (D041). A request sent
+  // over a wire deleted since goes on along its dashed line (D197).
+  const closing = [...state.closingEdges.values()].some(
+    (edge) => edge.source === fromId && edge.target === toId,
+  );
+  if (from.type === 'website' || hasEdge(state, fromId, toId) || closing) {
     const protocol = getDefinition(to.type).input ?? 'http';
     return {
       start: outputPoint(drawnAt(from), nodeOutputs(state, from), protocol),
