@@ -340,6 +340,13 @@ export const SIM_CONFIG = {
     /** Crashes a minute of one component, by how many releases it is behind: 0, 1, 2, then 3 or more. */
     crashesPerMinute: [0, 0, 0.1, 0.2],
   },
+  /** VMs that fail on their own (D204). First values to tune. */
+  vmFailures: {
+    /** Game seconds between two failures of one VM, on average, whatever its size or load. */
+    everySeconds: 3600,
+    /** They begin the first time the player runs this many VMs, so a beginner's only server is safe. */
+    fromVms: 3,
+  },
   /** New versions of the apps, which the player deploys (D185). First values to tune. */
   releases: {
     /** Seconds between two releases of a website's app, on average... */

@@ -19,6 +19,8 @@ export function createEmptyState(seed: number): SimState {
     providerStopIn: null,
     software: firstSoftware(),
     usersFixed: false,
+    vmFailures: false,
+    vmsNeverFail: false,
     billing: { samples: [], names: {} },
     outgoing: new Map(),
     packets: [],
@@ -102,6 +104,7 @@ export function clearWorld(state: SimState): void {
   state.techPoints = 0;
   state.money = SIM_CONFIG.money.start;
   state.providerStopIn = null;
+  state.vmFailures = false;
   state.software = firstSoftware();
   state.billing = { samples: [], names: {} };
   for (const type of Object.keys(state.ids.perType) as (keyof typeof state.ids.perType)[]) {

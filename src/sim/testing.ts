@@ -37,7 +37,7 @@ export function starterSim(seed = TEST_SEED): Simulation {
 
 /**
  * A simulation as most tests were written for, before VMs started at the smallest size (D164):
- * every VM size and groups (D193) unlocked, users who don't come and go (D182), tech points to spare, and VMs of the smallest size at 2 vCPU / 8 GB. A test about sizes or
+ * every VM size and groups (D193) unlocked, users who don't come and go (D182), VMs that never fail on their own (D204), tech points to spare, and VMs of the smallest size at 2 vCPU / 8 GB. A test about sizes or
  * the tech tree builds a `Simulation` directly.
  */
 export function testSimulation(options: ConstructorParameters<typeof Simulation>[0]): Simulation {
@@ -45,6 +45,7 @@ export function testSimulation(options: ConstructorParameters<typeof Simulation>
   giveTechPoints(sim);
   giveMoney(sim);
   fixUsers(sim);
+  keepVmsUp(sim);
   for (const tech of TECH_TREE) {
     const given = tech.theme === 'vms' || tech.theme === 'groups';
     if (given && tech.status === 'upgrade' && tech.id !== 'vmAutoReboot')
@@ -68,6 +69,11 @@ export function giveMoney(sim: Simulation, money = 1_000_000): void {
 /** Keep every website's users as they are set (D182), for measuring at a steady load. */
 export function fixUsers(sim: Simulation): void {
   (sim.getState() as SimState).usersFixed = true;
+}
+
+/** No VM fails on its own (D204), for tests and measures that aren't about it. */
+export function keepVmsUp(sim: Simulation): void {
+  (sim.getState() as SimState).vmsNeverFail = true;
 }
 
 /** Run the simulation for `seconds` and return every outcome that happened, in order. */

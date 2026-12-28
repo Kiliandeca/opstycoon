@@ -261,6 +261,7 @@ export function advanceBoots(state: SimState, dt: number): void {
     booting.remaining -= dt;
     if (booting.remaining > 1e-9) continue;
     delete vm.booting;
+    delete vm.failed;
     vm.up = true;
     // Everything that was running on it starts again (D109); what crashed on its own stays down.
     for (const node of nodesOnVm(state, vm.id)) {

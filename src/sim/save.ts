@@ -73,6 +73,8 @@ export interface SavedWorld {
   readonly providerStopIn: number | null;
   /** Each software's releases (D203). Saves from before start at the first. */
   readonly software: SimState['software'];
+  /** Whether VMs may fail on their own (D204). Saves from before begin like a new world. */
+  readonly vmFailures: boolean;
   readonly outcomes: readonly Outcome[];
   readonly metrics: GlobalMetrics;
   readonly metricsWindow: SimState['metricsWindow'];
@@ -105,6 +107,7 @@ export function createSave(state: SimState): SaveFile {
     money: state.money,
     providerStopIn: state.providerStopIn,
     software: state.software,
+    vmFailures: state.vmFailures,
     outcomes: state.outcomes,
     metrics: state.metrics,
     metricsWindow: state.metricsWindow,
@@ -151,6 +154,7 @@ export function parseSave(text: string): ParseResult {
   world = fillMoney(world);
   world = fillReleases(world);
   world = fillSoftware(world);
+  world = { ...world, vmFailures: world.vmFailures === true };
   return {
     ok: true,
     save: { format: SAVE_FORMAT, version: SAVE_VERSION, world: world as unknown as SavedWorld },
@@ -445,6 +449,7 @@ export function restoreSave(state: SimState, save: SaveFile): void {
   state.money = world.money;
   state.providerStopIn = world.providerStopIn;
   state.software = world.software;
+  state.vmFailures = world.vmFailures;
   state.billing = { samples: [], names: {} };
   state.outcomes = [...world.outcomes];
   state.metrics = world.metrics;

@@ -84,7 +84,8 @@ function VmNodeView({ data, selected }: NodeProps<VmFlowNode>) {
             ? 'draining'
             : vm.up
               ? 'running'
-              : (vmTransition(vm) ?? (vm.suspended || vm.stopped ? 'stopped' : 'down'))}
+              : (vmTransition(vm) ??
+                (vm.suspended || vm.stopped ? 'stopped' : vm.failed ? 'failed' : 'down'))}
         </span>
         {vm.up && vm.draining?.then.kind !== 'stop' && (
           <ActionButton

@@ -74,6 +74,10 @@ export function HelpPopup() {
           first, promote it, then update the old primary.
         </li>
         <li>
+          From your third VM on, any VM can fail on its own, about once an hour each. Everything on it is down
+          until you reboot it, so spread replicas over several VMs. The Auto reboot upgrade does it for you.
+        </li>
+        <li>
           Each website has its own app server tile. Its app needs Postgres or MySQL, and maybe Redis as a
           cache or a data store: click the website to see which.
         </li>

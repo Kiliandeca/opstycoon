@@ -71,6 +71,8 @@ The tree is the **Tech** tab, next to Logical and Infrastructure ([D163](DECISIO
 
 The VM theme unlocks VM sizes ([D164](DECISIONS.md)): Virtual Machine (1 vCPU / 2 GB) → II to VI, general purpose (2 / 8 up to 32 / 128); from VM II, on VM III's ring, Memory optimized I to IV (2 / 16 up to 16 / 128) and Compute optimized I to IV (4 / 8 up to 32 / 64), a way to 4 vCPU without VM III, matching Azure's Dsv5, Esv5 and Fsv2. Every VM starts at the smallest size, so a player's first unlock is VM II.
 
+**VMs fail on their own** ([D204](DECISIONS.md)): each running VM about once an hour, from the first time the player runs 3 of them. Several can be down at once. Everything on it is down until it's rebooted, so replicas belong on different VMs.
+
 **Auto reboot**, also in the VM theme, reboots a dead VM on its own after 5 s down; the player can still reboot it sooner ([D167](DECISIONS.md)).
 
 **Groups**, a branch of its own from the center, unlocks grouping in the logical view for 5 tech points ([D193](DECISIONS.md)). Groups that already exist keep working without it.

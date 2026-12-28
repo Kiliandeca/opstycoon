@@ -70,8 +70,10 @@ export function VmCard({ selectedVmId, onClose, pinned, onTogglePin }: Props) {
                   : vm.stopped
                     ? 'Stopped: everything on it is down until you start it. It costs nothing meanwhile'
                     : rebootsIn !== null
-                      ? `Down: it reboots on its own in ${rebootsIn}s`
-                      : 'Down: everything on it is down'}
+                      ? `${vm.failed ? 'Failed' : 'Down'}: it reboots on its own in ${rebootsIn}s`
+                      : vm.failed
+                        ? 'Failed: like any server, a VM can fail on its own. Everything on it is down until you reboot it'
+                        : 'Down: everything on it is down'}
       </p>
 
       <CardTabs tabs={VM_TABS} active={tab} onChange={setTab}>

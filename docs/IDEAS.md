@@ -656,6 +656,47 @@ So MySQL is simpler for one website, and Postgres costs more setup but gets chea
 
 **To settle:** whether a crashed server stays down or restarts by itself; whether Rollout II and III apply to these.
 
+### I-174: VMs that fail on their own (LLM idea, asked for by the owner, 2026-12-28)
+
+**Status:** **Accepted (D204)**. The alternatives, "Later" and tech points stay proposed. The owner: "Do we have random failure for node and databases already?", then "Yes, write the proposal for random VM failures". Builds on D116 (reboot), D167 (auto reboot), D202 (Promote) and D203 (crashes of outdated software); covers "Node hardware failure" in I-041.
+
+**Today** a VM only goes down when the player stops or kills it, or for debt. A player who keeps software updated and VMs large enough never has a surprise, so replicas and Auto reboot have little to protect against.
+
+**LLM proposal: every running VM has the same small chance to fail, whatever its size or load.**
+
+1. **How often:** once an hour of game time per VM on average. The more VMs, the more often one fails, as in a real fleet:
+
+   | VMs | A failure about every |
+   | --- | --------------------- |
+   | 3   | 20 min                |
+   | 6   | 10 min                |
+   | 12  | 5 min                 |
+   | 20  | 3 min                 |
+
+   A VM down about 20 s each time is up 99.4% of the time, close to the 99.5% AWS promises for a single instance ([research/vm-recovery.md](research/vm-recovery.md)). Real VMs fail far less often, but game time is compressed.
+
+2. **What happens:** the same as Kill today. Everything on the VM stops at once, and load balancers notice through their health checks. Nothing on its disk is lost.
+3. **How it comes back:** the player clicks Reboot, and it boots in 10 s, then its components start. With **Auto reboot** it does so on its own after 5 s. A replica of a dead primary can be promoted meanwhile.
+4. **When it starts:** the first time the player runs **3 VMs**, and it stays on from then, so deleting a VM doesn't switch it off. A beginner's only server never dies from bad luck.
+5. **One at a time** (**rejected** by the owner: several VMs can fail at the same time, with no limit): no new failure while a VM that failed is still down or booting. Losing a primary and its replica together would feel unfair (I-137).
+6. **What the player sees:** the VM shows "failed" instead of "down", so it's clear they didn't cause it.
+
+**No warning comes first.** I-137 says failures without one should stay rare. The defense is the design: spread replicas over several VMs.
+
+**Alternatives:**
+
+- **Two kinds of failure:** most are an OS crash, fixed by a reboot; about 1 in 5 is a dead host, where the VM must move to other hardware and takes longer. Realistic, and a good second step, since it's the case where waiting for the reboot is worse than promoting.
+- **Failures on a schedule**, one every 10 minutes whatever the fleet. Easier to balance, but a bigger fleet would then be safer per VM, which is the opposite of real life.
+- **Overloaded VMs fail more.** Rejected by the LLM: full CPU makes a real VM slow, it doesn't kill it, and lack of memory is already covered by the OOM killer.
+
+**Later:** failures of a whole zone or rack (I-041), and warnings before some of them (I-137).
+
+**To settle:**
+
+- The rate, and whether 3 VMs is the right start.
+- Whether repairing one pays **tech points** now. D174 already says solved incidents pay, less each time, and was waiting for this. The amounts are open; the example in I-163 is 5, 3, 2, 1, then nothing.
+- Whether the balance report should include failures. LLM recommendation: no, keep its runs free of them so its targets stay stable, and test failures apart.
+
 ### I-012: Request types with dependencies
 
 Status: Proposed
@@ -758,7 +799,7 @@ Each incident has a trigger (random, load-based or config-based), symptoms (visi
 Status: Proposed
 | Incident | Trigger | Lesson |
 |---|---|---|
-| Node hardware failure | random | SPOF, health checks |
+| Node hardware failure (built, D204) | random | SPOF, health checks |
 | AZ outage | random | Multi-AZ, quorum placement |
 | Front-page spike | event | Autoscaling, cache, CDN |
 | Disk full (logs) | time and load | Log rotation |

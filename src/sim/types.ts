@@ -566,6 +566,8 @@ export interface Vm {
    * meanwhile (D188).
    */
   stopped?: boolean;
+  /** Set when it failed on its own (D204), until it's up again. */
+  failed?: boolean;
   /** Bumped whenever something visible about this VM changes. */
   rev: number;
 }
@@ -821,6 +823,10 @@ export interface SimState {
   providerStopIn: number | null;
   /** Websites keep the users they are given (D182): for the balance report and tests. Not saved. */
   usersFixed: boolean;
+  /** Whether VMs may fail on their own (D204): from the first time the player ran enough of them. */
+  vmFailures: boolean;
+  /** VMs never fail on their own (D204): for the balance report and tests. Not saved. */
+  vmsNeverFail: boolean;
   /** Costs and income over time, for the Billing tab (D180). Kept with the graphs' history, not saved. */
   billing: Billing;
   /** Messages inside Elasticsearch clusters (D088). */

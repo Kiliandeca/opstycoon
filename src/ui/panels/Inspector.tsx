@@ -350,7 +350,8 @@ function HostControl({
         </p>
       ) : !host.up ? (
         <p className={styles.danger}>
-          {host.name} is {host.stopped ? 'stopped' : 'down'}, so {node.label} is too.
+          {host.name} {host.stopped ? 'is stopped' : host.failed ? 'failed' : 'is down'}, so {node.label} is
+          down too.
           {rebootsIn !== null && ` It reboots on its own in ${rebootsIn}s.`}{' '}
           <RestartActionButton
             className={styles.button}

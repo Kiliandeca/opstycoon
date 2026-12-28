@@ -1701,3 +1701,18 @@ _(The Move entries became Rollout I to III: D189.)_
   - The card has a Version section that says what an old version risks. A new component or replica comes with the latest version. A crashed one restarts on its old version, then can be updated.
   - A debug button in the card publishes the next version.
 - **Not decided yet:** security breaches, automatic updates for these, a penalty for the wrong order, major versions.
+
+## D204: VMs fail on their own (2026-12-28)
+
+- **Decision:** every running VM can fail at random (I-174).
+  - **About once an hour** of game time per VM, whatever its size or load, so a bigger fleet sees failures more often.
+  - Everything on it stops, as with Kill. It stays down until the player reboots it, or Auto reboot does (D167). Nothing on its disk is lost.
+  - Failures begin **the first time the player runs 3 VMs**, and stay on from then. A beginner's only server is safe.
+  - **No limit on how many are down at once** (the owner's choice, over one at a time): each VM fails on its own, so a primary and its replica can be lost together.
+  - The VM shows **"failed"** instead of "down", so the player knows they didn't cause it.
+- **Why:** the owner approved the proposal (2026-12-28). A player who kept everything updated and well sized never had a surprise, so replicas, Promote and Auto reboot had little to protect against. At about 20 s down each time, a VM is up 99.4% of the time, close to what clouds promise for a single one ([research/vm-recovery.md](research/vm-recovery.md)).
+- **Settled during implementation (to review):**
+  - A failed VM still costs money while it's down: the player hasn't stopped it (D188).
+  - A world saved before this starts counting at its first moment with 3 running VMs. Clearing the world starts over.
+  - The balance report runs without failures, so its targets stay stable.
+- **Not decided yet:** tech points for repairing one (D174), dead hosts that take longer to come back, whole zones failing.

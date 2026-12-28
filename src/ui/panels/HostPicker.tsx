@@ -159,7 +159,11 @@ function HostStep({ componentName, onPick, onCancel }: HostStepProps) {
                 {vm.booting || vm.stopping ? (
                   <span className={styles.bootingTag}>{vmTransition(vm)}</span>
                 ) : (
-                  !vm.up && <span className={styles.downTag}>{vm.stopped ? 'stopped' : 'down'}</span>
+                  !vm.up && (
+                    <span className={styles.downTag}>
+                      {vm.stopped ? 'stopped' : vm.failed ? 'failed' : 'down'}
+                    </span>
+                  )
                 )}
               </span>
               <span className={styles.contents}>{vmContents(state, vm)}</span>
