@@ -2,6 +2,12 @@
 
 A browser game about DevOps and cloud engineering. Plug realistic infrastructure components together (domain, load balancer, servers, databases, Redis, Elasticsearch...), survive incidents, and scale with growing traffic.
 
+![Three websites in the logical view: requests flow through load balancers and app servers to Postgres, MySQL, Redis and Elasticsearch](screenshots/logical.png)
+
+| Infrastructure                                                                                             | Tech                                                                       | Billing                                                                              |
+| ---------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| ![The VMs with their CPU and memory use, one of them failed and rebooting](screenshots/infrastructure.png) | ![The tech tree, with unlocked and planned upgrades](screenshots/tech.png) | ![Income, server costs and profit over the last 10 minutes](screenshots/billing.png) |
+
 The design is decided by a human, step by step. LLMs propose (see [CLAUDE.md](CLAUDE.md)).
 
 **Status:** first playable iteration: a free sandbox with websites (users that generate traffic), load balancers, app servers, Redis and Postgres, including health checks, Postgres replication links and manual failover.
