@@ -1,7 +1,11 @@
+import { formatSoftwareVersion } from './softwarePresenter';
 import {
+  canRunBeside,
   cdOutage,
   cdStatus,
   isFeatureRelease,
+  isSoftware,
+  isSql,
   isUnlocked,
   mismatchFailShare,
   pendingRelease,
@@ -29,15 +33,29 @@ export function formatVersion(websiteId: NodeId | null, release: number): string
   return `v1.${minor}.${patch}`;
 }
 
-/** The version an app server can be updated to, or null when it runs the latest. */
+/** The version a component can be updated to, or null when it runs the latest. */
 export function pendingVersion(state: ReadonlySimState, node: ReadonlySimNode): string | null {
-  if (node.type !== 'appServer') return null;
   const release = pendingRelease(state, node);
-  return release === null ? null : formatVersion(node.websiteId, release);
+  if (release === null) return null;
+  if (isSoftware(node)) return formatSoftwareVersion(node.type, release);
+  return node.type === 'appServer' ? formatVersion(node.websiteId, release) : null;
 }
 
-/** What an update does to the server meanwhile, by the best rollout unlocked (D189). */
-export function updateEffect(state: ReadonlySimState): string {
+/** What an update does to the component meanwhile, by the best rollout unlocked (D189). */
+export function updateEffect(state: ReadonlySimState, node: ReadonlySimNode): string {
+  const effect = rolloutEffect(state, node);
+  const replicas =
+    isSql(node) &&
+    node.role === 'primary' &&
+    [...state.nodes.values()].some(
+      (other) => isSql(other) && other.id !== node.id && other.cluster === node.cluster,
+    );
+  return replicas ? `${effect}. Promote an updated replica first to keep serving` : effect;
+}
+
+function rolloutEffect(state: ReadonlySimState, node: ReadonlySimNode): string {
+  if (!canRunBeside(node) && rolloutMode(state) !== 'stopFirst')
+    return 'It finishes its requests, then restarts on the new version';
   switch (rolloutMode(state)) {
     case 'stopFirst':
       return 'It stops at once, then starts on the new version';

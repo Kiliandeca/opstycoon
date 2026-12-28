@@ -3,6 +3,7 @@ import { COMPONENT_TYPES } from './components/registry';
 import { SIM_CONFIG } from './config';
 import { MIDDLE_START_BYTES, NEUTRAL_TRAITS, newWebsiteDatabase } from './databases';
 import { isVmSizeId } from './resources';
+import { firstSoftware, SOFTWARE_TYPES } from './software';
 import { initialResolvers } from './systems/dns';
 import { secondsToNextRelease } from './systems/releases';
 import { milestonePassed } from './systems/techPoints';
@@ -70,6 +71,8 @@ export interface SavedWorld {
   /** Money (D171). Saves from before start with what a new world has. */
   readonly money: number;
   readonly providerStopIn: number | null;
+  /** Each software's releases (D203). Saves from before start at the first. */
+  readonly software: SimState['software'];
   readonly outcomes: readonly Outcome[];
   readonly metrics: GlobalMetrics;
   readonly metricsWindow: SimState['metricsWindow'];
@@ -101,6 +104,7 @@ export function createSave(state: SimState): SaveFile {
     techPoints: state.techPoints,
     money: state.money,
     providerStopIn: state.providerStopIn,
+    software: state.software,
     outcomes: state.outcomes,
     metrics: state.metrics,
     metricsWindow: state.metricsWindow,
@@ -146,6 +150,7 @@ export function parseSave(text: string): ParseResult {
   world = fillTechPoints(world);
   world = fillMoney(world);
   world = fillReleases(world);
+  world = fillSoftware(world);
   return {
     ok: true,
     save: { format: SAVE_FORMAT, version: SAVE_VERSION, world: world as unknown as SavedWorld },
@@ -268,6 +273,22 @@ function fillReleases(world: Record<string, unknown>): Record<string, unknown> {
     return { ...node, release: 0, nextReleaseIn: secondsToNextRelease(String(node.id), 0), mixedSeconds: 0 };
   });
   return { ...world, nodes };
+}
+
+/** Saves from before software releases (D203, same format version): every component runs the first. */
+function fillSoftware(world: Record<string, unknown>): Record<string, unknown> {
+  const saved = isRecord(world.software) ? world.software : {};
+  const software: Record<string, unknown> = { ...firstSoftware() };
+  for (const type of SOFTWARE_TYPES) {
+    const line = saved[type];
+    if (isRecord(line) && isNumber(line.release) && isNumber(line.nextReleaseIn)) software[type] = line;
+  }
+  const nodes = (world.nodes as Record<string, unknown>[]).map((node) =>
+    (SOFTWARE_TYPES as readonly unknown[]).includes(node.type) && !isNumber(node.release)
+      ? { ...node, release: 0 }
+      : node,
+  );
+  return { ...world, nodes, software };
 }
 
 /** The move upgrades became the rollouts (D189): a save that has them keeps what it paid for. */
@@ -423,6 +444,7 @@ export function restoreSave(state: SimState, save: SaveFile): void {
   state.techPoints = world.techPoints;
   state.money = world.money;
   state.providerStopIn = world.providerStopIn;
+  state.software = world.software;
   state.billing = { samples: [], names: {} };
   state.outcomes = [...world.outcomes];
   state.metrics = world.metrics;

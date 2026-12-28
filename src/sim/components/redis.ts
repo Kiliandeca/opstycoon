@@ -14,7 +14,7 @@ export const redis: ComponentDefinition<'redis'> = {
     'In-memory cache or data store. As a cache it serves most reads, misses fall through to SQL; as a store it holds data such as sessions.',
   connectsTo: [],
   input: 'redis',
-  init: (base) => ({ ...base }),
+  init: (base, state) => ({ ...base, release: state.software.redis.release }),
   route: (_node, packet, ctx) => {
     // Without a cache origin, the request is for data stored here (D051).
     if (packet.cacheOrigin === undefined) return serve();

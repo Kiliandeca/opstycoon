@@ -33,6 +33,7 @@ import { useDebugActions } from '../displaySettings';
 import { useSimState, useSimulation } from '../simulation/hooks';
 import { CardTabs, type CardTab } from './CardTabs';
 import { ComponentUsage } from './ComponentUsage';
+import { SoftwareSection } from './SoftwareSection';
 import { UpdateButton } from './UpdateButton';
 import { CpuPressureNotice } from './CpuPressureNotice';
 import { GroupCard } from './GroupCard';
@@ -220,6 +221,7 @@ function NodeDetails({ state, node, onClose, pinned, onTogglePin, onOpenVm }: De
               {metrics}
               <CpuPressureNotice state={state} nodeId={node.id} onOpenVm={onOpenVm} />
               {view.host && <HostControl state={state} node={node} host={view.host} />}
+              <SoftwareSection state={state} node={node} />
               <SearchNodeSection state={state} nodeId={node.id} />
               <ShardList state={state} nodeId={node.id} />
             </>
@@ -241,6 +243,7 @@ function NodeDetails({ state, node, onClose, pinned, onTogglePin, onOpenVm }: De
               {metrics}
               <CpuPressureNotice state={state} nodeId={node.id} onOpenVm={onOpenVm} />
               {view.host && <HostControl state={state} node={node} host={view.host} />}
+              <SoftwareSection state={state} node={node} />
               {node.type === 'appServer' && <AppSection state={state} node={node} />}
               {isSql(node) && <ClusterControl key={node.id} node={node} />}
               {isSql(node) && <DatabaseList state={state} node={node} />}

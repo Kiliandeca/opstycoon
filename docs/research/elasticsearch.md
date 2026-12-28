@@ -82,3 +82,10 @@ _(General knowledge, unverified details.)_
 - **Too many shards** (oversharding) bloats the cluster state and the master's work; the classic advice is shards of roughly 10 to 50 GB _(unverified)_.
 - Long garbage collection pauses make a node miss its checks and get removed, then rejoin (node flapping).
 - Mapping explosion (too many fields), slow queries (deep pagination, leading wildcards).
+
+## Updates (rolling upgrade)
+
+Researched 2026-12-28, from search summaries of the pages: check before quoting.
+
+- One node at a time, **master-eligible nodes last**: older nodes may be unable to join a cluster whose master is newer ([upgrade Elasticsearch](https://www.elastic.co/docs/deploy-manage/upgrade/deployment-or-cluster/elasticsearch)).
+- A replica shard can't be placed on a node older than its primary's, so a cluster can stay yellow until every node is updated.

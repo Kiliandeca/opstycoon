@@ -44,6 +44,7 @@ Facts worth knowing:
 - Nothing stops a writable replica from accepting writes if `read_only` is forgotten: data drift (errant transactions) is a classic incident.
 - A new replica is seeded from a copy of the source: the **Clone plugin** (8.0.17+), `mysqldump` / `mysqlpump`, or physical backups (Percona XtraBackup, MySQL Enterprise Backup).
 - Defaults: port 3306, `max_connections = 151`.
+- **One thread per connection** by default; a thread pool exists in Enterprise Edition ([connection interfaces](https://dev.mysql.com/doc/refman/8.4/en/connection-interfaces.html)). `max_connections` can go up to 100,000, limited by RAM and file descriptors. A MySQL blog post suggests planning about 10 MB per connection on average, since memory grows while queries run ([connection handling and scaling](https://dev.mysql.com/blog-archive/mysql-connection-handling-and-scaling/)).
 
 ## Failover: plain replication doesn't do it by itself
 
@@ -63,3 +64,9 @@ Facts worth knowing:
 - The binlog fills the disk (`binlog_expire_logs_seconds`, 30 days by default in 8.0).
 - `Too many connections` when `max_connections` is reached.
 - Split brain after a failover if the old source still takes writes.
+
+## Updates
+
+Researched 2026-12-28, from a search summary of the page: check before quoting.
+
+- **Replicas first, the source last.** An older source can replicate to a newer replica, but the reverse isn't supported: an older replica may not be able to process what a newer source sends. The manual then switches over to an updated replica and updates the old source last ([upgrading a replication topology](https://dev.mysql.com/doc/refman/8.4/en/replication-upgrade.html)).

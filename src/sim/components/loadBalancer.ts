@@ -23,8 +23,9 @@ export const loadBalancer: ComponentDefinition<'loadBalancer'> = {
   description: 'Spreads traffic across healthy backends, using health checks.',
   connectsTo: ['appServer', 'loadBalancer'],
   input: 'http',
-  init: (base, _state, params) => ({
+  init: (base, state, params) => ({
     ...base,
+    release: state.software.loadBalancer.release,
     layer: params.layer ?? 7,
     backends: {},
     roundRobinCursor: 0,

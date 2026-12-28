@@ -17,7 +17,13 @@ export const postgres: ComponentDefinition<'postgres'> = {
     'Database. Link nodes to form a cluster: one primary serves the apps, replicas stand by for failover.',
   connectsTo: [],
   input: 'postgres',
-  init: (base, state) => ({ ...base, role: 'primary', cluster: newClusterName(state), databases: [] }),
+  init: (base, state) => ({
+    ...base,
+    release: state.software.postgres.release,
+    role: 'primary',
+    cluster: newClusterName(state),
+    databases: [],
+  }),
   route: (node, packet, ctx) => {
     if (packet.kind === 'write' && node.role !== 'primary') return fail('notPrimary');
     // FATAL: database "..." does not exist, if the app's database was created on another cluster (D052).

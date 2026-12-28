@@ -117,7 +117,9 @@ function InfraNodeView({ data, selected }: NodeProps<InfraFlowNode>) {
       </div>
       <div className={styles.footer}>
         {view.badges
-          .filter((badge) => !(restartable && (badge === 'down' || badge === 'stopped')))
+          .filter(
+            (badge) => !(restartable && (badge === 'down' || badge === 'stopped' || badge === 'crashed')),
+          )
           .map((badge) => (
             <span key={badge} className={styles.badge}>
               {badge}

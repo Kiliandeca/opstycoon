@@ -17,7 +17,13 @@ export const mysql: ComponentDefinition<'mysql'> = {
     'Database. Link nodes to form a cluster: one source serves the apps, replicas stand by for failover.',
   connectsTo: [],
   input: 'mysql',
-  init: (base, state) => ({ ...base, role: 'primary', cluster: newClusterName(state), databases: [] }),
+  init: (base, state) => ({
+    ...base,
+    release: state.software.mysql.release,
+    role: 'primary',
+    cluster: newClusterName(state),
+    databases: [],
+  }),
   route: (node, packet, ctx) => {
     // A replica runs with super_read_only: writes get ERROR 1290.
     if (packet.kind === 'write' && node.role !== 'primary') return fail('notPrimary');

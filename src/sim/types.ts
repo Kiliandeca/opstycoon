@@ -192,6 +192,8 @@ interface NodeBase<T extends ComponentType> {
   up: boolean;
   /** Set when the player stopped it (D187): down on purpose, until they start it. */
   stopped?: boolean;
+  /** Set when a bug fixed in a later release crashed it (D203): down until the player restarts it. */
+  crashedByBug?: boolean;
   /** Set when the OOM killer killed it (D107); cleared once its restart is done (D111). */
   oomKilled?: boolean;
   /** Set while it starts (D109): it doesn't answer until `remaining` (game seconds) reaches 0. */
@@ -325,12 +327,24 @@ export interface ResolverCache {
  */
 export type LbLayer = 4 | 7;
 
-export type LoadBalancerNode = NodeBase<'loadBalancer'> & {
-  layer: LbLayer;
-  backends: Record<NodeId, BackendHealth>;
-  roundRobinCursor: number;
-  healthCheckElapsed: number;
-};
+/** Software the player runs but doesn't write (D203): it has releases of its own. */
+export type SoftwareType = 'loadBalancer' | 'redis' | 'postgres' | 'mysql' | 'elasticsearch';
+
+/** Each software's latest release, 0 for the first, and the game seconds until the next (D203). */
+export type SoftwareReleases = Record<SoftwareType, { release: number; nextReleaseIn: number }>;
+
+interface SoftwareFields {
+  /** The release of its software it runs (D203). */
+  release: number;
+}
+
+export type LoadBalancerNode = NodeBase<'loadBalancer'> &
+  SoftwareFields & {
+    layer: LbLayer;
+    backends: Record<NodeId, BackendHealth>;
+    roundRobinCursor: number;
+    healthCheckElapsed: number;
+  };
 export type AppServerNode = NodeBase<'appServer'> & {
   /** Website whose application runs here (D021); null once that website is deleted. */
   websiteId: NodeId | null;
@@ -339,8 +353,8 @@ export type AppServerNode = NodeBase<'appServer'> & {
   /** Round-robin position over its Elasticsearch nodes (D088). */
   searchCursor: number;
 };
-export type RedisNode = NodeBase<'redis'>;
-interface SqlFields {
+export type RedisNode = NodeBase<'redis'> & SoftwareFields;
+interface SqlFields extends SoftwareFields {
   role: SqlRole;
   /**
    * Name of its cluster, like Patroni's `scope`: nodes with the same name are one cluster. Set by
@@ -374,18 +388,20 @@ export type PostgresNode = NodeBase<'postgres'> & SqlFields;
  * state (elected master, voting configuration, indices and shard copies) lives in
  * `SimState.searchClusters`, like the cluster state the elected master publishes.
  */
-export type ElasticsearchNode = NodeBase<'elasticsearch'> & {
-  /** Its cluster's name (`cluster.name`), set by linking like SQL (D084). */
-  cluster: string;
-  /**
-   * Simulation time it stopped answering, or null while it runs. The others notice at once when its
-   * process dies, after the fault-detection timeouts when its VM dies (D085).
-   */
-  downSince: number | null;
-};
+export type ElasticsearchNode = NodeBase<'elasticsearch'> &
+  SoftwareFields & {
+    /** Its cluster's name (`cluster.name`), set by linking like SQL (D084). */
+    cluster: string;
+    /**
+     * Simulation time it stopped answering, or null while it runs. The others notice at once when its
+     * process dies, after the fault-detection timeouts when its VM dies (D085).
+     */
+    downSince: number | null;
+  };
 export type MysqlNode = NodeBase<'mysql'> & SqlFields;
 /** A node of either SQL engine (D051). */
 export type SqlNode = PostgresNode | MysqlNode;
+export type SoftwareNode = LoadBalancerNode | RedisNode | SqlNode | ElasticsearchNode;
 
 export type SimNode =
   | WebsiteNode
@@ -797,6 +813,8 @@ export interface SimState {
   unlocked: Set<UpgradeId>;
   /** Tech points to spend in the tech tree (D174, D175). Rises by fractions. */
   techPoints: number;
+  /** The latest release of each software (D203). */
+  software: SoftwareReleases;
   /** Money in dollars, negative in debt (D171, D179). */
   money: number;
   /** Game seconds until the provider stops the next VM, at the debt limit; null otherwise (D179). */

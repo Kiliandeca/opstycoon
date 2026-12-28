@@ -45,7 +45,7 @@ function finish(state: SimState, node: SimNode, then: DrainThen): void {
   delete node.draining;
   switch (then.kind) {
     case 'deploy':
-      if (node.type !== 'appServer') return;
+      if (node.type === 'website') return;
       node.release = pendingRelease(state, node) ?? node.release;
       deployInPlace(state, node);
       return;
@@ -70,6 +70,7 @@ function finish(state: SimState, node: SimNode, then: DrainThen): void {
 /** Its process ends, killed or stopped: whatever it was in the middle of is over. */
 export function takeDown(state: SimState, node: SimNode): void {
   node.up = false;
+  delete node.crashedByBug;
   delete node.oomKilled;
   delete node.stopped;
   delete node.starting;

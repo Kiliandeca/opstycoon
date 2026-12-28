@@ -7,7 +7,7 @@ interface Props {
   readonly node: ReadonlySimNode;
 }
 
-/** Updates an app server to the latest release (D185, D186); nothing when it already runs it. */
+/** Updates a component to its latest release (D185, D186, D203); nothing when it already runs it. */
 export function UpdateButton({ className, node }: Props) {
   const simulation = useSimulation();
   const version = pendingVersion(simulation.getState(), node);
@@ -18,7 +18,7 @@ export function UpdateButton({ className, node }: Props) {
       type="button"
       className={className}
       disabled={!check.ok}
-      title={check.ok ? updateEffect(simulation.getState()) : check.error}
+      title={check.ok ? updateEffect(simulation.getState(), node) : check.error}
       onClick={() => simulation.dispatch({ type: 'deployRelease', nodeId: node.id })}
     >
       Update to {version}

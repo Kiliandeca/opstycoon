@@ -257,7 +257,10 @@ function badgesOf(
     badges.push(`${downHost.name} ${vmTransition(downHost) ?? (downHost.stopped ? 'stopped' : 'down')}`);
   else if (isLaunching(node)) {
     badges.push((startProgressOf(node)?.label ?? 'Starting').toLowerCase());
-  } else if (!running) badges.push(node.oomKilled ? 'OOM killed' : node.stopped ? 'stopped' : 'down');
+  } else if (!running)
+    badges.push(
+      node.oomKilled ? 'OOM killed' : node.stopped ? 'stopped' : node.crashedByBug ? 'crashed' : 'down',
+    );
   else if (isUpdatingBeside(node)) badges.push('updating');
   else if (node.relocating) {
     badges.push(`moving to ${movingToOf(state, node)?.name ?? 'a VM'}`);

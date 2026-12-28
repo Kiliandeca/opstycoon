@@ -116,6 +116,7 @@ export {
   servingReleases,
   websiteRelease,
 } from './systems/releases';
-export { canDeploy } from './systems/deploys';
+export { canDeploy, canRunBeside } from './systems/deploys';
+export { crashesPerMinute, isSoftware, softwareBehind } from './software';
 export { isUpdatingBeside } from './starts';
 export { recentFailedShare, userChangePerMinute } from './systems/users';

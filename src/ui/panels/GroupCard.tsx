@@ -1,9 +1,18 @@
 import { useEffect, useState } from 'react';
-import { isSql, searchNodeRole, type Group, type ReadonlySimNode, type ReadonlySimState } from '../../sim';
+import {
+  databaseClusterStatus,
+  isSoftware,
+  isSql,
+  searchNodeRole,
+  type Group,
+  type ReadonlySimNode,
+  type ReadonlySimState,
+} from '../../sim';
 import { cx } from '../classNames';
 import { formatRate } from '../presenters/format';
 import { presentGroup } from '../presenters/groupPresenter';
 import { formatVersion, pendingVersion } from '../presenters/releasePresenter';
+import { formatSoftwareVersion } from '../presenters/softwarePresenter';
 import { sqlRoleName } from '../presenters/nodePresenter';
 import { startProgressOf, vmTransition } from '../presenters/startPresenter';
 import { useSimulation } from '../simulation/hooks';
@@ -87,7 +96,9 @@ export function GroupCard({ state, group, onClose, pinned, onTogglePin }: Props)
               {!member.hostDown && startProgressOf(node) ? (
                 <span className={styles.muted}>{startProgressOf(node)?.label.toLowerCase()}</span>
               ) : member.running ? (
-                isSql(node) && node.role === 'replica' ? (
+                pendingVersion(state, node) !== null && !needsPrimary(state, node) ? (
+                  <UpdateButton className={styles.button} node={node} />
+                ) : isSql(node) && node.role === 'replica' ? (
                   <button
                     type="button"
                     className={styles.button}
@@ -96,8 +107,6 @@ export function GroupCard({ state, group, onClose, pinned, onTogglePin }: Props)
                   >
                     Promote
                   </button>
-                ) : pendingVersion(state, node) !== null ? (
-                  <UpdateButton className={styles.button} node={node} />
                 ) : (
                   <span className={styles.ok}>running</span>
                 )
@@ -158,12 +167,23 @@ export function GroupCard({ state, group, onClose, pinned, onTogglePin }: Props)
   );
 }
 
+/** A replica whose primary is down: promoting it comes before updating it (D202, D203). */
+function needsPrimary(state: ReadonlySimState, node: ReadonlySimNode): boolean {
+  return (
+    isSql(node) &&
+    node.role === 'replica' &&
+    databaseClusterStatus(state, node.cluster).status === 'noPrimary'
+  );
+}
+
 /** A cluster member's role (D096), or an app server's version (D185), followed by " · "; empty for other kinds. */
 function memberRole(state: ReadonlySimState, node: ReadonlySimNode): string {
-  if (isSql(node)) return `${sqlRoleName(node.type, node.role)} · `;
+  const version = isSoftware(node) ? `${formatSoftwareVersion(node.type, node.release)} · ` : '';
+  if (isSql(node)) return `${sqlRoleName(node.type, node.role)} · ${version}`;
   if (node.type === 'appServer') return `${formatVersion(node.websiteId, node.release)} · `;
-  if (node.type === 'elasticsearch') return searchNodeRole(state, node.id)?.master ? 'master · ' : '';
-  return '';
+  if (node.type === 'elasticsearch')
+    return searchNodeRole(state, node.id)?.master ? `master · ${version}` : version;
+  return version;
 }
 
 /** The group's name, edited in place (D071). */

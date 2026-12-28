@@ -392,6 +392,7 @@ export function setNodeUp(state: SimState, nodeId: NodeId, up: boolean): Result 
     return OK;
   }
   node.up = true;
+  delete node.crashedByBug;
   delete node.oomKilled;
   delete node.stopped;
   // A repaired component starts before it answers (D109).

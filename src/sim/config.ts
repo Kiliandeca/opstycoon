@@ -331,6 +331,15 @@ export const SIM_CONFIG = {
     /** Users who never leave: a new website's (D127), so the player can always go on (D169). */
     loyalCore: 500,
   },
+  /** New versions of databases, caches, search and load balancers (D203). First values to tune. */
+  software: {
+    /** Seconds between two releases of one software, on average... */
+    everySeconds: 600,
+    /** ...each time up to this share shorter or longer. */
+    spreadShare: 0.25,
+    /** Crashes a minute of one component, by how many releases it is behind: 0, 1, 2, then 3 or more. */
+    crashesPerMinute: [0, 0, 0.1, 0.2],
+  },
   /** New versions of the apps, which the player deploys (D185). First values to tune. */
   releases: {
     /** Seconds between two releases of a website's app, on average... */

@@ -196,7 +196,7 @@ function advanceRelocations(state: SimState, dt: number, speeds: ReadonlyMap<VmI
       markChanged(state, node);
     if (start.remaining > 1e-9) continue;
     // Started: the wires follow the new copy, and the old one stops. A new process: a fresh heap.
-    if (isUpdatingBeside(node) && node.type === 'appServer')
+    if (isUpdatingBeside(node) && node.type !== 'website')
       node.release = pendingRelease(state, node) ?? node.release;
     node.vmId = move.to;
     delete node.relocating;

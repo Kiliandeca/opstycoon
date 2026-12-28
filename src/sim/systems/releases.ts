@@ -2,8 +2,10 @@ import { markChanged } from '../changes';
 import { SIM_CONFIG } from '../config';
 import { smoothNoise } from '../noise';
 import type { Result } from '../topology';
-import type { AppServerNode, DeepReadonly, NodeId, SimState, WebsiteNode } from '../types';
+import type { AppServerNode, DeepReadonly, NodeId, SimNode, SimState, WebsiteNode } from '../types';
+import { isSoftware, softwareBehind } from '../software';
 import { isRunning } from '../vms';
+import { publishSoftware } from './softwareReleases';
 
 /**
  * Releases and deploys (D185): a website's developers publish a new version of its app every few
@@ -46,11 +48,15 @@ function publish(state: SimState, website: WebsiteNode): void {
     if (app.type === 'appServer' && app.websiteId === website.id) markChanged(state, app);
 }
 
-/** Debug: publish a website's next release now, and wait a whole interval for the one after (D187). */
-export function publishNow(state: SimState, websiteId: NodeId): Result {
-  const website = state.nodes.get(websiteId);
-  if (website?.type !== 'website') return { ok: false, error: 'Only a website has releases' };
-  publish(state, website);
+/**
+ * Debug: publish the next release now, and wait a whole interval for the one after: a website's
+ * (D187), or a component's software (D203).
+ */
+export function publishNow(state: SimState, nodeId: NodeId): Result {
+  const node = state.nodes.get(nodeId);
+  if (node && isSoftware(node)) publishSoftware(state, node.type);
+  else if (node?.type === 'website') publish(state, node);
+  else return { ok: false, error: 'It has no releases of its own' };
   return { ok: true };
 }
 
@@ -111,8 +117,16 @@ export function mismatchFailShare(
   return releases.length === 0 ? 0 : mixFailShare * (1 - same);
 }
 
-/** The release an app server can be deployed to, or null when it runs the latest or has no website. */
-export function pendingRelease(state: WorldView, app: DeepReadonly<AppServerNode>): number | null {
+/**
+ * The release a component can be updated to: its website's for an app server, its software's for the
+ * others (D203). Null when it runs the latest or has none.
+ */
+export function pendingRelease(
+  state: DeepReadonly<Pick<SimState, 'nodes' | 'software'>>,
+  app: DeepReadonly<SimNode>,
+): number | null {
+  if (isSoftware(app)) return softwareBehind(state, app) > 0 ? state.software[app.type].release : null;
+  if (app.type !== 'appServer') return null;
   const website = app.websiteId === null ? undefined : state.nodes.get(app.websiteId);
   return website?.type === 'website' && website.release > app.release ? website.release : null;
 }

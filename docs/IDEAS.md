@@ -613,6 +613,49 @@ LLM proposal:
 - **Databases stay manual:** their versions come from the vendor, and updating one means replicas first, then a switchover.
 - **Risk, later:** with bad releases (I-020), CD would ship them too. Checking the first server before going on, and automatic rollback, could be CD II.
 
+### I-172: Make Postgres and MySQL play differently (owner question, 2026-12-28)
+
+**Status:** Proposed. The owner: "What's the point of having both postgres and mysql, we need to differenciate them for gameplay purpose".
+
+**Today** they behave the same (D051): same CPU, memory, start time, replication and promotion. The app decides which one it needs (50/50 at random), so the only effect is that a Postgres website and a MySQL website can't share a cluster.
+
+**LLM proposal: the app still decides, but each engine grows its own way.** Facts in [research/postgres.md](research/postgres.md) and [research/mysql.md](research/mysql.md).
+
+1. **Connections, first.** Each app server keeps a pool of connections open, say 10.
+   - **Postgres** runs one process per connection, a few MB each, and allows 100. Around the 10th app server, new ones get `too many clients already`. The answer is a new component, **PgBouncer**, which shares a few connections between many apps but is one more hop and one more thing that can die.
+   - **MySQL** runs one thread per connection, so idle ones cost little; busy ones still take memory. Its limit (151 by default) can simply be raised, as long as the VM has the RAM: the answer is a setting and a bigger VM, not a new component.
+2. **Automatic failover, later**, as an upgrade of D202's Promote button.
+   - **MySQL** has it built in (Group Replication), but needs a majority: **3 database servers per cluster**.
+   - **Postgres** needs an outside tool: **Patroni with a 3-node etcd**. That's more to build at first, but one small etcd serves every Postgres cluster, each with only 2 database servers.
+
+So MySQL is simpler for one website, and Postgres costs more setup but gets cheaper as clusters multiply.
+
+**Alternatives:**
+
+- **The player picks the engine** for a new website. A real choice, but only once the engines differ, and changing later means a migration.
+- **Different speeds** (one better at reads, the other at writes). Easy, but real benchmarks disagree, so it would feel made up.
+- **Remove MySQL.** Less to maintain, but websites get more alike.
+
+**Open questions:** connections per app server, whether raising MySQL's limit is a setting or an upgrade, and what happens when a website grows past the limit during a rollout (starting the new version first doubles that server's connections for a moment).
+
+### I-173: Updates for databases, caches and load balancers (owner idea, 2026-12-28)
+
+**Status:** **Accepted (D203)**, with crashes as the con. The alternatives and "Later" stay proposed. The owner: "Let's implement update for other component, less often one every 10min. What should the update add? What are the con of not updating?" Builds on D185 (app releases), D187, D189 and D202.
+
+**LLM proposal: app updates bring growth, software updates bring safety.**
+
+- **When:** each software (Postgres, MySQL, Redis, Elasticsearch, load balancer) has its own release about every 10 minutes, for all its servers at once: a new Redis is out for every Redis. Only software the player runs counts.
+- **What it adds:** bug fixes, nothing else. That's what real minor releases are. No speed bonus, which would add up over a long game or have to be capped.
+- **The con of not updating: crashes.** One release behind is safe, so there are about 10 minutes to react. Two behind, a server crashes about every 10 minutes; three or more, about every 5. It stays down until the player restarts it. The card says so before it happens ("2 updates behind: known crash bug").
+- **The con of updating:** the server restarts, so a lone database is down for about 6 s. With a replica: update the replica, promote it, update the old primary, for about 2 s down.
+- **No tech points** for repairing a crash caused by missed updates, or neglect would pay.
+
+**Alternatives for the con:** security breaches (a cryptominer eats the VM's CPU, as really happens to exposed Redis servers), a good second step as a rare urgent update; or slower and slower software, easy but not what happens in reality.
+
+**Later:** the real update order (MySQL replicas before the source, Elasticsearch masters last) with a penalty for getting it wrong; automatic updates for these too; major versions with features and a migration.
+
+**To settle:** whether a crashed server stays down or restarts by itself; whether Rollout II and III apply to these.
+
 ### I-012: Request types with dependencies
 
 Status: Proposed

@@ -120,11 +120,11 @@ export type Command =
   /** Stop a component on purpose (D187); `setNodeUp` starts it. */
   | { readonly type: 'stopNode'; readonly nodeId: NodeId }
   | { readonly type: 'setWebsiteUsers'; readonly nodeId: NodeId; readonly users: number }
-  /** Deploy its website's latest release on an app server (D185). */
+  /** Update an app server to its website's latest release (D185), or a component to its software's (D203). */
   | { readonly type: 'deployRelease'; readonly nodeId: NodeId }
   /** A website's app servers update on their own, with the CD upgrade (D198). */
   | { readonly type: 'setAutoUpdate'; readonly nodeId: NodeId; readonly on: boolean }
-  /** Debug: a website's developers publish their next release now (D187). */
+  /** Debug: a website's developers (D187), or a component's software (D203), publish their next release now. */
   | { readonly type: 'publishRelease'; readonly nodeId: NodeId }
   /** A website's DNS TTL, one of the presets (D044). */
   | { readonly type: 'setWebsiteTtl'; readonly nodeId: NodeId; readonly ttlSeconds: number }

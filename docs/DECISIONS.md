@@ -1685,3 +1685,19 @@ _(The Move entries became Rollout I to III: D189.)_
   - With a healthy primary, Promote stays in the card only: a switchover, where the old primary takes writes until the replica takes over.
   - One promotion at a time per cluster. A replica that dies meanwhile isn't promoted.
   - Nothing is lost yet: in reality, an async replica misses the last writes (I-127).
+
+## D203: Software updates, and crashes for those who skip them (2026-12-28)
+
+- **Decision:** databases, Redis, Elasticsearch and load balancers get updates too (I-173).
+  - Each software has a new version about every **10 minutes**, for all its servers at once.
+  - An update brings **bug fixes only**: no speed bonus.
+  - A component left behind **crashes, more often the further behind it is**: never one version behind, about every **10 minutes** two behind, about every **5** from three. It stays down until the player restarts it.
+- **Why:** The owner asked for updates on the other components, less often than the apps' (D185), and chose crashes as the cost of skipping them. App updates bring growth, software updates bring safety. Real minor releases only bring fixes too (research/postgres.md).
+- **Settled during implementation (to review):**
+  - Releases of a software only come out while the player runs it. The time between two varies by up to 25%.
+  - The Update button and the stop and start are the apps' (D186, D189). Rollout III starts a new load balancer beside the old one, but not a database, Redis or Elasticsearch: two processes can't share the same data. Those finish their requests, then restart.
+  - On a stack, the SQL primary and the Elasticsearch master are updated last, as the real software asks. Nothing enforces the order elsewhere.
+  - Versions look real: Postgres v17.x, MySQL v8.4.x, Redis v7.4.x, Elasticsearch v8.15.x, load balancer v3.0.x (HAProxy's).
+  - The card has a Version section that says what an old version risks. A new component or replica comes with the latest version. A crashed one restarts on its old version, then can be updated.
+  - A debug button in the card publishes the next version.
+- **Not decided yet:** security breaches, automatic updates for these, a penalty for the wrong order, major versions.

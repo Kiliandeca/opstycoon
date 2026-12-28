@@ -69,6 +69,11 @@ export function HelpPopup() {
           more than a minute fails some requests. The Continuous deployment upgrade does it for you.
         </li>
         <li>
+          Databases, Redis, Elasticsearch and load balancers get bug fixes too, about every 10 minutes. Two
+          versions behind, they start to crash, and more often after that. With a database replica, update it
+          first, promote it, then update the old primary.
+        </li>
+        <li>
           Each website has its own app server tile. Its app needs Postgres or MySQL, and maybe Redis as a
           cache or a data store: click the website to see which.
         </li>

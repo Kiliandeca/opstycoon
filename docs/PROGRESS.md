@@ -113,3 +113,4 @@ These weren't explicitly decided by the owner. Keep or change them:
 - The VM picker has two buttons on top: Random (was Auto) and New, which asks for the new VM's size (D200).
 - A new VM is provisioned for 5 s, then boots for 10 s, before its components install (D201).
 - A SQL replica shows a Promote button when its primary is down, and a promotion takes 2 s (D202).
+- Databases, Redis, Elasticsearch and load balancers have versions and updates, about every 10 minutes each; two versions behind, they start to crash (D203).

@@ -73,6 +73,7 @@ What a promotion does (researched 2026-12-28): the standby replays the WAL it al
   - If the primary can't reach the DCS, it **demotes itself** (protection against split-brain).
   - `maximum_lag_on_failover` (default 1 MB) keeps too-lagging standbys from being promoted.
   - REST API on port 8008: `GET /primary` (200 only on the leader), `GET /replica` (200 on healthy replicas), used by load balancers.
+  - One DCS serves many Patroni clusters, each under its own namespace and scope. Patroni has no minimum number of database nodes: a primary and one standby is fine, but the DCS itself needs 3 or 5 nodes ([Patroni FAQ](https://patroni.readthedocs.io/en/latest/faq.html)).
   - Supports synchronous mode, switchover (planned), and `pg_rewind` to rejoin a former primary.
 - **repmgr**: older, witness-node based. **pg_auto_failover** (Citus/Microsoft): a monitor node decides. **Stolon**: Kubernetes-oriented. **CloudNativePG**: Kubernetes operator, now very common on k8s.
 - **Rejoining an old primary**: it is on an old timeline and may have unreplicated writes. It must be **rewound** (`pg_rewind`, needs `wal_log_hints` or data checksums) or rebuilt from a base backup (`pg_basebackup`). Those extra writes are discarded.
@@ -169,3 +170,10 @@ Costs: transaction mode breaks session features (`SET`, advisory locks, `LISTEN/
 - Long-running transaction → bloat, vacuum can't clean, and **transaction ID wraparound** risk in extreme cases.
 - Replica query cancellations due to replay conflicts.
 - Failover succeeds but apps keep the old IP (DNS caching, pool not refreshed).
+
+## Updates (minor releases)
+
+Researched 2026-12-28, from search summaries of the pages: check before quoting.
+
+- Minor releases come at least once every three months, and only fix bugs, security problems and data corruption: no features. The community considers updating less risky than staying on an old minor version ([versioning policy](https://www.postgresql.org/support/versioning/)).
+- A minor update replaces the binaries and restarts the server: no dump and restore. With replicas, the usual order is standbys first, then the primary or a switchover _(order unverified)_.

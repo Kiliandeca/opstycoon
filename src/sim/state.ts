@@ -1,5 +1,6 @@
 import { SIM_CONFIG } from './config';
 import { createRngState } from './rng';
+import { firstSoftware } from './software';
 import type { SimState } from './types';
 
 export function createEmptyState(seed: number): SimState {
@@ -16,6 +17,7 @@ export function createEmptyState(seed: number): SimState {
     techPoints: 0,
     money: SIM_CONFIG.money.start,
     providerStopIn: null,
+    software: firstSoftware(),
     usersFixed: false,
     billing: { samples: [], names: {} },
     outgoing: new Map(),
@@ -100,6 +102,7 @@ export function clearWorld(state: SimState): void {
   state.techPoints = 0;
   state.money = SIM_CONFIG.money.start;
   state.providerStopIn = null;
+  state.software = firstSoftware();
   state.billing = { samples: [], names: {} };
   for (const type of Object.keys(state.ids.perType) as (keyof typeof state.ids.perType)[]) {
     state.ids.perType[type] = 0;

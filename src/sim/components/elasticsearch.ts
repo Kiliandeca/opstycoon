@@ -26,7 +26,12 @@ export const elasticsearch: ComponentDefinition<'elasticsearch'> = {
     'Search engine beside your database. Link nodes to form a cluster: it elects a master and keeps copies of each index on several nodes.',
   connectsTo: [],
   input: 'elasticsearch',
-  init: (base, state) => ({ ...base, cluster: newSearchClusterName(state), downSince: null }),
+  init: (base, state) => ({
+    ...base,
+    release: state.software.elasticsearch.release,
+    cluster: newSearchClusterName(state),
+    downSince: null,
+  }),
   route: (node, packet, ctx) => {
     const { state } = ctx;
     const cluster = state.searchClusters.get(node.cluster);

@@ -17,6 +17,7 @@ import { advanceMoney } from './money';
 import { advanceTechPoints } from './techPoints';
 import { advanceCd } from './cd';
 import { advanceReleases } from './releases';
+import { advanceSoftware } from './softwareReleases';
 import { advanceUsers } from './users';
 
 /** Turn the window counters into per-second rates once per metrics window. */
@@ -68,6 +69,7 @@ export function updateMetrics(state: SimState, dt: number): void {
   advanceMoney(state, seconds);
   advanceReleases(state, seconds);
   advanceCd(state);
+  advanceSoftware(state, seconds);
   advanceUsers(state, seconds);
 
   state.metrics = { servedPerSecond: window.served / seconds, failedPerSecond: window.failed / seconds };

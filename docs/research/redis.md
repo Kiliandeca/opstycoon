@@ -95,3 +95,10 @@ Confidence: facts without a source link come from general knowledge of Redis 6 t
 ## Managed offerings
 
 - **AWS ElastiCache** (Redis OSS / Valkey; cluster mode disabled = primary + replicas, enabled = sharded), **AWS MemoryDB** (durable, multi-AZ transaction log), **Google Memorystore**, **Azure Cache for Redis**, **Redis Cloud**.
+
+## Updates and security
+
+Researched 2026-12-28, from search summaries of the pages: check before quoting.
+
+- **RediShell (CVE-2025-49844)**: a critical remote code execution bug, fixed on 2025-10-03. The advice was to update at once, exposed servers first ([Wiz](https://www.wiz.io/blog/wiz-research-redis-rce-cve-2025-49844)). No confirmed exploitation was found in the search.
+- Exposed or unpatched Redis servers have been used to run cryptominers and ransomware (P2PInfect, Redigo, HeadCrab, Migo) ([Infosecurity Magazine](https://www.infosecurity-magazine.com/news/redis-servers-remote-exploitation)).
