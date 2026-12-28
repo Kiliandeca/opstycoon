@@ -4,9 +4,11 @@ A browser game about DevOps and cloud engineering. Plug realistic infrastructure
 
 ![Three websites in the logical view: requests flow through load balancers and app servers to Postgres, MySQL, Redis and Elasticsearch](screenshots/logical.png)
 
-| Infrastructure                                                                                             | Tech                                                                       | Billing                                                                              |
-| ---------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| ![The VMs with their CPU and memory use, one of them failed and rebooting](screenshots/infrastructure.png) | ![The tech tree, with unlocked and planned upgrades](screenshots/tech.png) | ![Income, server costs and profit over the last 10 minutes](screenshots/billing.png) |
+| Metrics                                                                                                                | Infrastructure                                                                                             |
+| ---------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| ![An app server's metrics: CPU pressure, latency and requests, while a load balancer reboots](screenshots/metrics.png) | ![The VMs with their CPU and memory use, one of them failed and rebooting](screenshots/infrastructure.png) |
+| **Tech**                                                                                                               | **Billing**                                                                                                |
+| ![The tech tree, with unlocked and planned upgrades](screenshots/tech.png)                                             | ![Income, server costs and profit over the last 10 minutes](screenshots/billing.png)                       |
 
 The design is decided by a human, step by step. LLMs propose (see [CLAUDE.md](CLAUDE.md)).
 
