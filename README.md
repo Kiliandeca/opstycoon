@@ -25,3 +25,9 @@ npm run dev
 | [docs/IDEAS.md](docs/IDEAS.md)               | Proposals waiting for the owner's decision                      |
 | [docs/PROGRESS.md](docs/PROGRESS.md)         | Current state and next steps                                    |
 | [CLAUDE.md](CLAUDE.md)                       | Instructions for LLM coding sessions                            |
+
+## License
+
+Copyright (C) 2026 Kilian Decaderincourt
+
+Ops Tycoon is licensed under the [GNU Affero General Public License, version 3 only](LICENSE) (`AGPL-3.0-only`).

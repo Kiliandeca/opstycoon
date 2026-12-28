@@ -1778,3 +1778,11 @@ _(The Move entries became Rollout I to III: D189.)_
 - **Why:** the owner asked for GitHub Pages, and picked manual deploys. The game needs no backend, and pushes to `main` stay separate from what players get.
 - **Alternatives:** deploying on every push to `main`.
 - **Side effect:** saves are kept per address, so games played on localhost don't show up on the hosted version. Exporting a save to a file moves it (D028).
+
+## D210: The game is licensed under AGPL-3.0 (2026-12-28)
+
+- **Decision:** the project is licensed under the **GNU Affero General Public License, version 3**. The text is in `LICENSE`.
+- **Why:** anyone can play, read, modify and share the game, but whoever distributes or hosts a modified version must share its source under the same license. The owner keeps the copyright, so other terms stay possible for future versions.
+- **Alternatives:** MIT (allows closed forks), no license (all rights reserved), PolyForm Noncommercial (not open source).
+- **Side effect:** versions already released under AGPL stay available under it. Relicensing code from outside contributors needs their agreement, so a contributor license agreement is worth settling before merging significant contributions.
+- **Settled during implementation (to review):** marked as version 3 only (`AGPL-3.0-only`), not "or any later version".
