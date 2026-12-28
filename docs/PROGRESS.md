@@ -121,3 +121,4 @@ These weren't explicitly decided by the owner. Keep or change them:
 - The bars of a VM box change every 5 s, to the highest value (D208).
 - Added a manual deploy to GitHub Pages (D209). The first deploy is still to be run.
 - The project is licensed under AGPL-3.0 (D210).
+- "How to play" is split into six pages, with Previous and Next buttons (D211).

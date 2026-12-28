@@ -1786,3 +1786,12 @@ _(The Move entries became Rollout I to III: D189.)_
 - **Alternatives:** MIT (allows closed forks), no license (all rights reserved), PolyForm Noncommercial (not open source).
 - **Side effect:** versions already released under AGPL stay available under it. Relicensing code from outside contributors needs their agreement, so a contributor license agreement is worth settling before merging significant contributions.
 - **Settled during implementation (to review):** marked as version 3 only (`AGPL-3.0-only`), not "or any later version".
+
+## D211: "How to play" is split into pages (2026-12-28)
+
+- **Decision:** the "How to play" card (D017) shows one page at a time, with **Previous** and **Next** buttons. Related things are grouped on a page, and the core principles come first, so a new player understands how the game works.
+- **Why:** the owner found the single list too long.
+- **Settled during implementation (to review):**
+  - Six pages, in this order: How the game works, Build, Money and upgrades, When something fails, Replicas and groups, Updates.
+  - The card keeps the height of its longest page, so the buttons don't move. A page count ("1 / 6") sits between them.
+  - A reload starts again at the first page.
